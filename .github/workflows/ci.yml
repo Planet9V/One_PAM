@@ -5,10 +5,17 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   api-test:
-    runs-on: ubuntu-latest
+    name: API Lint & Pytest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted", "macOS", "ARM64", "onepam-mac"]') }}
     defaults:
       run:
         working-directory: api
@@ -22,7 +29,9 @@ jobs:
       - run: uv run pytest -v
 
   web-test:
-    runs-on: ubuntu-latest
+    name: Web Typecheck & Build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted", "macOS", "ARM64", "onepam-mac"]') }}
     defaults:
       run:
         working-directory: web
@@ -33,6 +42,6 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm install
+      - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run build
