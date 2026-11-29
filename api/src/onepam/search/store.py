@@ -1,17 +1,17 @@
-"""PostgreSQL 18 + pgvector hybrid semantic & full-text session history store."""
+"""PostgreSQL 18 + pgvector pooled store for session history, audit partitions, and RRF search."""
 
 from __future__ import annotations
 
 import json
 import sys
 import uuid
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from typing import Any
 
 import asyncpg
 
-from onepam.core.health import _to_asyncpg_dsn
-from onepam.core.retry import async_retry
+from onepam.core.db import create_asyncpg_pool, ensure_monthly_partition
 from onepam.search.embedder import Qwen3Embedder, format_pgvector
 from onepam.search.models import (
     SearchHitOut,
@@ -113,25 +113,67 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
     );
     """,
     """
+    CREATE TABLE IF NOT EXISTS audit_events (
+        id UUID NOT NULL DEFAULT gen_random_uuid(),
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        event_category TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        zone TEXT NOT NULL DEFAULT 'default',
+        action TEXT NOT NULL,
+        target TEXT NOT NULL DEFAULT '',
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        prev_hash TEXT NOT NULL DEFAULT '',
+        event_hash TEXT NOT NULL,
+        PRIMARY KEY (id, occurred_at)
+    ) PARTITION BY RANGE (occurred_at);
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS audit_events_default
+        PARTITION OF audit_events DEFAULT;
+    """,
+    """
     CREATE INDEX IF NOT EXISTS idx_pam_sessions_embedding_hnsw
-        ON pam_sessions USING hnsw (embedding vector_cosine_ops);
+        ON pam_sessions USING hnsw (embedding vector_cosine_ops)
+        WHERE embedding IS NOT NULL;
     """,
     "CREATE INDEX IF NOT EXISTS idx_pam_sessions_tsv_gin ON pam_sessions USING gin (tsv);",
     """
+    CREATE INDEX IF NOT EXISTS idx_pam_sessions_zone_proto_risk_started
+        ON pam_sessions (asset_zone, protocol, max_risk_score, started_at DESC);
+    """,
+    """
     CREATE INDEX IF NOT EXISTS idx_pam_session_events_embedding_hnsw
-        ON pam_session_events USING hnsw (embedding vector_cosine_ops);
+        ON pam_session_events USING hnsw (embedding vector_cosine_ops)
+        WHERE embedding IS NOT NULL;
     """,
     """
     CREATE INDEX IF NOT EXISTS idx_pam_session_events_tsv_gin
         ON pam_session_events USING gin (tsv);
     """,
     """
+    CREATE INDEX IF NOT EXISTS idx_pam_session_events_occurred_at
+        ON pam_session_events (occurred_at DESC);
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_pam_session_events_risk_occurred
+        ON pam_session_events (risk_score DESC, occurred_at DESC);
+    """,
+    """
     CREATE INDEX IF NOT EXISTS idx_pam_search_docs_embedding_hnsw
-        ON pam_search_documents USING hnsw (embedding vector_cosine_ops);
+        ON pam_search_documents USING hnsw (embedding vector_cosine_ops)
+        WHERE embedding IS NOT NULL;
     """,
     """
     CREATE INDEX IF NOT EXISTS idx_pam_search_docs_tsv_gin
         ON pam_search_documents USING gin (tsv);
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_pam_search_docs_zone_proto
+        ON pam_search_documents (zone, protocol);
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_audit_events_occurred_cat
+        ON audit_events (occurred_at DESC, event_category);
     """,
 )
 
@@ -142,20 +184,41 @@ _ACTION_PRIORITY: dict[str, int] = {
     "AUTO_KILL": 3,
 }
 
+_RRF_K = 60
+_CANDIDATE_POOL = 50
 
-def _session_doc_text(payload: SessionIngestIn, max_risk: int, action: str) -> str:
+
+def _session_doc_text(
+    *,
+    session_key: str,
+    operator: str,
+    identity_source: str,
+    asset_name: str,
+    asset_zone: str,
+    protocol: str,
+    approval_mode: str,
+    account_used: str,
+    max_risk: int,
+    action: str,
+    summary: str,
+    event_lines: str,
+) -> str:
     """Build rich indexable text for a full session embedding."""
-    event_lines = " | ".join(f"[{e.event_type}] {e.content}" for e in payload.events)
     return (
-        f"Session {payload.session_key} by {payload.operator} ({payload.identity_source}) "
-        f"on {payload.asset_name} in zone {payload.asset_zone} via {payload.protocol}. "
-        f"Approval: {payload.approval_mode}. Account: {payload.account_used}. "
-        f"Risk: {max_risk} ({action}). Summary: {payload.summary}. Events: {event_lines}"
+        f"Session {session_key} by {operator} ({identity_source}) "
+        f"on {asset_name} in zone {asset_zone} via {protocol}. "
+        f"Approval: {approval_mode}. Account: {account_used}. "
+        f"Risk: {max_risk} ({action}). Summary: {summary}. Events: {event_lines}"
     )
 
 
 def _event_doc_text(
-    payload: SessionIngestIn,
+    *,
+    session_key: str,
+    operator: str,
+    asset_name: str,
+    asset_zone: str,
+    protocol: str,
     event_type: str,
     content: str,
     output: str,
@@ -163,14 +226,14 @@ def _event_doc_text(
 ) -> str:
     """Build rich indexable text for a single session event embedding."""
     return (
-        f"{payload.session_key} {payload.operator} {payload.asset_name} "
-        f"zone:{payload.asset_zone} protocol:{payload.protocol} "
+        f"{session_key} {operator} {asset_name} "
+        f"zone:{asset_zone} protocol:{protocol} "
         f"[{event_type}] {content} {output} {mitre}"
     )
 
 
 class SessionSearchStore:
-    """Async PostgreSQL 18 + pgvector store for full session history and semantic search."""
+    """Pooled PostgreSQL 18 + pgvector store for session history and RRF hybrid search."""
 
     def __init__(self, database_url: str, embedder: Qwen3Embedder) -> None:
         """Initialize the PostgreSQL search store.
@@ -179,27 +242,37 @@ class SessionSearchStore:
             database_url: Async SQLAlchemy/asyncpg PostgreSQL connection URL.
             embedder: Configured ``Qwen3Embedder`` instance.
         """
-        self._dsn = _to_asyncpg_dsn(database_url)
+        self.database_url = database_url
         self.embedder = embedder
+        self._pool: asyncpg.Pool | None = None
+
+    async def start(self) -> None:
+        """Initialize the shared ``asyncpg`` connection pool if not already started."""
+        if self._pool is None:
+            self._pool = await create_asyncpg_pool(self.database_url)
+
+    async def close(self) -> None:
+        """Close the ``asyncpg`` pool and underlying Qwen3 HTTP client cleanly."""
+        if self._pool is not None:
+            await self._pool.close()
+            self._pool = None
+        await self.embedder.close()
 
     @asynccontextmanager
-    async def _connect(self):
-        """Open a single asyncpg connection with 3x retry and stderr logging."""
-        conn = await async_retry(
-            lambda: asyncpg.connect(dsn=self._dsn, timeout=5.0),
-            max_attempts=3,
-            operation_name="postgres_search_connect",
-        )
-        try:
+    async def _acquire(self):
+        """Acquire a pooled PostgreSQL connection, lazily starting the pool if needed."""
+        if self._pool is None:
+            await self.start()
+        assert self._pool is not None
+        async with self._pool.acquire() as conn:
             yield conn
-        finally:
-            await conn.close()
 
     async def ensure_schema(self) -> None:
-        """Create required PostgreSQL extensions, tables, and HNSW/GIN indexes idempotently."""
-        async with self._connect() as conn:
+        """Create required PostgreSQL extensions, tables, partitions, and indexes idempotently."""
+        async with self._acquire() as conn:
             for stmt in _SCHEMA_STATEMENTS:
                 await conn.execute(stmt)
+            await ensure_monthly_partition(conn, "audit_events")
 
     async def seed_if_empty(self, organization: str) -> dict[str, int]:
         """Populate representative critical-infrastructure sessions and catalog on first boot.
@@ -210,7 +283,7 @@ class SessionSearchStore:
         Returns:
             dict[str, int]: Counts of newly seeded ``sessions`` and ``catalog_docs``.
         """
-        async with self._connect() as conn:
+        async with self._acquire() as conn:
             session_count = int(await conn.fetchval("SELECT count(*) FROM pam_sessions"))
             doc_count = int(await conn.fetchval("SELECT count(*) FROM pam_search_documents"))
 
@@ -227,44 +300,52 @@ class SessionSearchStore:
         return {"sessions": seeded_sessions, "catalog_docs": seeded_docs}
 
     async def _upsert_catalog_docs(self, organization: str) -> int:
-        """Embed and upsert Kanban + NetworkX catalog entries into ``pam_search_documents``."""
+        """Batch-embed and upsert Kanban + NetworkX catalog entries."""
         docs = build_catalog_documents(organization)
-        async with self._connect() as conn:
-            for doc in docs:
-                emb = await self.embedder.embed(
-                    f"{doc['title']} ({doc['zone']} / {doc['protocol']}): {doc['body']}",
-                    is_query=False,
-                )
-                await conn.execute(
-                    """
-                    INSERT INTO pam_search_documents (
-                        doc_key, entity_type, title, zone, protocol, body,
-                        metadata, embedding_provider, embedding
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::vector)
-                    ON CONFLICT (doc_key) DO UPDATE SET
-                        entity_type = EXCLUDED.entity_type,
-                        title = EXCLUDED.title,
-                        zone = EXCLUDED.zone,
-                        protocol = EXCLUDED.protocol,
-                        body = EXCLUDED.body,
-                        metadata = EXCLUDED.metadata,
-                        embedding_provider = EXCLUDED.embedding_provider,
-                        embedding = EXCLUDED.embedding
-                    """,
-                    doc["doc_key"],
-                    doc["entity_type"],
-                    doc["title"],
-                    doc["zone"],
-                    doc["protocol"],
-                    doc["body"],
-                    json.dumps(doc["metadata"]),
-                    emb.provider,
-                    format_pgvector(emb.vector),
-                )
+        if not docs:
+            return 0
+        texts = [
+            f"{doc['title']} ({doc['zone']} / {doc['protocol']}): {doc['body']}"
+            for doc in docs
+        ]
+        embeddings = await self.embedder.embed_batch(texts, is_query=False)
+        records = [
+            (
+                doc["doc_key"],
+                doc["entity_type"],
+                doc["title"],
+                doc["zone"],
+                doc["protocol"],
+                doc["body"],
+                json.dumps(doc["metadata"]),
+                emb.provider,
+                format_pgvector(emb.vector),
+            )
+            for doc, emb in zip(docs, embeddings, strict=True)
+        ]
+        async with self._acquire() as conn:
+            await conn.executemany(
+                """
+                INSERT INTO pam_search_documents (
+                    doc_key, entity_type, title, zone, protocol, body,
+                    metadata, embedding_provider, embedding
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::vector)
+                ON CONFLICT (doc_key) DO UPDATE SET
+                    entity_type = EXCLUDED.entity_type,
+                    title = EXCLUDED.title,
+                    zone = EXCLUDED.zone,
+                    protocol = EXCLUDED.protocol,
+                    body = EXCLUDED.body,
+                    metadata = EXCLUDED.metadata,
+                    embedding_provider = EXCLUDED.embedding_provider,
+                    embedding = EXCLUDED.embedding
+                """,
+                records,
+            )
         return len(docs)
 
     async def ingest_session(self, payload: SessionIngestIn) -> SessionDetailOut:
-        """Score, embed with Qwen3, and persist a full PAM session and its events.
+        """Score, batch-embed with Qwen3, and persist a full PAM session and its events.
 
         Args:
             payload: Session metadata and ordered chronological events.
@@ -272,11 +353,13 @@ class SessionSearchStore:
         Returns:
             SessionDetailOut: Persisted session including scored events.
         """
-        scored_events: list[dict[str, Any]] = []
+        ordered_events = sorted(payload.events, key=lambda item: item.seq_num)
+        scored_rows: list[dict[str, Any]] = []
         max_risk = 0
         max_action = "OBSERVE"
+        texts_to_embed: list[str] = []
 
-        for ev in sorted(payload.events, key=lambda item: item.seq_num):
+        for ev in ordered_events:
             risk = ev.risk_score
             mitre = ev.mitre_tactic
             action = ev.sentinel_action
@@ -291,9 +374,20 @@ class SessionSearchStore:
             if _ACTION_PRIORITY.get(action, 0) > _ACTION_PRIORITY.get(max_action, 0):
                 max_action = action
 
-            ev_text = _event_doc_text(payload, ev.event_type, ev.content, ev.output_excerpt, mitre)
-            ev_emb = await self.embedder.embed(ev_text, is_query=False)
-            scored_events.append(
+            texts_to_embed.append(
+                _event_doc_text(
+                    session_key=payload.session_key,
+                    operator=payload.operator,
+                    asset_name=payload.asset_name,
+                    asset_zone=payload.asset_zone,
+                    protocol=payload.protocol,
+                    event_type=ev.event_type,
+                    content=ev.content,
+                    output=ev.output_excerpt,
+                    mitre=mitre,
+                )
+            )
+            scored_rows.append(
                 {
                     "id": uuid.uuid4(),
                     "seq_num": ev.seq_num,
@@ -304,16 +398,32 @@ class SessionSearchStore:
                     "risk_score": risk,
                     "mitre_tactic": mitre,
                     "sentinel_action": action,
-                    "embedding_provider": ev_emb.provider,
-                    "embedding_literal": format_pgvector(ev_emb.vector),
                 }
             )
 
-        sess_text = _session_doc_text(payload, max_risk, max_action)
-        sess_emb = await self.embedder.embed(sess_text, is_query=False)
+        event_lines = " | ".join(f"[{e.event_type}] {e.content}" for e in ordered_events)
+        sess_text = _session_doc_text(
+            session_key=payload.session_key,
+            operator=payload.operator,
+            identity_source=payload.identity_source,
+            asset_name=payload.asset_name,
+            asset_zone=payload.asset_zone,
+            protocol=payload.protocol,
+            approval_mode=payload.approval_mode,
+            account_used=payload.account_used,
+            max_risk=max_risk,
+            action=max_action,
+            summary=payload.summary,
+            event_lines=event_lines,
+        )
+        texts_to_embed.append(sess_text)
+
+        embeddings = await self.embedder.embed_batch(texts_to_embed, is_query=False)
+        sess_emb = embeddings[-1]
+        event_embs = embeddings[:-1]
         session_id = uuid.uuid4()
 
-        async with self._connect() as conn:
+        async with self._acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow(
                     """
@@ -372,8 +482,25 @@ class SessionSearchStore:
                 await conn.execute(
                     "DELETE FROM pam_session_events WHERE session_id = $1", persisted_id
                 )
-                for ev in scored_events:
-                    await conn.execute(
+                if scored_rows:
+                    event_records = [
+                        (
+                            ev["id"],
+                            persisted_id,
+                            ev["seq_num"],
+                            ev["event_type"],
+                            ev["occurred_at"],
+                            ev["content"],
+                            ev["output_excerpt"],
+                            ev["risk_score"],
+                            ev["mitre_tactic"],
+                            ev["sentinel_action"],
+                            emb.provider,
+                            format_pgvector(emb.vector),
+                        )
+                        for ev, emb in zip(scored_rows, event_embs, strict=True)
+                    ]
+                    await conn.executemany(
                         """
                         INSERT INTO pam_session_events (
                             id, session_id, seq_num, event_type, occurred_at, content,
@@ -385,18 +512,7 @@ class SessionSearchStore:
                             $11, $12::vector
                         )
                         """,
-                        ev["id"],
-                        persisted_id,
-                        ev["seq_num"],
-                        ev["event_type"],
-                        ev["occurred_at"],
-                        ev["content"],
-                        ev["output_excerpt"],
-                        ev["risk_score"],
-                        ev["mitre_tactic"],
-                        ev["sentinel_action"],
-                        ev["embedding_provider"],
-                        ev["embedding_literal"],
+                        event_records,
                     )
 
         detail = await self.get_session_detail(str(persisted_id))
@@ -422,7 +538,7 @@ class SessionSearchStore:
         Returns:
             list[SessionSummaryOut]: Matching session summaries with event counts.
         """
-        async with self._connect() as conn:
+        async with self._acquire() as conn:
             rows = await conn.fetch(
                 """
                 SELECT s.id, s.session_key, s.operator, s.identity_source, s.asset_name,
@@ -479,7 +595,7 @@ class SessionSearchStore:
         Returns:
             SessionDetailOut | None: Full session detail, or ``None`` if missing.
         """
-        async with self._connect() as conn:
+        async with self._acquire() as conn:
             try:
                 parsed_uuid = uuid.UUID(session_id)
                 row = await conn.fetchrow(
@@ -542,7 +658,7 @@ class SessionSearchStore:
         )
 
     async def reindex_all(self, organization: str) -> dict[str, int | str]:
-        """Recompute Qwen3 embeddings across all stored sessions, events, and catalog docs.
+        """Recompute batched Qwen3 embeddings across sessions, events, and catalog docs.
 
         Args:
             organization: Single-tenant organization name for catalog docs.
@@ -551,68 +667,120 @@ class SessionSearchStore:
             dict[str, int | str]: Reindexed counts and active embedding provider.
         """
         await self.ensure_schema()
-        sessions = await self.list_sessions(limit=500)
-        sessions_updated = 0
-        events_updated = 0
-        last_provider = "qwen3"
 
-        async with self._connect() as conn:
-            for s in sessions:
-                detail = await self.get_session_detail(s.id)
-                if detail is None:
-                    continue
-                event_lines = " | ".join(f"[{e.event_type}] {e.content}" for e in detail.events)
-                sess_text = (
-                    f"Session {detail.session_key} by {detail.operator} "
-                    f"({detail.identity_source}) on {detail.asset_name} in zone "
-                    f"{detail.asset_zone} via {detail.protocol}. Approval: {detail.approval_mode}. "
-                    f"Account: {detail.account_used}. Risk: {detail.max_risk_score} "
-                    f"({detail.sentinel_action}). Summary: {detail.summary}. Events: {event_lines}"
-                )
-                s_emb = await self.embedder.embed(sess_text, is_query=False)
-                last_provider = s_emb.provider
-                await conn.execute(
+        async with self._acquire() as conn:
+            sess_rows = await conn.fetch(
+                """
+                SELECT id, session_key, operator, identity_source, asset_name,
+                       asset_zone, protocol, approval_mode, account_used,
+                       max_risk_score, sentinel_action, summary
+                FROM pam_sessions
+                ORDER BY started_at DESC
+                LIMIT 500
+                """
+            )
+            sess_ids = [r["id"] for r in sess_rows]
+            ev_rows = (
+                await conn.fetch(
                     """
-                    UPDATE pam_sessions
-                    SET embedding = $1::vector, embedding_provider = $2
-                    WHERE id = $3
+                    SELECT id, session_id, seq_num, event_type, content,
+                           output_excerpt, mitre_tactic
+                    FROM pam_session_events
+                    WHERE session_id = ANY($1::uuid[])
+                    ORDER BY session_id, seq_num ASC
                     """,
-                    format_pgvector(s_emb.vector),
-                    s_emb.provider,
-                    uuid.UUID(detail.id),
+                    sess_ids,
                 )
-                sessions_updated += 1
+                if sess_ids
+                else []
+            )
 
-                for ev in detail.events:
-                    ev_text = (
-                        f"{detail.session_key} {detail.operator} {detail.asset_name} "
-                        f"zone:{detail.asset_zone} protocol:{detail.protocol} "
-                        f"[{ev.event_type}] {ev.content} {ev.output_excerpt} {ev.mitre_tactic}"
+        events_by_session: dict[uuid.UUID, list[Any]] = defaultdict(list)
+        for ev in ev_rows:
+            events_by_session[ev["session_id"]].append(ev)
+
+        sess_by_id = {s["id"]: s for s in sess_rows}
+        sess_texts: list[str] = []
+        for s in sess_rows:
+            ev_lines = " | ".join(
+                f"[{e['event_type']}] {e['content']}" for e in events_by_session[s["id"]]
+            )
+            sess_texts.append(
+                _session_doc_text(
+                    session_key=s["session_key"],
+                    operator=s["operator"],
+                    identity_source=s["identity_source"],
+                    asset_name=s["asset_name"],
+                    asset_zone=s["asset_zone"],
+                    protocol=s["protocol"],
+                    approval_mode=s["approval_mode"],
+                    account_used=s["account_used"],
+                    max_risk=s["max_risk_score"],
+                    action=s["sentinel_action"],
+                    summary=s["summary"],
+                    event_lines=ev_lines,
+                )
+            )
+
+        ev_texts: list[str] = []
+        for ev in ev_rows:
+            parent = sess_by_id[ev["session_id"]]
+            ev_texts.append(
+                _event_doc_text(
+                    session_key=parent["session_key"],
+                    operator=parent["operator"],
+                    asset_name=parent["asset_name"],
+                    asset_zone=parent["asset_zone"],
+                    protocol=parent["protocol"],
+                    event_type=ev["event_type"],
+                    content=ev["content"],
+                    output=ev["output_excerpt"],
+                    mitre=ev["mitre_tactic"],
+                )
+            )
+
+        combined_embs = await self.embedder.embed_batch(sess_texts + ev_texts, is_query=False)
+        sess_embs = combined_embs[: len(sess_rows)]
+        ev_embs = combined_embs[len(sess_rows) :]
+        last_provider = combined_embs[-1].provider if combined_embs else "qwen3"
+
+        async with self._acquire() as conn:
+            async with conn.transaction():
+                if sess_rows:
+                    await conn.executemany(
+                        """
+                        UPDATE pam_sessions
+                        SET embedding = $1::vector, embedding_provider = $2
+                        WHERE id = $3
+                        """,
+                        [
+                            (format_pgvector(emb.vector), emb.provider, s["id"])
+                            for s, emb in zip(sess_rows, sess_embs, strict=True)
+                        ],
                     )
-                    e_emb = await self.embedder.embed(ev_text, is_query=False)
-                    last_provider = e_emb.provider
-                    await conn.execute(
+                if ev_rows:
+                    await conn.executemany(
                         """
                         UPDATE pam_session_events
                         SET embedding = $1::vector, embedding_provider = $2
                         WHERE id = $3
                         """,
-                        format_pgvector(e_emb.vector),
-                        e_emb.provider,
-                        uuid.UUID(ev.id),
+                        [
+                            (format_pgvector(emb.vector), emb.provider, ev["id"])
+                            for ev, emb in zip(ev_rows, ev_embs, strict=True)
+                        ],
                     )
-                    events_updated += 1
 
         docs_updated = await self._upsert_catalog_docs(organization)
         return {
-            "sessions_reindexed": sessions_updated,
-            "events_reindexed": events_updated,
+            "sessions_reindexed": len(sess_rows),
+            "events_reindexed": len(ev_rows),
             "catalog_docs_reindexed": docs_updated,
             "provider": last_provider,
         }
 
     async def search(self, query_in: SearchQueryIn) -> SearchResponseOut:
-        """Execute hybrid Qwen3 pgvector cosine + PostgreSQL full-text search.
+        """Execute true SQL CTE Reciprocal Rank Fusion (RRF) over Qwen3 pgvector + FTS.
 
         Args:
             query_in: Structured search query and filter criteria.
@@ -624,23 +792,51 @@ class SessionSearchStore:
         vec_literal = format_pgvector(emb.vector)
         raw_hits: list[SearchHitOut] = []
 
-        async with self._connect() as conn:
+        async with self._acquire() as conn:
             if query_in.scope in ("all", "sessions"):
                 rows = await conn.fetch(
-                    """
-                    SELECT id, session_key, operator, asset_name, asset_zone, protocol,
-                           max_risk_score, sentinel_action, summary, started_at,
-                           GREATEST(0.0, 1.0 - (embedding <=> $1::vector)) AS vector_score,
-                           ts_rank_cd(tsv, plainto_tsquery('simple', $2)) AS lexical_score
-                    FROM pam_sessions
-                    WHERE embedding IS NOT NULL
-                      AND ($3::text IS NULL OR asset_zone = $3)
-                      AND ($4::text IS NULL OR protocol = $4)
-                      AND max_risk_score >= $5
-                    ORDER BY (
-                        0.75 * GREATEST(0.0, 1.0 - (embedding <=> $1::vector))
-                        + 0.25 * LEAST(1.0, ts_rank_cd(tsv, plainto_tsquery('simple', $2)))
-                    ) DESC
+                    f"""
+                    WITH vec_candidates AS (
+                        SELECT id,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY embedding <=> $1::vector ASC
+                               ) AS vec_rank,
+                               GREATEST(0.0, 1.0 - (embedding <=> $1::vector)) AS vector_score
+                        FROM pam_sessions
+                        WHERE embedding IS NOT NULL
+                          AND ($3::text IS NULL OR asset_zone = $3)
+                          AND ($4::text IS NULL OR protocol = $4)
+                          AND max_risk_score >= $5
+                        ORDER BY embedding <=> $1::vector ASC
+                        LIMIT {_CANDIDATE_POOL}
+                    ),
+                    fts_candidates AS (
+                        SELECT id,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY ts_rank_cd(tsv, plainto_tsquery('simple', $2)) DESC
+                               ) AS fts_rank,
+                               ts_rank_cd(tsv, plainto_tsquery('simple', $2)) AS lexical_score
+                        FROM pam_sessions
+                        WHERE tsv @@ plainto_tsquery('simple', $2)
+                          AND ($3::text IS NULL OR asset_zone = $3)
+                          AND ($4::text IS NULL OR protocol = $4)
+                          AND max_risk_score >= $5
+                        ORDER BY lexical_score DESC
+                        LIMIT {_CANDIDATE_POOL}
+                    )
+                    SELECT s.id, s.session_key, s.operator, s.asset_name, s.asset_zone,
+                           s.protocol, s.max_risk_score, s.sentinel_action, s.summary,
+                           s.started_at,
+                           COALESCE(v.vector_score, 0.0) AS vector_score,
+                           COALESCE(f.lexical_score, 0.0) AS lexical_score,
+                           (
+                               COALESCE(1.0 / ({_RRF_K} + v.vec_rank), 0.0) +
+                               COALESCE(1.0 / ({_RRF_K} + f.fts_rank), 0.0)
+                           ) AS rrf_score
+                    FROM vec_candidates v
+                    FULL OUTER JOIN fts_candidates f ON v.id = f.id
+                    JOIN pam_sessions s ON s.id = COALESCE(v.id, f.id)
+                    ORDER BY rrf_score DESC, vector_score DESC
                     LIMIT $6
                     """,
                     vec_literal,
@@ -653,6 +849,7 @@ class SessionSearchStore:
                 for r in rows:
                     v_score = float(r["vector_score"])
                     l_score = min(1.0, float(r["lexical_score"]))
+                    rrf = float(r["rrf_score"])
                     raw_hits.append(
                         SearchHitOut(
                             hit_type="session",
@@ -668,29 +865,59 @@ class SessionSearchStore:
                             occurred_at=r["started_at"],
                             vector_score=round(v_score, 4),
                             lexical_score=round(l_score, 4),
-                            combined_score=round(0.75 * v_score + 0.25 * l_score, 4),
+                            rrf_score=round(rrf, 5),
+                            combined_score=round(rrf, 5),
                         )
                     )
 
             if query_in.scope in ("all", "events"):
                 rows = await conn.fetch(
-                    """
+                    f"""
+                    WITH vec_candidates AS (
+                        SELECT e.id,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY e.embedding <=> $1::vector ASC
+                               ) AS vec_rank,
+                               GREATEST(0.0, 1.0 - (e.embedding <=> $1::vector)) AS vector_score
+                        FROM pam_session_events e
+                        JOIN pam_sessions s ON s.id = e.session_id
+                        WHERE e.embedding IS NOT NULL
+                          AND ($3::text IS NULL OR s.asset_zone = $3)
+                          AND ($4::text IS NULL OR s.protocol = $4)
+                          AND e.risk_score >= $5
+                        ORDER BY e.embedding <=> $1::vector ASC
+                        LIMIT {_CANDIDATE_POOL}
+                    ),
+                    fts_candidates AS (
+                        SELECT e.id,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY ts_rank_cd(e.tsv, plainto_tsquery('simple', $2)) DESC
+                               ) AS fts_rank,
+                               ts_rank_cd(e.tsv, plainto_tsquery('simple', $2)) AS lexical_score
+                        FROM pam_session_events e
+                        JOIN pam_sessions s ON s.id = e.session_id
+                        WHERE e.tsv @@ plainto_tsquery('simple', $2)
+                          AND ($3::text IS NULL OR s.asset_zone = $3)
+                          AND ($4::text IS NULL OR s.protocol = $4)
+                          AND e.risk_score >= $5
+                        ORDER BY lexical_score DESC
+                        LIMIT {_CANDIDATE_POOL}
+                    )
                     SELECT e.id, e.session_id, s.session_key, s.operator, s.asset_name,
                            s.asset_zone, s.protocol, e.event_type, e.occurred_at,
                            e.content, e.output_excerpt, e.risk_score, e.mitre_tactic,
                            e.sentinel_action,
-                           GREATEST(0.0, 1.0 - (e.embedding <=> $1::vector)) AS vector_score,
-                           ts_rank_cd(e.tsv, plainto_tsquery('simple', $2)) AS lexical_score
-                    FROM pam_session_events e
+                           COALESCE(v.vector_score, 0.0) AS vector_score,
+                           COALESCE(f.lexical_score, 0.0) AS lexical_score,
+                           (
+                               COALESCE(1.0 / ({_RRF_K} + v.vec_rank), 0.0) +
+                               COALESCE(1.0 / ({_RRF_K} + f.fts_rank), 0.0)
+                           ) AS rrf_score
+                    FROM vec_candidates v
+                    FULL OUTER JOIN fts_candidates f ON v.id = f.id
+                    JOIN pam_session_events e ON e.id = COALESCE(v.id, f.id)
                     JOIN pam_sessions s ON s.id = e.session_id
-                    WHERE e.embedding IS NOT NULL
-                      AND ($3::text IS NULL OR s.asset_zone = $3)
-                      AND ($4::text IS NULL OR s.protocol = $4)
-                      AND e.risk_score >= $5
-                    ORDER BY (
-                        0.75 * GREATEST(0.0, 1.0 - (e.embedding <=> $1::vector))
-                        + 0.25 * LEAST(1.0, ts_rank_cd(e.tsv, plainto_tsquery('simple', $2)))
-                    ) DESC
+                    ORDER BY rrf_score DESC, vector_score DESC
                     LIMIT $6
                     """,
                     vec_literal,
@@ -703,6 +930,7 @@ class SessionSearchStore:
                 for r in rows:
                     v_score = float(r["vector_score"])
                     l_score = min(1.0, float(r["lexical_score"]))
+                    rrf = float(r["rrf_score"])
                     snippet = r["content"]
                     if r["output_excerpt"]:
                         snippet = f"{snippet} — {r['output_excerpt']}"
@@ -722,24 +950,51 @@ class SessionSearchStore:
                             occurred_at=r["occurred_at"],
                             vector_score=round(v_score, 4),
                             lexical_score=round(l_score, 4),
-                            combined_score=round(0.75 * v_score + 0.25 * l_score, 4),
+                            rrf_score=round(rrf, 5),
+                            combined_score=round(rrf, 5),
                         )
                     )
 
             if query_in.scope in ("all", "catalog") and query_in.min_risk == 0:
                 rows = await conn.fetch(
-                    """
-                    SELECT doc_key, entity_type, title, zone, protocol, body,
-                           GREATEST(0.0, 1.0 - (embedding <=> $1::vector)) AS vector_score,
-                           ts_rank_cd(tsv, plainto_tsquery('simple', $2)) AS lexical_score
-                    FROM pam_search_documents
-                    WHERE embedding IS NOT NULL
-                      AND ($3::text IS NULL OR zone = $3)
-                      AND ($4::text IS NULL OR protocol = $4)
-                    ORDER BY (
-                        0.75 * GREATEST(0.0, 1.0 - (embedding <=> $1::vector))
-                        + 0.25 * LEAST(1.0, ts_rank_cd(tsv, plainto_tsquery('simple', $2)))
-                    ) DESC
+                    f"""
+                    WITH vec_candidates AS (
+                        SELECT doc_key,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY embedding <=> $1::vector ASC
+                               ) AS vec_rank,
+                               GREATEST(0.0, 1.0 - (embedding <=> $1::vector)) AS vector_score
+                        FROM pam_search_documents
+                        WHERE embedding IS NOT NULL
+                          AND ($3::text IS NULL OR zone = $3)
+                          AND ($4::text IS NULL OR protocol = $4)
+                        ORDER BY embedding <=> $1::vector ASC
+                        LIMIT {_CANDIDATE_POOL}
+                    ),
+                    fts_candidates AS (
+                        SELECT doc_key,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY ts_rank_cd(tsv, plainto_tsquery('simple', $2)) DESC
+                               ) AS fts_rank,
+                               ts_rank_cd(tsv, plainto_tsquery('simple', $2)) AS lexical_score
+                        FROM pam_search_documents
+                        WHERE tsv @@ plainto_tsquery('simple', $2)
+                          AND ($3::text IS NULL OR zone = $3)
+                          AND ($4::text IS NULL OR protocol = $4)
+                        ORDER BY lexical_score DESC
+                        LIMIT {_CANDIDATE_POOL}
+                    )
+                    SELECT d.doc_key, d.entity_type, d.title, d.zone, d.protocol, d.body,
+                           COALESCE(v.vector_score, 0.0) AS vector_score,
+                           COALESCE(f.lexical_score, 0.0) AS lexical_score,
+                           (
+                               COALESCE(1.0 / ({_RRF_K} + v.vec_rank), 0.0) +
+                               COALESCE(1.0 / ({_RRF_K} + f.fts_rank), 0.0)
+                           ) AS rrf_score
+                    FROM vec_candidates v
+                    FULL OUTER JOIN fts_candidates f ON v.doc_key = f.doc_key
+                    JOIN pam_search_documents d ON d.doc_key = COALESCE(v.doc_key, f.doc_key)
+                    ORDER BY rrf_score DESC, vector_score DESC
                     LIMIT $5
                     """,
                     vec_literal,
@@ -751,6 +1006,7 @@ class SessionSearchStore:
                 for r in rows:
                     v_score = float(r["vector_score"])
                     l_score = min(1.0, float(r["lexical_score"]))
+                    rrf = float(r["rrf_score"])
                     raw_hits.append(
                         SearchHitOut(
                             hit_type="catalog",
@@ -761,11 +1017,15 @@ class SessionSearchStore:
                             protocol=r["protocol"],
                             vector_score=round(v_score, 4),
                             lexical_score=round(l_score, 4),
-                            combined_score=round(0.75 * v_score + 0.25 * l_score, 4),
+                            rrf_score=round(rrf, 5),
+                            combined_score=round(rrf, 5),
                         )
                     )
 
-        raw_hits.sort(key=lambda item: item.combined_score, reverse=True)
+        raw_hits.sort(
+            key=lambda item: (item.rrf_score, item.vector_score),
+            reverse=True,
+        )
         limited = raw_hits[: query_in.limit]
         return SearchResponseOut(
             query=query_in.query,
@@ -778,51 +1038,40 @@ class SessionSearchStore:
         )
 
     async def status(self) -> SearchStatusOut:
-        """Return PostgreSQL 18 pgvector index counts and Qwen3 provider status."""
+        """Return PostgreSQL 18 pgvector index counts via a single aggregate query."""
         try:
-            async with self._connect() as conn:
-                sessions_idx = int(
-                    await conn.fetchval(
-                        "SELECT count(*) FROM pam_sessions WHERE embedding IS NOT NULL"
+            async with self._acquire() as conn:
+                row = await conn.fetchrow(
+                    """
+                    WITH s_agg AS (
+                        SELECT
+                            count(*) FILTER (WHERE embedding IS NOT NULL) AS idx,
+                            count(*) FILTER (WHERE embedding_provider = 'qwen3') AS qwen,
+                            count(*) FILTER (WHERE embedding_provider != 'qwen3') AS fb
+                        FROM pam_sessions
+                    ),
+                    e_agg AS (
+                        SELECT
+                            count(*) FILTER (WHERE embedding IS NOT NULL) AS idx,
+                            count(*) FILTER (WHERE embedding_provider = 'qwen3') AS qwen,
+                            count(*) FILTER (WHERE embedding_provider != 'qwen3') AS fb
+                        FROM pam_session_events
+                    ),
+                    d_agg AS (
+                        SELECT
+                            count(*) FILTER (WHERE embedding IS NOT NULL) AS idx,
+                            count(*) FILTER (WHERE embedding_provider = 'qwen3') AS qwen,
+                            count(*) FILTER (WHERE embedding_provider != 'qwen3') AS fb
+                        FROM pam_search_documents
                     )
-                )
-                events_idx = int(
-                    await conn.fetchval(
-                        "SELECT count(*) FROM pam_session_events WHERE embedding IS NOT NULL"
-                    )
-                )
-                docs_idx = int(
-                    await conn.fetchval(
-                        "SELECT count(*) FROM pam_search_documents WHERE embedding IS NOT NULL"
-                    )
-                )
-                qwen_count = int(
-                    await conn.fetchval(
-                        """
-                        SELECT (
-                            (SELECT count(*) FROM pam_sessions
-                             WHERE embedding_provider = 'qwen3') +
-                            (SELECT count(*) FROM pam_session_events
-                             WHERE embedding_provider = 'qwen3') +
-                            (SELECT count(*) FROM pam_search_documents
-                             WHERE embedding_provider = 'qwen3')
-                        )
-                        """
-                    )
-                )
-                fallback_count = int(
-                    await conn.fetchval(
-                        """
-                        SELECT (
-                            (SELECT count(*) FROM pam_sessions
-                             WHERE embedding_provider != 'qwen3') +
-                            (SELECT count(*) FROM pam_session_events
-                             WHERE embedding_provider != 'qwen3') +
-                            (SELECT count(*) FROM pam_search_documents
-                             WHERE embedding_provider != 'qwen3')
-                        )
-                        """
-                    )
+                    SELECT
+                        s_agg.idx AS sessions_idx,
+                        e_agg.idx AS events_idx,
+                        d_agg.idx AS docs_idx,
+                        (s_agg.qwen + e_agg.qwen + d_agg.qwen) AS qwen_count,
+                        (s_agg.fb + e_agg.fb + d_agg.fb) AS fallback_count
+                    FROM s_agg, e_agg, d_agg
+                    """
                 )
         except Exception as exc:  # noqa: BLE001
             print(f"[onepam-api] Search status query failed: {exc}", file=sys.stderr)
@@ -841,9 +1090,9 @@ class SessionSearchStore:
             model=self.embedder.model,
             dimensions=self.embedder.dimensions,
             base_url=self.embedder.base_url,
-            sessions_indexed=sessions_idx,
-            events_indexed=events_idx,
-            catalog_docs_indexed=docs_idx,
-            qwen3_vectors=qwen_count,
-            fallback_vectors=fallback_count,
+            sessions_indexed=int(row["sessions_idx"]) if row else 0,
+            events_indexed=int(row["events_idx"]) if row else 0,
+            catalog_docs_indexed=int(row["docs_idx"]) if row else 0,
+            qwen3_vectors=int(row["qwen_count"]) if row else 0,
+            fallback_vectors=int(row["fallback_count"]) if row else 0,
         )

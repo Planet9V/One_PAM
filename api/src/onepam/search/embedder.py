@@ -127,6 +127,22 @@ class Qwen3Embedder:
         self.timeout_seconds = timeout_seconds
         self.query_instruct = query_instruct
         self.verify_ssl = verify_ssl
+        self._client: httpx.AsyncClient | None = None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Return or lazily initialize the persistent ``httpx.AsyncClient``."""
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout_seconds,
+                verify=self.verify_ssl,
+            )
+        return self._client
+
+    async def close(self) -> None:
+        """Close the persistent HTTP client if open."""
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     def format_input(self, text: str, *, is_query: bool = False) -> str:
         """Apply Qwen3 instruction framing for search queries while keeping docs raw.
@@ -142,6 +158,104 @@ class Qwen3Embedder:
             return f"Instruct: {self.query_instruct}\nQuery: {text}"
         return text
 
+    async def _embed_chunk(
+        self, chunk: list[str], *, is_query: bool = False
+    ) -> list[EmbeddingResult]:
+        """Embed a single batch chunk via persistent HTTP client with 3x retry."""
+        formatted = [self.format_input(item, is_query=is_query) for item in chunk]
+        endpoint = f"{self.base_url}/embeddings"
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        payload = {
+            "model": self.model,
+            "input": formatted if len(formatted) > 1 else formatted[0],
+            "encoding_format": "float",
+        }
+
+        async def _call() -> list[list[float]]:
+            client = await self._get_client()
+            response = await client.post(endpoint, headers=headers, json=payload)
+            response.raise_for_status()
+            body = response.json()
+            data_items = sorted(
+                enumerate(body["data"]),
+                key=lambda pair: int(pair[1].get("index", pair[0])),
+            )
+            vectors: list[list[float]] = []
+            for _, item in data_items:
+                raw = [float(x) for x in item["embedding"]]
+                if len(raw) < self.dimensions:
+                    raise ValueError(
+                        f"Embedding dim {len(raw)} smaller than configured {self.dimensions}"
+                    )
+                if len(raw) > self.dimensions:
+                    raw = raw[: self.dimensions]
+                vectors.append(l2_normalize(raw))
+            if len(vectors) != len(chunk):
+                raise ValueError(
+                    f"Expected {len(chunk)} embeddings from endpoint, got {len(vectors)}"
+                )
+            return vectors
+
+        try:
+            vectors = await async_retry(
+                _call,
+                max_attempts=3,
+                base_delay=0.15,
+                operation_name=f"qwen3_embed_batch({self.model})",
+            )
+            return [
+                EmbeddingResult(
+                    vector=vec,
+                    dimensions=self.dimensions,
+                    provider="qwen3",
+                    model=self.model,
+                )
+                for vec in vectors
+            ]
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"[onepam-api] Falling back to lexical embedding because Qwen3 failed: {exc}",
+                file=sys.stderr,
+            )
+            return [
+                EmbeddingResult(
+                    vector=lexical_hash_embedding(item, dimensions=self.dimensions),
+                    dimensions=self.dimensions,
+                    provider="lexical_fallback",
+                    model="lexical-hash-v1",
+                )
+                for item in chunk
+            ]
+
+    async def embed_batch(
+        self,
+        texts: list[str],
+        *,
+        is_query: bool = False,
+        batch_size: int = 32,
+    ) -> list[EmbeddingResult]:
+        """Generate L2-normalized Qwen3 embeddings across a batch of texts.
+
+        Args:
+            texts: Sequence of document or query strings.
+            is_query: Set ``True`` for retrieval queries to prepend ``Instruct:``.
+            batch_size: Maximum inputs per HTTP ``/embeddings`` request.
+
+        Returns:
+            list[EmbeddingResult]: Ordered list of embeddings matching ``texts``.
+        """
+        if not texts:
+            return []
+        effective_batch = max(1, batch_size)
+        results: list[EmbeddingResult] = []
+        for idx in range(0, len(texts), effective_batch):
+            chunk = texts[idx : idx + effective_batch]
+            results.extend(await self._embed_chunk(chunk, is_query=is_query))
+        return results
+
     async def embed(self, text: str, *, is_query: bool = False) -> EmbeddingResult:
         """Generate an L2-normalized embedding using Qwen3 with 3x retry and fallback.
 
@@ -152,56 +266,5 @@ class Qwen3Embedder:
         Returns:
             EmbeddingResult: Normalized vector of length ``self.dimensions``.
         """
-        formatted = self.format_input(text, is_query=is_query)
-        endpoint = f"{self.base_url}/embeddings"
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-
-        payload = {
-            "model": self.model,
-            "input": formatted,
-            "encoding_format": "float",
-        }
-
-        async def _call() -> list[float]:
-            async with httpx.AsyncClient(
-                timeout=self.timeout_seconds,
-                verify=self.verify_ssl,
-            ) as client:
-                response = await client.post(endpoint, headers=headers, json=payload)
-                response.raise_for_status()
-                body = response.json()
-                raw = [float(x) for x in body["data"][0]["embedding"]]
-                if len(raw) < self.dimensions:
-                    raise ValueError(
-                        f"Embedding dim {len(raw)} smaller than configured {self.dimensions}"
-                    )
-                if len(raw) > self.dimensions:
-                    raw = raw[: self.dimensions]
-                return l2_normalize(raw)
-
-        try:
-            vector = await async_retry(
-                _call,
-                max_attempts=3,
-                base_delay=0.15,
-                operation_name=f"qwen3_embed({self.model})",
-            )
-            return EmbeddingResult(
-                vector=vector,
-                dimensions=self.dimensions,
-                provider="qwen3",
-                model=self.model,
-            )
-        except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-api] Falling back to lexical embedding because Qwen3 failed: {exc}",
-                file=sys.stderr,
-            )
-            return EmbeddingResult(
-                vector=lexical_hash_embedding(text, dimensions=self.dimensions),
-                dimensions=self.dimensions,
-                provider="lexical_fallback",
-                model="lexical-hash-v1",
-            )
+        results = await self.embed_batch([text], is_query=is_query)
+        return results[0]

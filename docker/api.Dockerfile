@@ -3,7 +3,8 @@ FROM python:3.14-slim-trixie AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.8.22 /uv /usr/local/bin/uv
 
 WORKDIR /app
-COPY api/pyproject.toml ./
+COPY api/pyproject.toml api/alembic.ini ./
+COPY api/alembic ./alembic
 COPY api/src ./src
 COPY api/app.py ./
 
@@ -23,6 +24,8 @@ RUN groupadd --system airlock \
 
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /app/alembic.ini ./
+COPY --from=builder /app/alembic ./alembic
 COPY --from=builder /app/src ./src
 COPY --from=builder /app/app.py ./
 

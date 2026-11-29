@@ -178,6 +178,7 @@ export interface SearchHit {
   occurred_at?: string | null;
   vector_score: number;
   lexical_score: number;
+  rrf_score?: number;
   combined_score: number;
 }
 

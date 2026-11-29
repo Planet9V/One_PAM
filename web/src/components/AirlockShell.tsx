@@ -1,26 +1,23 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Activity, Database, Lock, Moon, Server, Sun } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
+import { DataState } from "@/components/shared/DataState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
-  BoardBlueprint,
-  fetchBoardBlueprint,
-  fetchHealth,
-  fetchMeta,
-  fetchTopology,
-  HealthResponse,
-  MetaResponse,
-  TopologyResponse,
-} from "@/lib/api";
+  useBoardBlueprintQuery,
+  useHealthQuery,
+  useMetaQuery,
+  useTopologyQuery,
+} from "@/hooks/useAirlockQueries";
 import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
@@ -28,31 +25,15 @@ const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 export function AirlockShell() {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [meta, setMeta] = useState<MetaResponse | null>(null);
-  const [topology, setTopology] = useState<TopologyResponse | null>(null);
-  const [blueprint, setBlueprint] = useState<BoardBlueprint | null>(null);
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    Promise.allSettled([
-      fetchHealth(),
-      fetchMeta(),
-      fetchTopology(),
-      fetchBoardBlueprint(),
-    ]).then(([healthRes, metaRes, topoRes, boardRes]) => {
-      if (!active) return;
-      if (healthRes.status === "fulfilled") setHealth(healthRes.value);
-      if (metaRes.status === "fulfilled") setMeta(metaRes.value);
-      if (topoRes.status === "fulfilled") setTopology(topoRes.value);
-      if (boardRes.status === "fulfilled") setBlueprint(boardRes.value);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const healthQuery = useHealthQuery();
+  const metaQuery = useMetaQuery();
+  const topologyQuery = useTopologyQuery();
+  const boardQuery = useBoardBlueprintQuery();
 
+  const health = healthQuery.data ?? null;
+  const meta = metaQuery.data ?? null;
   const overallOk = health?.status === "ok";
 
   return (
@@ -60,10 +41,10 @@ export function AirlockShell() {
       <header className="sticky top-0 z-30 border-b border-hairline bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-action text-white">
-              <Lock className="h-4 w-4" />
+            <div className="flex size-9 items-center justify-center rounded-md bg-action text-white">
+              <Lock className="size-4" />
             </div>
-            <div>
+            <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-2">
                 <span className="text-base font-semibold tracking-tight">{t("brand")}</span>
                 <Badge variant="accent">{t("singleTenantBadge")}</Badge>
@@ -91,76 +72,98 @@ export function AirlockShell() {
               ))}
             </div>
             <Button type="button" variant="outline" size="sm" onClick={toggleTheme}>
-              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {theme === "dark" ? (
+                <Sun className="size-3.5" data-icon="inline-start" />
+              ) : (
+                <Moon className="size-3.5" data-icon="inline-start" />
+              )}
               {theme === "dark" ? t("themeLight") : t("themeDark")}
             </Button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-6 py-6">
+      <main className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-6">
         <section className="grid gap-4 md:grid-cols-3">
           <Card>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-medium text-secondary">
-                <Activity className="h-4 w-4 text-dutchOrange" />
-                {meta?.organization || "Eigenia Critical Infrastructure"}
+            <CardContent className="gap-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-medium text-secondary">
+                  <Activity className="size-4 text-dutchOrange" />
+                  {meta?.organization || "Eigenia Critical Infrastructure"}
+                </div>
+                <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
+                  {health
+                    ? overallOk
+                      ? t("statusOnline")
+                      : t("statusDegraded")
+                    : t("statusChecking")}
+                </Badge>
               </div>
-              <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
-                {health
-                  ? overallOk
-                    ? t("statusOnline")
-                    : t("statusDegraded")
-                  : t("statusChecking")}
-              </Badge>
-            </div>
-            <p className="mt-2 font-mono text-xs text-muted">
-              tenant_mode={meta?.tenant_mode || "single"}
-            </p>
+              <p className="font-mono text-xs text-muted">
+                tenant_mode={meta?.tenant_mode || "single"}
+              </p>
+            </CardContent>
           </Card>
 
           <Card>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-medium text-secondary">
-                <Database className="h-4 w-4 text-dutchOrange" />
-                {t("pgLabel")}
+            <CardContent className="gap-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-medium text-secondary">
+                  <Database className="size-4 text-dutchOrange" />
+                  {t("pgLabel")}
+                </div>
+                <Badge variant={health?.postgres.healthy ? "success" : "default"}>
+                  {health?.postgres.pgvector ? "pgvector + ltree" : "pending"}
+                </Badge>
               </div>
-              <Badge variant={health?.postgres.healthy ? "success" : "default"}>
-                {health?.postgres.pgvector ? "pgvector + ltree" : "pending"}
-              </Badge>
-            </div>
-            <p className="mt-2 font-mono text-xs text-muted">
-              latency={health?.postgres.latency_ms ?? "-"} ms
-            </p>
+              <p className="font-mono text-xs text-muted">
+                latency={health?.postgres.latency_ms ?? "-"} ms
+              </p>
+            </CardContent>
           </Card>
 
           <Card>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-medium text-secondary">
-                <Server className="h-4 w-4 text-dutchOrange" />
-                {t("redisLabel")}
+            <CardContent className="gap-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-medium text-secondary">
+                  <Server className="size-4 text-dutchOrange" />
+                  {t("redisLabel")}
+                </div>
+                <Badge variant={health?.redis.healthy ? "success" : "default"}>
+                  {health?.redis.healthy ? t("statusOnline") : t("statusChecking")}
+                </Badge>
               </div>
-              <Badge variant={health?.redis.healthy ? "success" : "default"}>
-                {health?.redis.healthy ? t("statusOnline") : t("statusChecking")}
-              </Badge>
-            </div>
-            <p className="mt-2 font-mono text-xs text-muted">
-              latency={health?.redis.latency_ms ?? "-"} ms
-            </p>
+              <p className="font-mono text-xs text-muted">
+                latency={health?.redis.latency_ms ?? "-"} ms
+              </p>
+            </CardContent>
           </Card>
         </section>
 
-        <AccessPathsPreview
-          topology={topology}
-          selectedNodeId={selectedGraphNodeId}
-          onSelectNode={setSelectedGraphNodeId}
-        />
+        <DataState
+          isLoading={topologyQuery.isLoading}
+          error={topologyQuery.error}
+          onRetry={() => topologyQuery.refetch()}
+        >
+          <AccessPathsPreview
+            topology={topologyQuery.data ?? null}
+            selectedNodeId={selectedGraphNodeId}
+            onSelectNode={setSelectedGraphNodeId}
+          />
+        </DataState>
 
-        <OnboardingKanbanBoard
-          blueprint={blueprint}
-          selectedGraphNodeId={selectedGraphNodeId}
-          onSelectGraphNode={setSelectedGraphNodeId}
-        />
+        <DataState
+          isLoading={boardQuery.isLoading}
+          error={boardQuery.error}
+          onRetry={() => boardQuery.refetch()}
+        >
+          <OnboardingKanbanBoard
+            blueprint={boardQuery.data ?? null}
+            selectedGraphNodeId={selectedGraphNodeId}
+            onSelectGraphNode={setSelectedGraphNodeId}
+          />
+        </DataState>
 
         <SessionSearchPanel />
 

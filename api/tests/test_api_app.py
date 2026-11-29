@@ -1,4 +1,4 @@
-"""Integration tests for the Eigenia Airlock FastAPI application."""
+"""Integration tests for the Eigenia Airlock FastAPI application and modular routers."""
 
 from __future__ import annotations
 
@@ -18,50 +18,51 @@ def _make_client(search_store: MagicMock | None = None) -> TestClient:
 
 
 def test_meta_and_graph_and_sentinel_endpoints() -> None:
-    """Verify metadata, NetworkX topology, and Sentinel evaluation endpoints."""
-    client = _make_client()
+    """Verify metadata, NetworkX topology, board, and Sentinel evaluation endpoints."""
+    with _make_client() as client:
+        assert client.app.state.airlock.settings.brand_name == "Eigenia Airlock"
 
-    meta = client.get("/api/v1/meta")
-    assert meta.status_code == 200
-    assert meta.json()["brand"] == "Eigenia Airlock"
-    assert meta.json()["tenant_mode"] == "single"
-    assert meta.json()["locales"] == ["en", "nl", "de", "fr", "it", "es"]
+        meta = client.get("/api/v1/meta")
+        assert meta.status_code == 200
+        assert meta.json()["brand"] == "Eigenia Airlock"
+        assert meta.json()["tenant_mode"] == "single"
+        assert meta.json()["locales"] == ["en", "nl", "de", "fr", "it", "es"]
 
-    topo = client.get("/api/v1/graph/topology")
-    assert topo.status_code == 200
-    body = topo.json()
-    assert len(body["nodes"]) == 10
-    assert len(body["choke_points"]) >= 1
-    assert len(body["sample_paths"]["elena_to_scada"]) == 1
+        topo = client.get("/api/v1/graph/topology")
+        assert topo.status_code == 200
+        body = topo.json()
+        assert len(body["nodes"]) == 10
+        assert len(body["choke_points"]) >= 1
+        assert len(body["sample_paths"]["elena_to_scada"]) == 1
 
-    ev = client.post(
-        "/api/v1/sentinel/evaluate",
-        json={"command": "rm -rf /", "zone": "ot-scada"},
-    )
-    assert ev.status_code == 200
-    assert ev.json()["recommended_action"] == "AUTO_KILL"
+        ev = client.post(
+            "/api/v1/sentinel/evaluate",
+            json={"command": "rm -rf /", "zone": "ot-scada"},
+        )
+        assert ev.status_code == 200
+        assert ev.json()["recommended_action"] == "AUTO_KILL"
 
-    status = client.get("/api/v1/sentinel/status")
-    assert status.status_code == 200
-    assert "AUTO_KILL" in status.json()["intervention_modes"]
+        status = client.get("/api/v1/sentinel/status")
+        assert status.status_code == 200
+        assert "AUTO_KILL" in status.json()["intervention_modes"]
 
-    board = client.get("/api/v1/board/blueprint")
-    assert board.status_code == 200
-    board_json = board.json()
-    assert len(board_json["columns"]) == 5
-    assert len(board_json["links"]) >= 8
+        board = client.get("/api/v1/board/blueprint")
+        assert board.status_code == 200
+        board_json = board.json()
+        assert len(board_json["columns"]) == 5
+        assert len(board_json["links"]) >= 8
 
 
 def test_health_endpoint_aggregates_postgres_and_redis() -> None:
     """Verify /api/health/ returns ok only when Postgres, pgvector, and Redis pass."""
-    client = _make_client()
     with (
+        _make_client() as client,
         patch(
-            "onepam.core.factory.check_postgres_health",
+            "onepam.routes.system.check_postgres_health",
             AsyncMock(return_value={"healthy": True, "pgvector": True, "ltree": True}),
         ),
         patch(
-            "onepam.core.factory.check_redis_health",
+            "onepam.routes.system.check_redis_health",
             AsyncMock(return_value={"healthy": True}),
         ),
     ):
@@ -73,6 +74,8 @@ def test_health_endpoint_aggregates_postgres_and_redis() -> None:
 def test_search_and_sessions_endpoints() -> None:
     """Verify Qwen3 search status, query, and session history endpoints."""
     fake_store = MagicMock()
+    fake_store.start = AsyncMock()
+    fake_store.close = AsyncMock()
     fake_store.ensure_schema = AsyncMock()
     fake_store.seed_if_empty = AsyncMock()
     fake_store.list_sessions = AsyncMock(return_value=[])
@@ -101,19 +104,22 @@ def test_search_and_sessions_endpoints() -> None:
         )
     )
 
-    client = _make_client(search_store=fake_store)
-    st = client.get("/api/v1/search/status")
-    assert st.status_code == 200
-    assert st.json()["model"] == "qwen3-embedding:0.6b"
-    assert st.json()["qwen3_vectors"] == 43
+    with _make_client(search_store=fake_store) as client:
+        st = client.get("/api/v1/search/status")
+        assert st.status_code == 200
+        assert st.json()["model"] == "qwen3-embedding:0.6b"
+        assert st.json()["qwen3_vectors"] == 43
 
-    q = client.post("/api/v1/search/query", json={"query": "pg_dump curl", "scope": "all"})
-    assert q.status_code == 200
-    assert q.json()["provider"] == "qwen3"
+        q = client.post("/api/v1/search/query", json={"query": "pg_dump curl", "scope": "all"})
+        assert q.status_code == 200
+        assert q.json()["provider"] == "qwen3"
 
-    sess = client.get("/api/v1/sessions")
-    assert sess.status_code == 200
-    assert sess.json() == []
+        sess = client.get("/api/v1/sessions")
+        assert sess.status_code == 200
+        assert sess.json() == []
 
-    missing = client.get("/api/v1/sessions/does-not-exist")
-    assert missing.status_code == 404
+        missing = client.get("/api/v1/sessions/does-not-exist")
+        assert missing.status_code == 404
+
+    fake_store.start.assert_awaited_once()
+    fake_store.close.assert_awaited_once()

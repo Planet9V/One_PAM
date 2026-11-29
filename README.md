@@ -18,15 +18,18 @@
 
 ### Backend (`api/`)
 - Python `>=3.14`, `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`
-- `sqlalchemy[asyncio]`, `asyncpg`, `alembic`, `pgvector`, `redis`
+- `sqlalchemy[asyncio]`, `asyncpg` (lifespan-managed pool + SQL CTE RRF), `alembic`, `pgvector`, `redis`
 - `cryptography` (AES-256-GCM envelope encryption), `argon2-cffi`, `pyotp`
-- `networkx` (access paths & centrality), `httpx`
+- `networkx` (access paths & centrality), `httpx` (persistent pooled Qwen3 batch embedder)
+- Modular routers under `src/onepam/routes/` with `AirlockState` DI
 - Tooling: `uv`, `pytest`, `pytest-asyncio`, `ruff`
 
 ### Frontend (`web/`)
 - `next` (v16, App Router, standalone output), `react` / `react-dom` (v19), `typescript` (v5)
-- `tailwindcss` v3.4, `@radix-ui/*`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
-- `@xyflow/react` v12 (Access Paths & visual workflow canvas)
+- `tailwindcss` v3.4, `shadcn/ui` (`components.json`, `@radix-ui/react-dialog`, `@radix-ui/react-select`, `@radix-ui/react-collapsible`, `@radix-ui/react-tabs`, `@radix-ui/react-tooltip`, `@radix-ui/react-separator`, `@radix-ui/react-slot`)
+- `@tanstack/react-query` v5 (shared server-state hooks), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
+- `@xyflow/react` v12 (memoized Access Paths & shared `<AirlockFlowCanvas>`)
+- Tooling: `vitest` v4.1+ (`0` npm audit advisories)
 
 ## Quick Start (Docker Compose)
 
@@ -61,12 +64,12 @@ npm run build
 
 ## Phased Roadmap
 
-- **Phase 0 (Current):** Clean-room repo, Eigenia dual-theme Next.js 16 UI + 6 EU locales, FastAPI core + AES-256-GCM envelope crypto + TOTP helpers, `NetworkX` Access Paths API + `@xyflow/react` explorer, Tier-1 Active AI Sentinel evaluator, `pgvector:pg18` Docker stack, and GitHub Actions CI.
-- **Phase 1:** Persistent PostgreSQL 18 schema (`ltree` + `pgvector`), Local + LDAP/AD + RADIUS + OIDC + SAML 2.0 + Passkeys/WebAuthn + MFA policies, Single-Tenant Assets/Zones/Gateways, fail-closed Vault & OpenBao SSH CA.
-- **Phase 2:** `KoKo` bridge API (`jumpserver/koko:v5.2.1-ce`), single-use `ConnectionToken` / one-time SSH passwords / auto-rotate-after-use, integrated encrypted file storage, live `xterm.js` + RDP workspace & replay player.
-- **Phase 3:** Visual JIT approval workflow builder (`@xyflow/react`), Slack/Teams/Webhook 1-click approvals, Break-Glass auto-revoke.
-- **Phase 4:** Tier-2 streaming LLM Session Sentinel (`AUTO_KILL`), Operator Copilot, `pgvector` semantic audit search, `/koko/mcp` Agent OAuth 2.1 governance.
-- **Phase 5:** SOC2/ISO27001/NIS2 compliance exports, OpenTelemetry + SIEM OTLP/webhook streaming, production release.
+- **Phase 0 (Completed Baseline):** Clean-room repo, Eigenia dual-theme Next.js 16 UI + 6 EU locales, FastAPI core + AES-256-GCM envelope crypto + TOTP helpers, `NetworkX` Access Paths API + `@xyflow/react` explorer, Tier-1 Active AI Sentinel evaluator, `pgvector:pg18` Docker stack, and GitHub Actions CI.
+- **Phase 1 (Hardening, Enterprise Identity & Live Single-Use `KoKo` Gateway):**
+  - *1A Prelude:* Lifespan `asyncpg.Pool`, Alembic migrations, monthly partitioned `audit_events`, true SQL CTE Reciprocal Rank Fusion (`pgvector` + FTS), persistent batched `Qwen3Embedder`, modular FastAPI `APIRouter`s, official `shadcn/ui` shared component kit (`AirlockPanel`, `RiskBadge`, `AirlockFlowCanvas`, `DataState`, `ErrorBoundary`), React Query hooks, and `vitest@4` security upgrade.
+  - *1B–1C:* Built-in 6-digit TOTP authenticator + Passkeys + LDAP/AD + RADIUS + OIDC + SAML + CAS, `ltree` asset hierarchy, fail-closed OpenBao Vault, live `KoKo` bridge, 4 single-use credential modes, integrated `StorageService`, and live terminal/RDP workspace.
+- **Phase 2 (Live `NetworkX` Privilege Graph, Visual Workflows & Persistent Onboarding):** Multi-worker PG + Redis Privilege Graph with What-If Policy Diff, shared `@xyflow/react` + Dagre Visual JIT Approval Workflow Builder, ChatOps 1-click approvals, and PG18-backed client onboarding Kanban.
+- **Phase 3 (Active 3-Tier AI Sentinel, Operator Copilot, `/koko/mcp` Agent PAM & Release):** Command de-obfuscation + MITRE vector KNN + prompt-injection-quarantined Tier-2 LLM sequence monitor (`OT-SCADA` safe-mode), read-only RAG Copilot, OAuth 2.1 `/koko/mcp` Agent governance, tamper-evident compliance bundles, OpenTelemetry/SIEM streaming, red-team eval gates, and multi-arch release.
 
 ## License
 

@@ -6,18 +6,20 @@ export function Card({ className, children, ...props }: React.HTMLAttributes<HTM
   return (
     <div
       className={cn(
-        "rounded-lg bg-bezel p-1.5 shadow-plate border border-hairline",
+        "rounded-lg border border-hairline bg-bezel p-1.5 shadow-plate",
         className
       )}
       {...props}
     >
-      <div className="h-full rounded-md bg-surface border border-hairline p-5">{children}</div>
+      <div className="flex h-full flex-col rounded-md border border-hairline bg-surface p-5">
+        {children}
+      </div>
     </div>
   );
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col space-y-1.5 pb-4", className)} {...props} />;
+  return <div className={cn("flex flex-col gap-1.5 pb-4", className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
@@ -34,4 +36,17 @@ export function CardDescription({
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return <p className={cn("text-xs text-muted", className)} {...props} />;
+}
+
+export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("flex flex-col gap-4", className)} {...props} />;
+}
+
+export function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("flex items-center justify-end gap-2 border-t border-hairline pt-4", className)}
+      {...props}
+    />
+  );
 }

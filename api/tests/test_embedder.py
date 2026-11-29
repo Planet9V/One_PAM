@@ -1,4 +1,4 @@
-"""Unit tests for Qwen3Embedder formatting, MRL normalization, and fallback."""
+"""Unit tests for Qwen3Embedder formatting, batching, MRL normalization, and fallback."""
 
 from __future__ import annotations
 
@@ -45,32 +45,71 @@ async def test_qwen3_embedder_query_prefix_and_mrl_truncation() -> None:
     fake_response = MagicMock()
     fake_response.raise_for_status = MagicMock()
     fake_response.json.return_value = {
-        "data": [{"embedding": [3.0, 4.0, 0.0, 0.0, 9.0, 9.0]}]
+        "data": [{"index": 0, "embedding": [3.0, 4.0, 0.0, 0.0, 9.0, 9.0]}]
     }
     fake_client = AsyncMock()
     fake_client.post = AsyncMock(return_value=fake_response)
-    fake_ctx = AsyncMock()
-    fake_ctx.__aenter__ = AsyncMock(return_value=fake_client)
-    fake_ctx.__aexit__ = AsyncMock(return_value=False)
+    fake_client.aclose = AsyncMock()
 
-    with patch("onepam.search.embedder.httpx.AsyncClient", return_value=fake_ctx):
+    with patch("onepam.search.embedder.httpx.AsyncClient", return_value=fake_client):
         res = await embedder.embed("exfiltration", is_query=True)
+        await embedder.close()
 
     assert res.provider == "qwen3"
     assert res.dimensions == 4
     assert round(res.vector[0], 4) == 0.6
     assert round(res.vector[1], 4) == 0.8
+    fake_client.aclose.assert_awaited_once()
+
+
+async def test_qwen3_embedder_batch_orders_indices_and_chunks() -> None:
+    """Batch multiple inputs, sort out-of-order response indices, and reuse HTTP client."""
+    embedder = Qwen3Embedder(
+        base_url="http://localhost:11434/v1",
+        model="qwen3-embedding:0.6b",
+        dimensions=2,
+    )
+
+    resp_chunk1 = MagicMock()
+    resp_chunk1.raise_for_status = MagicMock()
+    resp_chunk1.json.return_value = {
+        "data": [
+            {"index": 1, "embedding": [0.0, 5.0, 9.0]},
+            {"index": 0, "embedding": [3.0, 4.0, 9.0]},
+        ]
+    }
+    resp_chunk2 = MagicMock()
+    resp_chunk2.raise_for_status = MagicMock()
+    resp_chunk2.json.return_value = {
+        "data": [{"index": 0, "embedding": [6.0, 8.0, 9.0]}]
+    }
+
+    fake_client = AsyncMock()
+    fake_client.post = AsyncMock(side_effect=[resp_chunk1, resp_chunk2])
+    fake_client.aclose = AsyncMock()
+
+    with patch("onepam.search.embedder.httpx.AsyncClient", return_value=fake_client) as client_cls:
+        assert await embedder.embed_batch([]) == []
+        results = await embedder.embed_batch(["first", "second", "third"], batch_size=2)
+        await embedder.close()
+
+    client_cls.assert_called_once()
+    assert len(results) == 3
+    assert round(results[0].vector[0], 4) == 0.6
+    assert round(results[1].vector[1], 4) == 1.0
+    assert round(results[2].vector[0], 4) == 0.6
 
 
 async def test_qwen3_embedder_falls_back_on_error(capsys) -> None:
-    """Log failure to stderr and return lexical_fallback vector when endpoint is down."""
+    """Log failure to stderr and return lexical_fallback vectors when endpoint is down."""
     embedder = Qwen3Embedder(base_url="http://127.0.0.1:9", dimensions=64)
-    fake_ctx = AsyncMock()
-    fake_ctx.__aenter__ = AsyncMock(side_effect=ConnectionError("refused"))
-    fake_ctx.__aexit__ = AsyncMock(return_value=False)
+    fake_client = AsyncMock()
+    fake_client.post = AsyncMock(side_effect=ConnectionError("refused"))
+    fake_client.aclose = AsyncMock()
 
-    with patch("onepam.search.embedder.httpx.AsyncClient", return_value=fake_ctx):
+    with patch("onepam.search.embedder.httpx.AsyncClient", return_value=fake_client):
         res = await embedder.embed("scada rdp", is_query=True)
+        await embedder.close()
 
     assert res.provider == "lexical_fallback"
     assert len(res.vector) == 64

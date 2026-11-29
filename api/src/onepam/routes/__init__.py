@@ -1,0 +1,17 @@
+"""Modular FastAPI API routers for Eigenia Airlock."""
+
+from onepam.routes.board import router as board_router
+from onepam.routes.graph import router as graph_router
+from onepam.routes.search import router as search_router
+from onepam.routes.sentinel import router as sentinel_router
+from onepam.routes.sessions import router as sessions_router
+from onepam.routes.system import router as system_router
+
+__all__ = [
+    "board_router",
+    "graph_router",
+    "search_router",
+    "sentinel_router",
+    "sessions_router",
+    "system_router",
+]

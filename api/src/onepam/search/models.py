@@ -154,6 +154,7 @@ class SearchHitOut(BaseModel):
     occurred_at: datetime | None = None
     vector_score: float
     lexical_score: float
+    rrf_score: float = 0.0
     combined_score: float
 
 
