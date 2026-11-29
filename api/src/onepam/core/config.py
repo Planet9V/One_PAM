@@ -36,6 +36,12 @@ class AirlockSettings(BaseSettings):
         database_url: Async SQLAlchemy PostgreSQL 18 connection string.
         redis_url: Redis 7 connection string.
         master_key: Base64-encoded 32-byte master KEK for envelope encryption.
+        embed_base_url: OpenAI-compatible embeddings API base URL (Ollama or OpenRouter).
+        embed_model: Qwen3 embedding model identifier.
+        embed_api_key: Optional Bearer API key for remote embedding providers.
+        embed_dimensions: Vector dimension stored in PostgreSQL ``pgvector``.
+        embed_timeout_seconds: HTTP timeout for embedding requests.
+        embed_query_instruct: Task instruction prefix used on Qwen3 search queries.
         verify_ssl: Enforce TLS certificate verification on outbound IdP/Vault calls.
         log_level: Structured logging threshold.
     """
@@ -62,6 +68,15 @@ class AirlockSettings(BaseSettings):
     database_url: str = "postgresql+asyncpg://airlock:airlock@localhost:5432/airlock"
     redis_url: str = "redis://localhost:6379/0"
     master_key: str = Field(default_factory=generate_master_key)
+    embed_base_url: str = "http://host.docker.internal:11434/v1"
+    embed_model: str = "qwen3-embedding:0.6b"
+    embed_api_key: str = ""
+    embed_dimensions: int = Field(default=1024, ge=64, le=4096)
+    embed_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
+    embed_query_instruct: str = (
+        "Given a security or PAM audit query about critical infrastructure sessions, "
+        "commands, assets, or access paths, retrieve the most relevant records."
+    )
     verify_ssl: bool = True
     log_level: str = "INFO"
 

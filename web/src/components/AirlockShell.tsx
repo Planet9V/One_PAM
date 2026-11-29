@@ -3,13 +3,17 @@
 import React, { useEffect, useState } from "react";
 import { Activity, Database, Lock, Moon, Server, Sun } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
+import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
+import { SessionSearchPanel } from "@/components/SessionSearchPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
+  BoardBlueprint,
+  fetchBoardBlueprint,
   fetchHealth,
   fetchMeta,
   fetchTopology,
@@ -27,17 +31,23 @@ export function AirlockShell() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [topology, setTopology] = useState<TopologyResponse | null>(null);
+  const [blueprint, setBlueprint] = useState<BoardBlueprint | null>(null);
+  const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([fetchHealth(), fetchMeta(), fetchTopology()]).then(
-      ([healthRes, metaRes, topoRes]) => {
-        if (!active) return;
-        if (healthRes.status === "fulfilled") setHealth(healthRes.value);
-        if (metaRes.status === "fulfilled") setMeta(metaRes.value);
-        if (topoRes.status === "fulfilled") setTopology(topoRes.value);
-      }
-    );
+    Promise.allSettled([
+      fetchHealth(),
+      fetchMeta(),
+      fetchTopology(),
+      fetchBoardBlueprint(),
+    ]).then(([healthRes, metaRes, topoRes, boardRes]) => {
+      if (!active) return;
+      if (healthRes.status === "fulfilled") setHealth(healthRes.value);
+      if (metaRes.status === "fulfilled") setMeta(metaRes.value);
+      if (topoRes.status === "fulfilled") setTopology(topoRes.value);
+      if (boardRes.status === "fulfilled") setBlueprint(boardRes.value);
+    });
     return () => {
       active = false;
     };
@@ -47,7 +57,7 @@ export function AirlockShell() {
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
-      <header className="border-b border-hairline bg-surface/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-md bg-action text-white">
@@ -140,10 +150,21 @@ export function AirlockShell() {
           </Card>
         </section>
 
-        <section className="grid gap-6 lg:grid-cols-12">
-          <AccessPathsPreview topology={topology} />
-          <SentinelSandbox />
-        </section>
+        <AccessPathsPreview
+          topology={topology}
+          selectedNodeId={selectedGraphNodeId}
+          onSelectNode={setSelectedGraphNodeId}
+        />
+
+        <OnboardingKanbanBoard
+          blueprint={blueprint}
+          selectedGraphNodeId={selectedGraphNodeId}
+          onSelectGraphNode={setSelectedGraphNodeId}
+        />
+
+        <SessionSearchPanel />
+
+        <SentinelSandbox />
       </main>
     </div>
   );

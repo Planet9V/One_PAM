@@ -10,11 +10,11 @@ from pydantic import BaseModel
 _TIER_X: dict[str, int] = {
     "user": 40,
     "agent": 40,
-    "role": 280,
-    "jit": 280,
-    "gateway": 540,
-    "account": 540,
-    "asset": 820,
+    "role": 320,
+    "jit": 320,
+    "gateway": 620,
+    "account": 620,
+    "asset": 920,
 }
 
 
@@ -28,6 +28,8 @@ class GraphEntity(BaseModel):
         label: Human-readable display label.
         zone: Network zone or domain label.
         risk: Static criticality or risk score (0–100).
+        protocol: Primary protocol associated with the entity (if applicable).
+        auth_mode: Authentication mechanism (e.g., ``OIDC+Passkey``, ``TOTP 6-Digit``).
     """
 
     id: str
@@ -35,6 +37,8 @@ class GraphEntity(BaseModel):
     label: str
     zone: str = "default"
     risk: int = 0
+    protocol: str = ""
+    auth_mode: str = ""
 
 
 class AccessGraphEngine:
@@ -51,6 +55,8 @@ class AccessGraphEngine:
         label: str,
         zone: str = "default",
         risk: int = 0,
+        protocol: str = "",
+        auth_mode: str = "",
     ) -> None:
         """Add or update an entity node in the privilege graph.
 
@@ -60,8 +66,18 @@ class AccessGraphEngine:
             label: Human-readable node label.
             zone: Security zone or critical infrastructure domain.
             risk: Node criticality score from 0 to 100.
+            protocol: Primary protocol associated with this node.
+            auth_mode: Authentication mode or verification requirement.
         """
-        entity = GraphEntity(id=node_id, kind=kind, label=label, zone=zone, risk=risk)
+        entity = GraphEntity(
+            id=node_id,
+            kind=kind,
+            label=label,
+            zone=zone,
+            risk=risk,
+            protocol=protocol,
+            auth_mode=auth_mode,
+        )
         self._graph.add_node(node_id, **entity.model_dump())
 
     def add_edge(
@@ -92,6 +108,14 @@ class AccessGraphEngine:
             requires_mfa=requires_mfa,
             requires_approval=requires_approval,
         )
+
+    def node_ids(self) -> set[str]:
+        """Return the set of all node IDs currently in the graph.
+
+        Returns:
+            set[str]: All node identifiers.
+        """
+        return set(self._graph.nodes)
 
     def find_access_paths(
         self,
@@ -165,8 +189,8 @@ class AccessGraphEngine:
             kind = str(attrs.get("kind", "asset"))
             idx = tier_counts.get(kind, 0)
             tier_counts[kind] = idx + 1
-            x_pos = _TIER_X.get(kind, 540)
-            y_pos = 50 + idx * 115
+            x_pos = _TIER_X.get(kind, 620)
+            y_pos = 40 + idx * 125
             nodes.append(
                 {
                     "id": node_id,
@@ -176,6 +200,8 @@ class AccessGraphEngine:
                         "kind": kind,
                         "zone": attrs.get("zone", "default"),
                         "risk": attrs.get("risk", 0),
+                        "protocol": attrs.get("protocol", ""),
+                        "auth_mode": attrs.get("auth_mode", ""),
                     },
                 }
             )
@@ -217,19 +243,99 @@ def build_demo_critical_infra_graph() -> AccessGraphEngine:
         AccessGraphEngine: Populated graph covering OT-SCADA, EU-Prod DB, K8s, and MCP.
     """
     engine = AccessGraphEngine()
-    engine.add_entity("usr:elena", "user", "Elena (OT Lead)", zone="corp-idp", risk=25)
-    engine.add_entity("usr:marco", "user", "Marco (SRE)", zone="corp-idp", risk=20)
-    engine.add_entity("agt:claude-mcp", "agent", "Claude MCP Agent", zone="ai-plane", risk=35)
+    engine.add_entity(
+        "usr:elena",
+        "user",
+        "Elena (OT Lead)",
+        zone="corp-idp",
+        risk=25,
+        protocol="LDAP/AD",
+        auth_mode="TOTP 6-Digit + Passkey",
+    )
+    engine.add_entity(
+        "usr:marco",
+        "user",
+        "Marco (SRE)",
+        zone="corp-idp",
+        risk=20,
+        protocol="OIDC + RADIUS",
+        auth_mode="Passkey + TOTP",
+    )
+    engine.add_entity(
+        "agt:claude-mcp",
+        "agent",
+        "Claude MCP Agent",
+        zone="ai-plane",
+        risk=35,
+        protocol="MCP",
+        auth_mode="OAuth 2.1 PKCE",
+    )
 
-    engine.add_entity("role:sre-jit", "role", "JIT Prod Role", zone="eu-prod", risk=45)
-    engine.add_entity("jit:scada-win", "jit", "JIT OT Break-Glass", zone="ot-scada", risk=75)
+    engine.add_entity(
+        "role:sre-jit",
+        "role",
+        "JIT Prod Role",
+        zone="eu-prod",
+        risk=45,
+        protocol="JIT Policy",
+        auth_mode="Auto-Expire 2h",
+    )
+    engine.add_entity(
+        "jit:scada-win",
+        "jit",
+        "JIT OT Break-Glass",
+        zone="ot-scada",
+        risk=75,
+        protocol="4-Eyes Approval",
+        auth_mode="Single-Use Password",
+    )
 
-    engine.add_entity("gw:eu-bastion", "gateway", "EU-West SSH CA Gateway", zone="dmz", risk=65)
-    engine.add_entity("gw:ot-airgap", "gateway", "OT Airlock Jumpbox", zone="ot-dmz", risk=85)
+    engine.add_entity(
+        "gw:eu-bastion",
+        "gateway",
+        "EU-West KoKo Bastion",
+        zone="dmz",
+        risk=65,
+        protocol="SSH/SFTP + K8s",
+        auth_mode="OpenBao SSH CA",
+    )
+    engine.add_entity(
+        "gw:ot-airgap",
+        "gateway",
+        "OT Airlock Jumpbox",
+        zone="ot-dmz",
+        risk=85,
+        protocol="RDP (guacd) + WinRM",
+        auth_mode="Single-Use Token",
+    )
 
-    engine.add_entity("ast:pg-core", "asset", "EU-Prod Postgres 18", zone="eu-prod", risk=90)
-    engine.add_entity("ast:k8s-ctrl", "asset", "K8s Control Plane", zone="eu-prod", risk=95)
-    engine.add_entity("ast:scada-hmi", "asset", "Water SCADA HMI (RDP)", zone="ot-scada", risk=100)
+    engine.add_entity(
+        "ast:pg-core",
+        "asset",
+        "EU-Prod Postgres 18",
+        zone="eu-prod",
+        risk=90,
+        protocol="PostgreSQL 18",
+        auth_mode="Dynamic Role",
+    )
+    engine.add_entity(
+        "ast:k8s-ctrl",
+        "asset",
+        "K8s Control Plane",
+        zone="eu-prod",
+        risk=95,
+        protocol="K8s",
+        auth_mode="Scoped Audit Shell",
+    )
+    engine.add_entity(
+        "ast:scada-hmi",
+        "asset",
+        "Water SCADA HMI",
+        zone="ot-scada",
+        risk=100,
+        protocol="RDP (guacd)",
+        auth_mode="Auto-Rotate on Close",
+    )
 
     engine.add_edge("usr:marco", "role:sre-jit", "oidc+passkey", standing=False, requires_mfa=True)
     engine.add_edge("agt:claude-mcp", "role:sre-jit", "oauth2-pkce (read)", standing=False)

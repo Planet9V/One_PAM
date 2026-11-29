@@ -12,7 +12,7 @@ services:
       - airlock_pg_data:/var/lib/postgresql
       - ./init-db:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -U ${POSTGRES_USER:-airlock} -d ${POSTGRES_DB:-airlock}"]
+      test: [ "CMD-SHELL", "pg_isready -q -U ${POSTGRES_USER:-airlock} -d ${POSTGRES_DB:-airlock}" ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -25,11 +25,11 @@ services:
     container_name: onepam-redis
     hostname: redis
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "--appendonly", "no"]
+    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "--appendonly", "no" ]
     volumes:
       - airlock_redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      test: [ "CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG" ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -52,7 +52,13 @@ services:
       AIRLOCK_MASTER_KEY: ${AIRLOCK_MASTER_KEY:?AIRLOCK_MASTER_KEY is required}
       AIRLOCK_ALLOWED_HOSTS: '["localhost","127.0.0.1","onepam-api","api","onepam-web","web"]'
       AIRLOCK_CORS_ORIGINS: '["http://localhost:${WEB_PORT:-4600}","http://127.0.0.1:${WEB_PORT:-4600}"]'
+      AIRLOCK_EMBED_BASE_URL: ${AIRLOCK_EMBED_BASE_URL:-http://host.docker.internal:11434/v1}
+      AIRLOCK_EMBED_MODEL: ${AIRLOCK_EMBED_MODEL:-qwen3-embedding:0.6b}
+      AIRLOCK_EMBED_API_KEY: ${AIRLOCK_EMBED_API_KEY:-}
+      AIRLOCK_EMBED_DIMENSIONS: ${AIRLOCK_EMBED_DIMENSIONS:-1024}
       AIRLOCK_LOG_LEVEL: ${AIRLOCK_LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${API_PORT:-8600}:8600"
     volumes:
@@ -63,7 +69,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8600/api/health/')\""]
+      test: [ "CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8600/api/health/')\"" ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -94,7 +100,7 @@ services:
     image: jumpserver/koko:v5.2.1-ce
     container_name: onepam-koko
     hostname: koko
-    profiles: ["gateway"]
+    profiles: [ "gateway" ]
     restart: unless-stopped
     environment:
       CORE_HOST: http://api:8600
@@ -117,7 +123,7 @@ services:
     image: minio/minio:latest
     container_name: onepam-minio
     hostname: minio
-    profiles: ["storage"]
+    profiles: [ "storage" ]
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -132,7 +138,7 @@ services:
     image: openbao/openbao:latest
     container_name: onepam-openbao
     hostname: openbao
-    profiles: ["vault"]
+    profiles: [ "vault" ]
     restart: unless-stopped
     networks:
       - airlock_net

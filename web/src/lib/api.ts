@@ -33,6 +33,8 @@ export interface TopologyNode {
     kind: string;
     zone: string;
     risk: number;
+    protocol?: string;
+    auth_mode?: string;
   };
 }
 
@@ -80,6 +82,126 @@ export interface SentinelAssessment {
   reasons: string[];
 }
 
+export type ColumnId = "identities" | "paths" | "protocols" | "assets" | "sentinel";
+export type CardStatus = "active" | "configured" | "onboarding" | "planned";
+export type SentinelPolicy = "OBSERVE" | "WARN" | "STEP_UP" | "AUTO_KILL";
+
+export interface BoardCard {
+  id: string;
+  column: ColumnId;
+  title: string;
+  subtitle: string;
+  zone: string;
+  protocol: string;
+  auth_mode: string;
+  sentinel_policy: SentinelPolicy;
+  status: CardStatus;
+  tags: string[];
+  linked_ids: string[];
+  graph_node_id?: string | null;
+  notes: string;
+}
+
+export interface BoardColumn {
+  id: ColumnId;
+  title_key: string;
+  description_key: string;
+  cards: BoardCard[];
+}
+
+export interface BoardLink {
+  source_card_id: string;
+  target_card_id: string;
+  label: string;
+  protocol: string;
+}
+
+export interface BoardBlueprint {
+  organization: string;
+  editable_mode: "client_draft" | "persisted";
+  columns: BoardColumn[];
+  links: BoardLink[];
+}
+
+export type SearchScope = "all" | "sessions" | "events" | "catalog";
+
+export interface SessionEvent {
+  id: string;
+  seq_num: number;
+  event_type: string;
+  occurred_at: string;
+  content: string;
+  output_excerpt: string;
+  risk_score: number;
+  mitre_tactic: string;
+  sentinel_action: string;
+}
+
+export interface SessionSummary {
+  id: string;
+  session_key: string;
+  operator: string;
+  identity_source: string;
+  asset_name: string;
+  asset_zone: string;
+  protocol: string;
+  account_used: string;
+  approval_mode: string;
+  started_at: string;
+  ended_at: string | null;
+  status: string;
+  max_risk_score: number;
+  sentinel_action: string;
+  summary: string;
+  recording_uri: string;
+  recording_sha256: string;
+  embedding_provider: string;
+  event_count: number;
+}
+
+export interface SessionDetail extends SessionSummary {
+  events: SessionEvent[];
+}
+
+export interface SearchHit {
+  hit_type: "session" | "event" | "catalog";
+  id: string;
+  session_id?: string | null;
+  session_key?: string | null;
+  title: string;
+  snippet: string;
+  zone: string;
+  protocol: string;
+  risk_score: number;
+  sentinel_action: string;
+  mitre_tactic: string;
+  occurred_at?: string | null;
+  vector_score: number;
+  lexical_score: number;
+  combined_score: number;
+}
+
+export interface SearchResponse {
+  query: string;
+  scope: SearchScope;
+  provider: string;
+  model: string;
+  dimensions: number;
+  total_hits: number;
+  hits: SearchHit[];
+}
+
+export interface SearchStatus {
+  model: string;
+  dimensions: number;
+  base_url: string;
+  sessions_indexed: number;
+  events_indexed: number;
+  catalog_docs_indexed: number;
+  qwen3_vectors: number;
+  fallback_vectors: number;
+}
+
 async function fetchWithRetry<T>(url: string, init?: RequestInit, retries = 3): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -119,9 +241,43 @@ export function fetchTopology(): Promise<TopologyResponse> {
   return fetchWithRetry<TopologyResponse>("/api/backend/api/v1/graph/topology");
 }
 
+export function fetchBoardBlueprint(): Promise<BoardBlueprint> {
+  return fetchWithRetry<BoardBlueprint>("/api/backend/api/v1/board/blueprint");
+}
+
 export function evaluateCommand(command: string, zone: string): Promise<SentinelAssessment> {
   return fetchWithRetry<SentinelAssessment>("/api/backend/api/v1/sentinel/evaluate", {
     method: "POST",
     body: JSON.stringify({ command, zone }),
+  });
+}
+
+export function fetchSessions(): Promise<SessionSummary[]> {
+  return fetchWithRetry<SessionSummary[]>("/api/backend/api/v1/sessions");
+}
+
+export function fetchSessionDetail(sessionId: string): Promise<SessionDetail> {
+  return fetchWithRetry<SessionDetail>(
+    `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}`
+  );
+}
+
+export function searchAirlock(
+  query: string,
+  scope: SearchScope = "all"
+): Promise<SearchResponse> {
+  return fetchWithRetry<SearchResponse>("/api/backend/api/v1/search/query", {
+    method: "POST",
+    body: JSON.stringify({ query, scope, limit: 12 }),
+  });
+}
+
+export function fetchSearchStatus(): Promise<SearchStatus> {
+  return fetchWithRetry<SearchStatus>("/api/backend/api/v1/search/status");
+}
+
+export function reindexSearch(): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>("/api/backend/api/v1/search/reindex", {
+    method: "POST",
   });
 }

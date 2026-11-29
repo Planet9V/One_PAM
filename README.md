@@ -8,8 +8,9 @@
 ## Core Architecture
 
 - **Single-Tenant by Design:** One organization per deployment; multiple business domains, environments, and OT/IT zones modeled cleanly via `ltree` asset hierarchies, Network Zones/Gateways, and Labels.
-- **Active AI Session Sentinel (`onepam-api`):** Real-time command risk scoring (`OBSERVE` → `WARN` → `STEP_UP` → `AUTO_KILL`), MITRE ATT&CK tactic tagging, `pgvector` semantic audit search, and live operator copilot.
-- **NetworkX Access Paths (`One_PAM Graph`):** Computes all access paths, betweenness-centrality choke points, standing-privilege hygiene, and What-If policy diffs rendered in `@xyflow/react`.
+- **Active AI Session Sentinel (`onepam-api`):** Real-time command risk scoring (`OBSERVE` → `WARN` → `STEP_UP` → `AUTO_KILL`), MITRE ATT&CK tactic tagging, **Qwen3 (`qwen3-embedding:0.6b` / `qwen3-embedding-8b`) + PostgreSQL 18 `pgvector`** hybrid semantic + full-text search across every recorded session and command transcript, and live operator copilot.
+- **NetworkX Access Paths & Kanban Blueprint:** Expandable/minimizable/fullscreen `@xyflow/react` Access Paths & Choke Points explorer paired with an editable 5-column Client Onboarding Kanban board tracing cross-column infrastructure lines.
+- **CI on MacBook Runners:** `.github/workflows/ci.yml` executes `API Lint & Pytest` and `Web Typecheck & Build` on local Apple Silicon self-hosted runners (`onepam-mac-1`, `onepam-mac-2`).
 - **Modern Cryptography Only:** `Argon2id` password hashing, `AES-256-GCM` envelope encryption (DEK/KEK), RFC 6238 TOTP (6-digit phone authenticator), and strict origin/host enforcement.
 - **Six European Locales:** English (`en`), Dutch (`nl`), German (`de`), French (`fr`), Italian (`it`), and Spanish (`es`).
 

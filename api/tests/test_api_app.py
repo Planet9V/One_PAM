@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient
 
 from onepam.core.config import AirlockSettings
 from onepam.core.factory import create_app
+from onepam.search.models import SearchResponseOut, SearchStatusOut
 
 
-def _make_client() -> TestClient:
+def _make_client(search_store: MagicMock | None = None) -> TestClient:
     """Create a TestClient with explicit testserver host allowlist."""
     settings = AirlockSettings(allowed_hosts=["testserver", "localhost", "127.0.0.1"])
-    return TestClient(create_app(settings=settings))
+    return TestClient(create_app(settings=settings, search_store=search_store))
 
 
 def test_meta_and_graph_and_sentinel_endpoints() -> None:
@@ -44,6 +45,12 @@ def test_meta_and_graph_and_sentinel_endpoints() -> None:
     assert status.status_code == 200
     assert "AUTO_KILL" in status.json()["intervention_modes"]
 
+    board = client.get("/api/v1/board/blueprint")
+    assert board.status_code == 200
+    board_json = board.json()
+    assert len(board_json["columns"]) == 5
+    assert len(board_json["links"]) >= 8
+
 
 def test_health_endpoint_aggregates_postgres_and_redis() -> None:
     """Verify /api/health/ returns ok only when Postgres, pgvector, and Redis pass."""
@@ -61,3 +68,52 @@ def test_health_endpoint_aggregates_postgres_and_redis() -> None:
         resp = client.get("/api/health/")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
+
+
+def test_search_and_sessions_endpoints() -> None:
+    """Verify Qwen3 search status, query, and session history endpoints."""
+    fake_store = MagicMock()
+    fake_store.ensure_schema = AsyncMock()
+    fake_store.seed_if_empty = AsyncMock()
+    fake_store.list_sessions = AsyncMock(return_value=[])
+    fake_store.get_session_detail = AsyncMock(return_value=None)
+    fake_store.status = AsyncMock(
+        return_value=SearchStatusOut(
+            model="qwen3-embedding:0.6b",
+            dimensions=1024,
+            base_url="http://localhost:11434/v1",
+            sessions_indexed=4,
+            events_indexed=16,
+            catalog_docs_indexed=23,
+            qwen3_vectors=43,
+            fallback_vectors=0,
+        )
+    )
+    fake_store.search = AsyncMock(
+        return_value=SearchResponseOut(
+            query="pg_dump curl",
+            scope="all",
+            provider="qwen3",
+            model="qwen3-embedding:0.6b",
+            dimensions=1024,
+            total_hits=0,
+            hits=[],
+        )
+    )
+
+    client = _make_client(search_store=fake_store)
+    st = client.get("/api/v1/search/status")
+    assert st.status_code == 200
+    assert st.json()["model"] == "qwen3-embedding:0.6b"
+    assert st.json()["qwen3_vectors"] == 43
+
+    q = client.post("/api/v1/search/query", json={"query": "pg_dump curl", "scope": "all"})
+    assert q.status_code == 200
+    assert q.json()["provider"] == "qwen3"
+
+    sess = client.get("/api/v1/sessions")
+    assert sess.status_code == 200
+    assert sess.json() == []
+
+    missing = client.get("/api/v1/sessions/does-not-exist")
+    assert missing.status_code == 404
