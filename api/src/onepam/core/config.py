@@ -1,0 +1,115 @@
+"""Application settings and configuration validation for Eigenia Airlock."""
+
+from __future__ import annotations
+
+import base64
+import os
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SUPPORTED_LOCALES: tuple[str, ...] = ("en", "nl", "de", "fr", "it", "es")
+
+
+def generate_master_key() -> str:
+    """Generate a URL-safe base64-encoded 256-bit AES-GCM master key.
+
+    Returns:
+        str: A 32-byte random key encoded with URL-safe base64.
+    """
+    return base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
+
+
+class AirlockSettings(BaseSettings):
+    """Runtime configuration for the single-tenant Eigenia Airlock control plane.
+
+    Attributes:
+        brand_name: Display brand name shown in UI and metadata endpoints.
+        tagline: Short product positioning statement.
+        tenant_mode: Enforced tenancy model (always ``"single"``).
+        organization_name: Name of the single organization operating this deployment.
+        supported_locales: Allowed UI/notification locales (EN, NL, DE, FR, IT, ES).
+        allowed_hosts: Explicit host header allowlist (never defaults to ``*``).
+        cors_origins: Allowed browser origins for CORS middleware.
+        database_url: Async SQLAlchemy PostgreSQL 18 connection string.
+        redis_url: Redis 7 connection string.
+        master_key: Base64-encoded 32-byte master KEK for envelope encryption.
+        verify_ssl: Enforce TLS certificate verification on outbound IdP/Vault calls.
+        log_level: Structured logging threshold.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="AIRLOCK_",
+        env_file=".env",
+        extra="ignore",
+    )
+
+    brand_name: str = "Eigenia Airlock"
+    tagline: str = (
+        "Local AI-Security-Monitored Privileged Access Management for Critical Infrastructure"
+    )
+    tenant_mode: Literal["single"] = "single"
+    organization_name: str = "Eigenia Critical Infrastructure"
+    supported_locales: tuple[str, ...] = SUPPORTED_LOCALES
+    allowed_hosts: list[str] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1", "onepam-api", "onepam-web", "api"]
+    )
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:4600", "http://127.0.0.1:4600"]
+    )
+    database_url: str = "postgresql+asyncpg://airlock:airlock@localhost:5432/airlock"
+    redis_url: str = "redis://localhost:6379/0"
+    master_key: str = Field(default_factory=generate_master_key)
+    verify_ssl: bool = True
+    log_level: str = "INFO"
+
+    @field_validator("supported_locales")
+    @classmethod
+    def validate_locales(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        """Validate that configured locales belong to the approved European set.
+
+        Args:
+            value: Tuple of locale codes supplied via settings.
+
+        Returns:
+            tuple[str, ...]: Validated tuple of locale codes.
+
+        Raises:
+            ValueError: If empty or if any locale code is outside ``SUPPORTED_LOCALES``.
+        """
+        if not value:
+            raise ValueError("supported_locales must not be empty")
+        invalid = [loc for loc in value if loc not in SUPPORTED_LOCALES]
+        if invalid:
+            raise ValueError(f"Unsupported locales: {invalid}")
+        return value
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def validate_allowed_hosts(cls, value: list[str]) -> list[str]:
+        """Reject wildcard host allowlists to prevent host-header injection.
+
+        Args:
+            value: Configured list of allowed hostnames.
+
+        Returns:
+            list[str]: Validated list of explicit hostnames.
+
+        Raises:
+            ValueError: If ``*`` is present or the list is empty.
+        """
+        if not value or "*" in value:
+            raise ValueError("allowed_hosts must contain explicit hostnames without '*'")
+        return value
+
+
+@lru_cache
+def get_settings() -> AirlockSettings:
+    """Return the cached singleton ``AirlockSettings`` instance.
+
+    Returns:
+        AirlockSettings: Loaded and validated runtime settings.
+    """
+    return AirlockSettings()

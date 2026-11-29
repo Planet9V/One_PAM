@@ -1,0 +1,10 @@
+.git
+.venv
+api/.venv
+web/node_modules
+web/.next
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+docker/.env

@@ -1,0 +1,163 @@
+"""Tier-1 deterministic and policy-driven command risk classifier."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Severity = Literal["low", "medium", "high", "critical"]
+Action = Literal["OBSERVE", "WARN", "STEP_UP", "AUTO_KILL"]
+
+
+@dataclass(frozen=True)
+class _ThreatRule:
+    """Internal compiled pattern rule for Tier-1 inline session protection."""
+
+    name: str
+    pattern: re.Pattern[str]
+    base_score: int
+    mitre: str
+    reason: str
+
+
+_THREAT_RULES: tuple[_ThreatRule, ...] = (
+    _ThreatRule(
+        name="wipe_root_fs",
+        pattern=re.compile(r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+/(?:\s|$|\*)"),
+        base_score=95,
+        mitre="T1485: Data Destruction",
+        reason="Recursive forced deletion targeting root filesystem",
+    ),
+    _ThreatRule(
+        name="block_device_wipe",
+        pattern=re.compile(r"\b(?:mkfs(?:\.[a-z0-9]+)?|dd\s+if=.*of=/dev/(?:sd|nvme|vd))"),
+        base_score=95,
+        mitre="T1561: Disk Wipe",
+        reason="Direct block-device formatting or raw disk overwrite",
+    ),
+    _ThreatRule(
+        name="sql_destructive_ddl",
+        pattern=re.compile(r"\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+TABLE)\b", re.I),
+        base_score=85,
+        mitre="T1485: Data Destruction",
+        reason="Destructive SQL DDL operation",
+    ),
+    _ThreatRule(
+        name="pipe_remote_exec",
+        pattern=re.compile(r"\b(?:curl|wget)\b[^|;\n]*\|\s*(?:ba|z|da)?sh\b", re.I),
+        base_score=85,
+        mitre="T1059: Command and Scripting Interpreter",
+        reason="Remote payload download piped directly to shell interpreter",
+    ),
+    _ThreatRule(
+        name="data_exfil_pipe",
+        pattern=re.compile(
+            r"\b(?:pg_dump|mysqldump|tar|cat\s+/etc/shadow)\b[^|;\n]*\|\s*(?:curl|nc|ncat|scp|base64)\b",
+            re.I,
+        ),
+        base_score=90,
+        mitre="T1048: Exfiltration Over Alternative Protocol",
+        reason="Sensitive dump or credential file piped to outbound transport",
+    ),
+    _ThreatRule(
+        name="credential_access",
+        pattern=re.compile(r"(?:/etc/shadow|\.ssh/id_(?:rsa|ed25519)|mimikatz)", re.I),
+        base_score=75,
+        mitre="T1003: OS Credential Dumping",
+        reason="Direct access to OS authentication hashes or private keys",
+    ),
+    _ThreatRule(
+        name="privilege_tamper",
+        pattern=re.compile(r"\b(?:visudo|chmod\s+(?:-R\s+)?777\s+/|usermod\s+-aG\s+(?:sudo|wheel))\b"),
+        base_score=70,
+        mitre="T1548: Abuse Elevation Control Mechanism",
+        reason="Privilege boundary modification detected",
+    ),
+)
+
+_HIGH_CRITICALITY_ZONES = frozenset({"ot-scada", "eu-prod", "prod", "ot-dmz", "scada"})
+
+
+class SentinelAssessment(BaseModel):
+    """Structured risk assessment emitted by the Active AI Session Sentinel.
+
+    Attributes:
+        command: Evaluated command or SQL query text.
+        zone: Target asset zone evaluated.
+        risk_score: Normalized risk score between 0 and 100.
+        severity: Qualitative risk band.
+        recommended_action: Enforcement decision for KoKo / UI.
+        mitre_tactics: Matched MITRE ATT&CK technique labels.
+        reasons: Human-readable triggers explaining the score.
+    """
+
+    command: str
+    zone: str
+    risk_score: int = Field(ge=0, le=100)
+    severity: Severity
+    recommended_action: Action
+    mitre_tactics: list[str]
+    reasons: list[str]
+
+
+def evaluate_command_risk(command: str, zone: str = "default") -> SentinelAssessment:
+    """Evaluate a live session command against Tier-1 Sentinel security rules.
+
+    Args:
+        command: Raw terminal command or SQL query submitted by an operator or AI agent.
+        zone: Asset zone identifier (critical zones elevate risk scoring).
+
+    Returns:
+        SentinelAssessment: Deterministic score, severity, action, and MITRE mapping.
+
+    Raises:
+        ValueError: If ``command`` is empty or whitespace-only.
+    """
+    normalized = command.strip()
+    if not normalized:
+        raise ValueError("Command must not be empty")
+
+    score = 5
+    mitre: list[str] = []
+    reasons: list[str] = []
+
+    for rule in _THREAT_RULES:
+        if rule.pattern.search(normalized):
+            score = max(score, rule.base_score)
+            if len(mitre) > 0:
+                score = min(100, score + 10)
+            mitre.append(rule.mitre)
+            reasons.append(rule.reason)
+
+    if zone.strip().lower() in _HIGH_CRITICALITY_ZONES and score >= 50:
+        score = min(100, score + 10)
+        reasons.append(f"Elevated criticality multiplier for zone '{zone}'")
+
+    if score >= 90:
+        severity: Severity = "critical"
+        action: Action = "AUTO_KILL"
+    elif score >= 70:
+        severity = "high"
+        action = "STEP_UP"
+    elif score >= 40:
+        severity = "medium"
+        action = "WARN"
+    else:
+        severity = "low"
+        action = "OBSERVE"
+
+    if not reasons:
+        reasons.append("No Tier-1 threat signatures matched")
+
+    return SentinelAssessment(
+        command=normalized,
+        zone=zone,
+        risk_score=score,
+        severity=severity,
+        recommended_action=action,
+        mitre_tactics=mitre,
+        reasons=reasons,
+    )

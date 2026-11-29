@@ -1,0 +1,87 @@
+@import "@xyflow/react/dist/style.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #FAF8F5;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F0EC;
+  --bg-input: #EFECE6;
+
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+
+  --border-hairline: #E8E3DA;
+  --border-subtle: #F0ECE4;
+
+  --shadow-card: 0 4px 20px -2px rgba(24, 24, 27, 0.05);
+  --shadow-plate: 0 1px 2px rgba(60, 40, 20, 0.04), 0 10px 24px -10px rgba(60, 40, 20, 0.09), 0 28px 48px -28px rgba(60, 40, 20, 0.12);
+  --bezel-highlight: rgba(255, 255, 255, 0.95);
+  --bezel-shell: #E9E4DA;
+
+  --color-accent: #E05A10;
+  --action-bg: #C64405;
+  --action-bg-hover: #9C3204;
+  --link: #9C3204;
+  --focus-ring: #E05A10;
+
+  --danger: #B42318;
+  --danger-soft: #FEF3F2;
+  --danger-solid: #B42318;
+  --success: #067647;
+  --success-soft: #ECFDF3;
+  --warning: #93370D;
+  --warning-soft: #FFFAEB;
+  --info: #1849A9;
+  --info-soft: #EFF4FF;
+}
+
+.dark,
+html.dark {
+  --bg-canvas: #0B0C0E;
+  --bg-surface: #131519;
+  --bg-subtle: #121417;
+  --bg-input: #1C1F26;
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #D4D4D8;
+  --text-muted: #A1A1AA;
+
+  --border-hairline: #22252C;
+  --border-subtle: #1A1D24;
+
+  --shadow-card: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+  --shadow-plate: 0 1px 2px rgba(0, 0, 0, 0.5), 0 14px 30px -12px rgba(0, 0, 0, 0.6), 0 36px 64px -32px rgba(0, 0, 0, 0.75);
+  --bezel-highlight: rgba(255, 255, 255, 0.07);
+  --bezel-shell: #1D2027;
+
+  --color-accent: #E05A10;
+  --action-bg: #C64405;
+  --action-bg-hover: #9C3204;
+  --link: #E05A10;
+  --focus-ring: #E05A10;
+
+  --danger: #FDA29B;
+  --danger-soft: #2A1515;
+  --danger-solid: #B42318;
+  --success: #75E0A7;
+  --success-soft: #0F2219;
+  --warning: #FEC84B;
+  --warning-soft: #2A2010;
+  --info: #A4BCFD;
+  --info-soft: #131C33;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+  :where(:not(input, textarea, select)):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}

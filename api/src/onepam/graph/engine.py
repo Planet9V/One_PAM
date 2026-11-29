@@ -1,0 +1,264 @@
+"""NetworkX-backed privilege graph engine for Eigenia Airlock."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import networkx as nx
+from pydantic import BaseModel
+
+_TIER_X: dict[str, int] = {
+    "user": 40,
+    "agent": 40,
+    "role": 280,
+    "jit": 280,
+    "gateway": 540,
+    "account": 540,
+    "asset": 820,
+}
+
+
+class GraphEntity(BaseModel):
+    """Node metadata inside the single-tenant privilege graph.
+
+    Attributes:
+        id: Unique node identifier.
+        kind: Entity category (``user``, ``agent``, ``role``, ``jit``, ``gateway``,
+            ``account``, ``asset``).
+        label: Human-readable display label.
+        zone: Network zone or domain label.
+        risk: Static criticality or risk score (0–100).
+    """
+
+    id: str
+    kind: str
+    label: str
+    zone: str = "default"
+    risk: int = 0
+
+
+class AccessGraphEngine:
+    """Computes effective access paths, choke points, and React Flow topologies."""
+
+    def __init__(self) -> None:
+        """Initialize an empty directed privilege graph."""
+        self._graph: nx.DiGraph = nx.DiGraph()
+
+    def add_entity(
+        self,
+        node_id: str,
+        kind: str,
+        label: str,
+        zone: str = "default",
+        risk: int = 0,
+    ) -> None:
+        """Add or update an entity node in the privilege graph.
+
+        Args:
+            node_id: Unique node identifier.
+            kind: Entity category used for layout tiering and filtering.
+            label: Human-readable node label.
+            zone: Security zone or critical infrastructure domain.
+            risk: Node criticality score from 0 to 100.
+        """
+        entity = GraphEntity(id=node_id, kind=kind, label=label, zone=zone, risk=risk)
+        self._graph.add_node(node_id, **entity.model_dump())
+
+    def add_edge(
+        self,
+        source: str,
+        target: str,
+        relation: str,
+        *,
+        standing: bool = True,
+        requires_mfa: bool = False,
+        requires_approval: bool = False,
+    ) -> None:
+        """Add a directed privilege or network reachability edge.
+
+        Args:
+            source: Upstream node ID.
+            target: Downstream node ID.
+            relation: Edge label (e.g., ``member_of``, ``jit_grant``, ``ssh_ca``).
+            standing: ``True`` for permanent privileges, ``False`` for JIT/ephemeral.
+            requires_mfa: Whether traversing this edge enforces step-up MFA.
+            requires_approval: Whether traversing requires human approval.
+        """
+        self._graph.add_edge(
+            source,
+            target,
+            relation=relation,
+            standing=standing,
+            requires_mfa=requires_mfa,
+            requires_approval=requires_approval,
+        )
+
+    def find_access_paths(
+        self,
+        source_id: str,
+        target_id: str,
+        max_depth: int = 8,
+    ) -> list[list[str]]:
+        """Enumerate all simple privilege paths between two nodes.
+
+        Args:
+            source_id: Starting identity (user or AI MCP agent).
+            target_id: Destination asset or account.
+            max_depth: Maximum hop depth to search.
+
+        Returns:
+            list[list[str]]: List of node-ID chains from source to target.
+        """
+        if source_id not in self._graph or target_id not in self._graph:
+            return []
+        return list(nx.all_simple_paths(self._graph, source_id, target_id, cutoff=max_depth))
+
+    def compute_choke_points(self, top_k: int = 5) -> list[dict[str, Any]]:
+        """Identify high-centrality intermediary nodes (choke points / blast radius).
+
+        Args:
+            top_k: Maximum number of choke points to return.
+
+        Returns:
+            list[dict[str, Any]]: Ranked nodes with ``id``, ``label``, ``kind``,
+                ``zone``, and ``centrality``.
+        """
+        if self._graph.number_of_nodes() == 0:
+            return []
+        centrality = nx.betweenness_centrality(self._graph, normalized=True)
+        ranked = sorted(centrality.items(), key=lambda item: item[1], reverse=True)
+        results: list[dict[str, Any]] = []
+        for node_id, score in ranked:
+            data = self._graph.nodes[node_id]
+            if score <= 0 and len(results) >= top_k:
+                continue
+            results.append(
+                {
+                    "id": node_id,
+                    "label": data.get("label", node_id),
+                    "kind": data.get("kind", "unknown"),
+                    "zone": data.get("zone", "default"),
+                    "centrality": round(score, 4),
+                }
+            )
+            if len(results) >= top_k:
+                break
+        return results
+
+    def standing_edge_count(self) -> int:
+        """Count permanent (non-JIT) edges present in the graph.
+
+        Returns:
+            int: Number of edges with ``standing=True``.
+        """
+        return sum(1 for _, _, attrs in self._graph.edges(data=True) if attrs.get("standing", True))
+
+    def to_react_flow(self) -> dict[str, Any]:
+        """Serialize the graph into deterministic ``@xyflow/react`` nodes and edges.
+
+        Returns:
+            dict[str, Any]: Dictionary containing ``nodes``, ``edges``, and ``summary`` metrics.
+        """
+        tier_counts: dict[str, int] = {}
+        nodes: list[dict[str, Any]] = []
+        for node_id, attrs in self._graph.nodes(data=True):
+            kind = str(attrs.get("kind", "asset"))
+            idx = tier_counts.get(kind, 0)
+            tier_counts[kind] = idx + 1
+            x_pos = _TIER_X.get(kind, 540)
+            y_pos = 50 + idx * 115
+            nodes.append(
+                {
+                    "id": node_id,
+                    "position": {"x": x_pos, "y": y_pos},
+                    "data": {
+                        "label": attrs.get("label", node_id),
+                        "kind": kind,
+                        "zone": attrs.get("zone", "default"),
+                        "risk": attrs.get("risk", 0),
+                    },
+                }
+            )
+
+        edges: list[dict[str, Any]] = []
+        for source, target, attrs in self._graph.edges(data=True):
+            standing = bool(attrs.get("standing", True))
+            edges.append(
+                {
+                    "id": f"{source}->{target}",
+                    "source": source,
+                    "target": target,
+                    "label": attrs.get("relation", "access"),
+                    "animated": not standing,
+                    "data": {
+                        "standing": standing,
+                        "requires_mfa": bool(attrs.get("requires_mfa", False)),
+                        "requires_approval": bool(attrs.get("requires_approval", False)),
+                    },
+                }
+            )
+
+        return {
+            "nodes": nodes,
+            "edges": edges,
+            "summary": {
+                "node_count": len(nodes),
+                "edge_count": len(edges),
+                "standing_edges": self.standing_edge_count(),
+                "jit_edges": len(edges) - self.standing_edge_count(),
+            },
+        }
+
+
+def build_demo_critical_infra_graph() -> AccessGraphEngine:
+    """Build a representative critical-infrastructure privilege graph for Phase 0.
+
+    Returns:
+        AccessGraphEngine: Populated graph covering OT-SCADA, EU-Prod DB, K8s, and MCP.
+    """
+    engine = AccessGraphEngine()
+    engine.add_entity("usr:elena", "user", "Elena (OT Lead)", zone="corp-idp", risk=25)
+    engine.add_entity("usr:marco", "user", "Marco (SRE)", zone="corp-idp", risk=20)
+    engine.add_entity("agt:claude-mcp", "agent", "Claude MCP Agent", zone="ai-plane", risk=35)
+
+    engine.add_entity("role:sre-jit", "role", "JIT Prod Role", zone="eu-prod", risk=45)
+    engine.add_entity("jit:scada-win", "jit", "JIT OT Break-Glass", zone="ot-scada", risk=75)
+
+    engine.add_entity("gw:eu-bastion", "gateway", "EU-West SSH CA Gateway", zone="dmz", risk=65)
+    engine.add_entity("gw:ot-airgap", "gateway", "OT Airlock Jumpbox", zone="ot-dmz", risk=85)
+
+    engine.add_entity("ast:pg-core", "asset", "EU-Prod Postgres 18", zone="eu-prod", risk=90)
+    engine.add_entity("ast:k8s-ctrl", "asset", "K8s Control Plane", zone="eu-prod", risk=95)
+    engine.add_entity("ast:scada-hmi", "asset", "Water SCADA HMI (RDP)", zone="ot-scada", risk=100)
+
+    engine.add_edge("usr:marco", "role:sre-jit", "oidc+passkey", standing=False, requires_mfa=True)
+    engine.add_edge("agt:claude-mcp", "role:sre-jit", "oauth2-pkce (read)", standing=False)
+    engine.add_edge(
+        "usr:elena",
+        "jit:scada-win",
+        "4-eyes+totp",
+        standing=False,
+        requires_mfa=True,
+        requires_approval=True,
+    )
+
+    engine.add_edge("role:sre-jit", "gw:eu-bastion", "ssh-cert (15m)", standing=False)
+    engine.add_edge(
+        "jit:scada-win",
+        "gw:ot-airgap",
+        "single-use-token",
+        standing=False,
+        requires_mfa=True,
+        requires_approval=True,
+    )
+
+    engine.add_edge("gw:eu-bastion", "ast:pg-core", "dynamic-pg-role", standing=False)
+    engine.add_edge("gw:eu-bastion", "ast:k8s-ctrl", "kubectl-audit", standing=False)
+    engine.add_edge(
+        "gw:ot-airgap",
+        "ast:scada-hmi",
+        "rdp+sentinel-kill",
+        standing=False,
+        requires_approval=True,
+    )
+    return engine

@@ -1,0 +1,112 @@
+"""Deep dependency health probes for PostgreSQL 18 (with pgvector) and Redis."""
+
+from __future__ import annotations
+
+import sys
+import time
+from typing import Any
+
+import asyncpg
+import redis.asyncio as aioredis
+
+from onepam.core.retry import async_retry
+
+
+def _to_asyncpg_dsn(database_url: str) -> str:
+    """Convert an async SQLAlchemy URL into a standard ``asyncpg`` DSN.
+
+    Args:
+        database_url: Connection URL (e.g., ``postgresql+asyncpg://...``).
+
+    Returns:
+        str: Standard ``postgresql://...`` DSN accepted by ``asyncpg.connect``.
+    """
+    if database_url.startswith("postgresql+asyncpg://"):
+        return "postgresql://" + database_url.removeprefix("postgresql+asyncpg://")
+    return database_url
+
+
+async def check_postgres_health(database_url: str, timeout: float = 2.0) -> dict[str, Any]:
+    """Verify PostgreSQL connectivity and confirm ``pgvector``/``ltree`` extensions.
+
+    Retries up to 3 times and logs failures to ``stderr`` before returning an
+    unhealthy status payload.
+
+    Args:
+        database_url: Async PostgreSQL connection string.
+        timeout: Per-attempt connection timeout in seconds.
+
+    Returns:
+        dict[str, Any]: Health dictionary with ``healthy``, ``pgvector``, ``ltree``,
+            ``latency_ms``, and optional ``error``.
+    """
+    dsn = _to_asyncpg_dsn(database_url)
+    start = time.perf_counter()
+
+    async def _probe() -> dict[str, Any]:
+        conn = await asyncpg.connect(dsn=dsn, timeout=timeout)
+        try:
+            await conn.fetchval("SELECT 1")
+            rows = await conn.fetch(
+                "SELECT extname FROM pg_extension WHERE extname IN ('vector', 'ltree')"
+            )
+            extensions = {row["extname"] for row in rows}
+            return {
+                "healthy": True,
+                "pgvector": "vector" in extensions,
+                "ltree": "ltree" in extensions,
+                "latency_ms": round((time.perf_counter() - start) * 1000, 2),
+            }
+        finally:
+            await conn.close()
+
+    try:
+        return await async_retry(_probe, max_attempts=3, operation_name="postgres_health")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] PostgreSQL health check failed: {exc}", file=sys.stderr)
+        return {
+            "healthy": False,
+            "pgvector": False,
+            "ltree": False,
+            "latency_ms": round((time.perf_counter() - start) * 1000, 2),
+            "error": str(exc),
+        }
+
+
+async def check_redis_health(redis_url: str, timeout: float = 2.0) -> dict[str, Any]:
+    """Verify Redis connectivity with bounded retries and stderr diagnostics.
+
+    Args:
+        redis_url: Redis connection URL.
+        timeout: Socket connect/command timeout in seconds.
+
+    Returns:
+        dict[str, Any]: Health dictionary with ``healthy``, ``latency_ms``,
+            and optional ``error``.
+    """
+    start = time.perf_counter()
+
+    async def _probe() -> dict[str, Any]:
+        client = aioredis.from_url(
+            redis_url,
+            socket_connect_timeout=timeout,
+            socket_timeout=timeout,
+        )
+        try:
+            pong = await client.ping()
+            return {
+                "healthy": bool(pong),
+                "latency_ms": round((time.perf_counter() - start) * 1000, 2),
+            }
+        finally:
+            await client.aclose()
+
+    try:
+        return await async_retry(_probe, max_attempts=3, operation_name="redis_health")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] Redis health check failed: {exc}", file=sys.stderr)
+        return {
+            "healthy": False,
+            "latency_ms": round((time.perf_counter() - start) * 1000, 2),
+            "error": str(exc),
+        }
