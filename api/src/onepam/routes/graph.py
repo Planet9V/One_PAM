@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 
@@ -32,7 +33,10 @@ class ShadowImportIn(BaseModel):
     records: list[dict[str, str]] = Field(default_factory=list)
 
 
-@router.get("/topology")
+@router.get(
+    "/topology",
+    dependencies=[Depends(require_permission("graph:read"))],
+)
 async def get_graph_topology(state: StateDep) -> dict[str, object]:
     """Return the NetworkX privilege graph formatted for React Flow plus choke points."""
     engine = state.graph_engine
@@ -46,7 +50,10 @@ async def get_graph_topology(state: StateDep) -> dict[str, object]:
     return flow
 
 
-@router.post("/what-if")
+@router.post(
+    "/what-if",
+    dependencies=[Depends(require_permission("graph:read"))],
+)
 async def simulate_what_if(
     payload: WhatIfPolicyDiffIn,
     state: StateDep,
@@ -58,7 +65,10 @@ async def simulate_what_if(
     )
 
 
-@router.post("/convert-jit")
+@router.post(
+    "/convert-jit",
+    dependencies=[Depends(require_permission("graph:write"))],
+)
 async def convert_standing_to_jit(
     payload: EdgePairIn,
     state: StateDep,
@@ -74,7 +84,10 @@ async def convert_standing_to_jit(
     return {"converted": True, "source": payload.source, "target": payload.target}
 
 
-@router.post("/import-shadow")
+@router.post(
+    "/import-shadow",
+    dependencies=[Depends(require_permission("graph:write"))],
+)
 async def import_shadow_paths(
     payload: ShadowImportIn,
     state: StateDep,

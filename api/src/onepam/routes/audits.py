@@ -4,28 +4,39 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import PlainTextResponse
 
 from onepam.audits.compliance import AuditEventRecord, ComplianceFramework
+from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
 
 router = APIRouter(tags=["audits-telemetry"])
 
 
-@router.get("/api/v1/audits/events", response_model=list[AuditEventRecord])
+@router.get(
+    "/api/v1/audits/events",
+    response_model=list[AuditEventRecord],
+    dependencies=[Depends(require_permission("audits:read"))],
+)
 async def list_audit_events(state: StateDep) -> list[AuditEventRecord]:
     """List hash-chained audit events most-recent first."""
     return state.audit_service.list_events()
 
 
-@router.get("/api/v1/audits/verify")
+@router.get(
+    "/api/v1/audits/verify",
+    dependencies=[Depends(require_permission("audits:read"))],
+)
 async def verify_audit_ledger(state: StateDep) -> dict[str, object]:
     """Verify SHA-256 hash chain integrity across all recorded audit events."""
     return state.audit_service.verify_chain()
 
 
-@router.get("/api/v1/audits/export")
+@router.get(
+    "/api/v1/audits/export",
+    dependencies=[Depends(require_permission("audits:export"))],
+)
 async def export_compliance_bundle(
     state: StateDep,
     framework: Annotated[ComplianceFramework, Query()] = "NIS2",

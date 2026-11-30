@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from onepam.auth.connectors import AuthProviderConfig, OIDCConnector, SAML2Connector
@@ -13,11 +13,24 @@ from onepam.auth.passkey import (
     PasskeyCredentialOut,
     PasskeyRegistrationIn,
 )
-from onepam.auth.rbac import Principal, PrincipalDep
+from onepam.auth.rbac import Principal, PrincipalDep, has_permission, require_permission
 from onepam.auth.tokens import issue_token
 from onepam.core.state import StateDep
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+
+def _require_self_or_auth_manage(principal: Principal, target_username: str) -> None:
+    """Allow authenticated users to manage their own MFA, or admins with ``auth:manage``."""
+    if (
+        principal.authenticated
+        and principal.username != target_username
+        and not has_permission(principal.role, "auth:manage")
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Role '{principal.role}' cannot manage authentication for '{target_username}'",
+        )
 
 
 class LoginRequest(BaseModel):
@@ -149,8 +162,10 @@ async def logout_local(response: Response) -> dict[str, str]:
 async def enroll_phone_authenticator(
     payload: TOTPEnrollRequest,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> TOTPEnrollOut:
     """Enroll a 6-digit RFC 6238 phone authenticator (Google/Microsoft Authenticator)."""
+    _require_self_or_auth_manage(principal, payload.username)
     bundle = state.totp_manager.enroll(
         username=payload.username,
         crypto=state.crypto,
@@ -175,8 +190,10 @@ async def enroll_phone_authenticator(
 async def verify_phone_authenticator(
     payload: TOTPVerifyRequest,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> dict[str, object]:
     """Verify a 6-digit phone authenticator code and activate TOTP on the account."""
+    _require_self_or_auth_manage(principal, payload.username)
     user = await state.auth_store.get_user(payload.username)
     if user is None or not user.totp_encrypted_secret:
         raise HTTPException(status_code=404, detail="TOTP enrollment not found for user")
@@ -196,8 +213,10 @@ async def verify_phone_authenticator(
 async def create_passkey_challenge(
     payload: PasskeyChallengeRequest,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> PasskeyChallenge:
     """Issue a WebAuthn FIDO2 Passkey registration/login challenge."""
+    _require_self_or_auth_manage(principal, payload.username)
     return state.passkey_manager.issue_challenge(payload.username)
 
 
@@ -205,8 +224,10 @@ async def create_passkey_challenge(
 async def register_passkey(
     payload: PasskeyRegistrationIn,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> PasskeyCredentialOut:
     """Verify clientDataJSON challenge/origin and save the registered Passkey."""
+    _require_self_or_auth_manage(principal, payload.username)
     try:
         state.passkey_manager.verify_client_data(payload)
     except ValueError as exc:
@@ -223,18 +244,28 @@ async def register_passkey(
 async def list_user_passkeys(
     username: str,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> list[PasskeyCredentialOut]:
     """List registered FIDO2 Passkeys for an account."""
+    _require_self_or_auth_manage(principal, username)
     return await state.auth_store.list_passkeys(username)
 
 
-@router.get("/providers", response_model=list[AuthProviderConfig])
+@router.get(
+    "/providers",
+    response_model=list[AuthProviderConfig],
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
 async def list_identity_providers(state: StateDep) -> list[AuthProviderConfig]:
     """List configured LDAP/AD, RADIUS, OIDC, SAML 2.0, and CAS connectors."""
     return await state.auth_store.list_providers()
 
 
-@router.post("/providers", response_model=AuthProviderConfig)
+@router.post(
+    "/providers",
+    response_model=AuthProviderConfig,
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
 async def upsert_identity_provider(
     payload: AuthProviderConfig,
     state: StateDep,

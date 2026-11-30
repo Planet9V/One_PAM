@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
 from onepam.search.models import SessionDetailOut, SessionIngestIn, SessionSummaryOut
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
 
-@router.get("", response_model=list[SessionSummaryOut])
+@router.get(
+    "",
+    response_model=list[SessionSummaryOut],
+    dependencies=[Depends(require_permission("sessions:read"))],
+)
 async def list_sessions(
     state: StateDep,
     zone: str | None = Query(default=None),
@@ -27,7 +32,11 @@ async def list_sessions(
     )
 
 
-@router.post("/ingest", response_model=SessionDetailOut)
+@router.post(
+    "/ingest",
+    response_model=SessionDetailOut,
+    dependencies=[Depends(require_permission("sessions:ingest"))],
+)
 async def ingest_session(
     payload: SessionIngestIn,
     state: StateDep,
@@ -36,7 +45,11 @@ async def ingest_session(
     return await state.search_store.ingest_session(payload)
 
 
-@router.get("/{session_id}", response_model=SessionDetailOut)
+@router.get(
+    "/{session_id}",
+    response_model=SessionDetailOut,
+    dependencies=[Depends(require_permission("sessions:read"))],
+)
 async def get_session_detail(
     session_id: str,
     state: StateDep,

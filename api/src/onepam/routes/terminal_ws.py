@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
+from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
 from onepam.core.state import AirlockState
 from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
@@ -149,6 +150,18 @@ async def interactive_terminal_ws(
 ) -> None:
     """Serve an Active-Sentinel-monitored interactive terminal over WebSocket."""
     state: AirlockState = websocket.app.state.airlock
+    try:
+        principal = await authenticate_websocket(
+            websocket,
+            state,
+            permission="sessions:connect",
+            target_zone=zone,
+        )
+    except WebSocketAuthError as exc:
+        await websocket.close(code=exc.code, reason=exc.reason)
+        return
+
+    effective_operator = principal.username if principal.authenticated else operator
     await websocket.accept()
 
     if token_id:
@@ -171,7 +184,8 @@ async def interactive_terminal_ws(
     start_ts = time.time()
     banner = (
         "\x1b[1;36mEigenia Airlock Active-Sentinel Terminal\x1b[0m\r\n"
-        f"Session: {session_id} | Zone: {zone} | Asset: {asset_id} | Operator: {operator}\r\n"
+        f"Session: {session_id} | Zone: {zone} | Asset: {asset_id} "
+        f"| Operator: {effective_operator}\r\n"
         "Type commands cleanly below. Destructive commands trigger Tier-1/2 Sentinel.\r\n"
         "airlock$ "
     )
@@ -286,7 +300,7 @@ async def interactive_terminal_ws(
                 )
                 await state.audit_service.record_event(
                     event_category="sentinel",
-                    actor=operator,
+                    actor=effective_operator,
                     zone=zone,
                     action="AUTO_KILL",
                     target=session_id,
@@ -305,7 +319,7 @@ async def interactive_terminal_ws(
                 await websocket.close(code=4003)
                 break
 
-            simulated = _simulate_command_output(cmd, operator, asset_id, zone)
+            simulated = _simulate_command_output(cmd, effective_operator, asset_id, zone)
             sentinel_banner = ""
             if action in {"WARN", "STEP_UP"}:
                 color = "33" if action == "WARN" else "35"
@@ -343,7 +357,7 @@ async def interactive_terminal_ws(
         await _finalize_terminal_session(
             state=state,
             session_id=session_id,
-            operator=operator,
+            operator=effective_operator,
             asset_id=asset_id,
             zone=zone,
             start_ts=start_ts,

@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, WebSocket
 from pydantic import BaseModel
 
 from onepam.auth.tokens import TokenError, verify_token
-from onepam.core.state import StateDep
+from onepam.core.state import AirlockState, StateDep
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "SystemAdmin": frozenset({"*"}),
@@ -22,6 +22,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "graph:read",
             "sentinel:read",
             "board:read",
+            "assets:read",
+            "vault:read",
+            "workflows:read",
+            "blueprint:export",
         }
     ),
     "Approver": frozenset(
@@ -32,6 +36,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "jit:decide",
             "graph:read",
             "board:read",
+            "assets:read",
         }
     ),
     "Operator": frozenset(
@@ -41,8 +46,13 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "search:query",
             "jit:request",
             "sentinel:evaluate",
+            "sentinel:read",
             "graph:read",
             "board:read",
+            "assets:read",
+            "workflows:read",
+            "single_use:issue",
+            "single_use:consume",
         }
     ),
     "ReadOnly": frozenset(
@@ -50,9 +60,20 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "sessions:read",
             "graph:read",
             "board:read",
+            "assets:read",
+            "workflows:read",
         }
     ),
 }
+
+
+class WebSocketAuthError(Exception):
+    """Raised when a WebSocket connection fails authentication or RBAC checks."""
+
+    def __init__(self, code: int, reason: str) -> None:
+        super().__init__(reason)
+        self.code = code
+        self.reason = reason
 
 
 class Principal(BaseModel):
@@ -175,3 +196,76 @@ def require_permission(permission: str) -> Callable[..., Principal]:
         return principal
 
     return _dependency
+
+
+async def authenticate_websocket(
+    websocket: WebSocket,
+    state: AirlockState,
+    *,
+    permission: str,
+    target_zone: str | None = None,
+) -> Principal:
+    """Authenticate and authorize an incoming WebSocket connection.
+
+    Checks ``Authorization: Bearer``, ``airlock_session`` cookie, or ``?access_token=`` query
+    parameter, enforcing RBAC permissions and zone scopes before accepting the socket.
+
+    Args:
+        websocket: Incoming Starlette/FastAPI WebSocket connection.
+        state: Shared ``AirlockState`` settings and security stores.
+        permission: Required RBAC permission (e.g., ``sessions:connect``).
+        target_zone: Optional zone scope requested by the terminal connection.
+
+    Returns:
+        Principal: Resolved caller principal.
+
+    Raises:
+        WebSocketAuthError: ``4401`` when authentication fails, ``4403`` on RBAC/zone denial.
+    """
+    auth_header = websocket.headers.get("authorization", "")
+    token = ""
+    if auth_header.startswith("Bearer "):
+        token = auth_header.removeprefix("Bearer ").strip()
+    elif "airlock_session" in websocket.cookies:
+        token = websocket.cookies["airlock_session"].strip()
+    elif "access_token" in websocket.query_params:
+        token = websocket.query_params["access_token"].strip()
+
+    if not token:
+        if state.settings.auth_enforced:
+            raise WebSocketAuthError(4401, "Authentication required")
+        return Principal(
+            username=state.settings.bootstrap_admin_username,
+            role="SystemAdmin",
+            zones=["*"],
+            mfa_verified=False,
+            authenticated=False,
+        )
+
+    try:
+        claims = verify_token(token, master_key_b64=state.settings.master_key)
+    except TokenError as exc:
+        raise WebSocketAuthError(4401, str(exc)) from exc
+
+    if claims.token_type == "mfa_pending":
+        raise WebSocketAuthError(4401, "TOTP step-up MFA completion required")
+
+    principal = Principal(
+        username=claims.sub,
+        role=claims.role,
+        zones=claims.zones,
+        mfa_verified=claims.mfa_verified,
+        authenticated=True,
+    )
+    if not has_permission(
+        principal.role,
+        permission,
+        zones=principal.zones,
+        target_zone=target_zone,
+    ):
+        zone_label = target_zone or "*"
+        raise WebSocketAuthError(
+            4403,
+            f"Role '{principal.role}' lacks permission '{permission}' for zone '{zone_label}'",
+        )
+    return principal

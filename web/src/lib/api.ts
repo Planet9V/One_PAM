@@ -220,12 +220,20 @@ async function fetchWithRetry<T>(url: string, init?: RequestInit, retries = 3): 
         window.dispatchEvent(new CustomEvent("airlock:unauthorized"));
       }
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status} from ${url}`);
+        const err = new Error(`HTTP ${response.status} from ${url}`);
+        if (response.status === 401 || response.status === 403 || response.status === 429) {
+          throw err;
+        }
+        throw err;
       }
       return (await response.json()) as T;
     } catch (error) {
       lastError = error;
       console.error(`[onepam-web] API request failed (${attempt}/${retries}) ${url}:`, error);
+      const msg = error instanceof Error ? error.message : "";
+      if (msg.startsWith("HTTP 401") || msg.startsWith("HTTP 403") || msg.startsWith("HTTP 429")) {
+        break;
+      }
       if (attempt < retries) {
         await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
       }

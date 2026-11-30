@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from onepam.assets.store import AssetOut
+from onepam.auth.rbac import require_permission
 from onepam.board.catalog import BoardBlueprint
 from onepam.core.state import StateDep
 from onepam.workflows.models import WorkflowDefinition
@@ -28,7 +29,11 @@ class ClientBlueprintBundle(BaseModel):
     runbooks: list[dict[str, Any]] = Field(default_factory=list)
 
 
-@router.get("/export", response_model=ClientBlueprintBundle)
+@router.get(
+    "/export",
+    response_model=ClientBlueprintBundle,
+    dependencies=[Depends(require_permission("blueprint:export"))],
+)
 async def export_client_blueprint(state: StateDep) -> ClientBlueprintBundle:
     """Export the full client onboarding state (Kanban, workflows, assets, runbooks)."""
     return ClientBlueprintBundle(
@@ -40,7 +45,11 @@ async def export_client_blueprint(state: StateDep) -> ClientBlueprintBundle:
     )
 
 
-@router.post("/import", response_model=ClientBlueprintBundle)
+@router.post(
+    "/import",
+    response_model=ClientBlueprintBundle,
+    dependencies=[Depends(require_permission("blueprint:import"))],
+)
 async def import_client_blueprint(
     bundle: ClientBlueprintBundle,
     state: StateDep,

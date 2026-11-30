@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
 from onepam.mcp.oauth import MCPAgentClient
 from onepam.sentinel.deobfuscator import evaluate_tier1a
@@ -52,13 +53,20 @@ async def oauth_authorization_server_metadata(state: StateDep) -> dict[str, obje
     }
 
 
-@router.get("/api/v1/mcp/clients", response_model=list[MCPAgentClient])
+@router.get(
+    "/api/v1/mcp/clients",
+    response_model=list[MCPAgentClient],
+    dependencies=[Depends(require_permission("mcp:manage"))],
+)
 async def list_mcp_clients(state: StateDep) -> list[MCPAgentClient]:
     """List governed AI agent OAuth 2.1 clients."""
     return state.mcp_oauth.list_clients()
 
 
-@router.post("/api/v1/mcp/authorize")
+@router.post(
+    "/api/v1/mcp/authorize",
+    dependencies=[Depends(require_permission("mcp:manage"))],
+)
 async def authorize_mcp_agent(payload: MCPAuthorizeIn, state: StateDep) -> dict[str, str]:
     """Issue a short-lived authorization code for a governed MCP client."""
     code = f"mcpa_{secrets.token_urlsafe(12)}"
@@ -91,7 +99,10 @@ async def exchange_mcp_token(payload: MCPTokenIn, state: StateDep) -> dict[str, 
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
-@router.post("/api/v1/mcp/execute-check")
+@router.post(
+    "/api/v1/mcp/execute-check",
+    dependencies=[Depends(require_permission("mcp:manage"))],
+)
 async def check_mcp_agent_command(
     payload: MCPExecuteCheckIn,
     state: StateDep,

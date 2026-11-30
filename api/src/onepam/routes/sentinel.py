@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
 from onepam.sentinel.copilot import CopilotAdviceOut
 from onepam.sentinel.deobfuscator import evaluate_tier1a
@@ -37,7 +38,11 @@ class CopilotRequest(BaseModel):
     zone: str = Field(default="eu-prod", max_length=64)
 
 
-@router.post("/evaluate", response_model=SentinelAssessment)
+@router.post(
+    "/evaluate",
+    response_model=SentinelAssessment,
+    dependencies=[Depends(require_permission("sentinel:evaluate"))],
+)
 async def evaluate_sentinel(
     payload: SentinelEvaluateRequest,
     state: StateDep,
@@ -73,7 +78,11 @@ async def evaluate_sentinel(
     return assessment
 
 
-@router.post("/analyze-sequence", response_model=SequenceVerdictOut)
+@router.post(
+    "/analyze-sequence",
+    response_model=SequenceVerdictOut,
+    dependencies=[Depends(require_permission("sentinel:evaluate"))],
+)
 async def analyze_command_sequence(
     payload: SequenceAnalyzeRequest,
     state: StateDep,
@@ -90,7 +99,11 @@ async def analyze_command_sequence(
     )
 
 
-@router.post("/copilot", response_model=CopilotAdviceOut)
+@router.post(
+    "/copilot",
+    response_model=CopilotAdviceOut,
+    dependencies=[Depends(require_permission("sentinel:evaluate"))],
+)
 async def ask_operator_copilot(
     payload: CopilotRequest,
     state: StateDep,
@@ -99,7 +112,10 @@ async def ask_operator_copilot(
     return state.operator_copilot.advise(question=payload.question, zone=payload.zone)
 
 
-@router.get("/status")
+@router.get(
+    "/status",
+    dependencies=[Depends(require_permission("sentinel:read"))],
+)
 async def get_sentinel_status(state: StateDep) -> dict[str, object]:
     """Report Active AI Sentinel engine capabilities and circuit-breaker state."""
     return {

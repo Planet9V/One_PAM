@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from onepam.accounts.rotator import RotationJobOut
 from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUseTokenOut
 from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
 from onepam.assets.store import AssetOut, AssetTreeNode
+from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
 from onepam.storage.service import StoredFileOut
 
@@ -37,13 +38,21 @@ class GuestShareJoinIn(BaseModel):
     verification_code: str
 
 
-@router.get("/assets/tree", response_model=list[AssetTreeNode])
+@router.get(
+    "/assets/tree",
+    response_model=list[AssetTreeNode],
+    dependencies=[Depends(require_permission("assets:read"))],
+)
 async def get_asset_tree(state: StateDep) -> list[AssetTreeNode]:
     """Return PostgreSQL ``ltree`` organizational asset hierarchy nodes."""
     return state.asset_store.list_tree()
 
 
-@router.get("/assets", response_model=list[AssetOut])
+@router.get(
+    "/assets",
+    response_model=list[AssetOut],
+    dependencies=[Depends(require_permission("assets:read"))],
+)
 async def list_assets(
     state: StateDep,
     zone: str | None = Query(default=None),
@@ -53,13 +62,21 @@ async def list_assets(
     return state.asset_store.list_assets(zone=zone, node_id=node_id)
 
 
-@router.post("/assets", response_model=AssetOut)
+@router.post(
+    "/assets",
+    response_model=AssetOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
 async def create_asset(payload: AssetOut, state: StateDep) -> AssetOut:
     """Create or update a protected asset."""
     return await state.asset_store.create_asset(payload)
 
 
-@router.get("/vault/accounts", response_model=list[AccountRecordOut])
+@router.get(
+    "/vault/accounts",
+    response_model=list[AccountRecordOut],
+    dependencies=[Depends(require_permission("vault:read"))],
+)
 async def list_vault_accounts(
     state: StateDep,
     asset_id: str | None = Query(default=None),
@@ -68,7 +85,11 @@ async def list_vault_accounts(
     return state.vault_store.list_accounts(asset_id=asset_id)
 
 
-@router.post("/vault/accounts", response_model=AccountRecordOut)
+@router.post(
+    "/vault/accounts",
+    response_model=AccountRecordOut,
+    dependencies=[Depends(require_permission("vault:write"))],
+)
 async def upsert_vault_account(
     payload: AccountRecordIn,
     state: StateDep,
@@ -80,7 +101,11 @@ async def upsert_vault_account(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.post("/single-use/issue", response_model=SingleUseTokenOut)
+@router.post(
+    "/single-use/issue",
+    response_model=SingleUseTokenOut,
+    dependencies=[Depends(require_permission("single_use:issue"))],
+)
 async def issue_single_use_access(
     payload: SingleUseIssueIn,
     state: StateDep,
@@ -89,7 +114,10 @@ async def issue_single_use_access(
     return await state.single_use.issue_token(payload)
 
 
-@router.post("/single-use/consume")
+@router.post(
+    "/single-use/consume",
+    dependencies=[Depends(require_permission("single_use:consume"))],
+)
 async def consume_single_use_access(
     payload: SingleUseConsumeIn,
     state: StateDep,
@@ -103,7 +131,11 @@ async def consume_single_use_access(
         raise HTTPException(status_code=410, detail=str(exc)) from exc
 
 
-@router.post("/single-use/shares", response_model=GuestShareOut)
+@router.post(
+    "/single-use/shares",
+    response_model=GuestShareOut,
+    dependencies=[Depends(require_permission("single_use:issue"))],
+)
 async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> GuestShareOut:
     """Create an audited single-use guest/vendor session share link."""
     return state.single_use.issue_guest_share(
@@ -114,7 +146,11 @@ async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> Gue
     )
 
 
-@router.post("/single-use/shares/join", response_model=GuestShareOut)
+@router.post(
+    "/single-use/shares/join",
+    response_model=GuestShareOut,
+    dependencies=[Depends(require_permission("single_use:consume"))],
+)
 async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestShareOut:
     """Consume a single-use guest vendor share link using its 6-digit verification code."""
     try:
@@ -128,19 +164,31 @@ async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestS
         raise HTTPException(status_code=410, detail=str(exc)) from exc
 
 
-@router.get("/storage/files", response_model=list[StoredFileOut])
+@router.get(
+    "/storage/files",
+    response_model=list[StoredFileOut],
+    dependencies=[Depends(require_permission("assets:read"))],
+)
 async def list_stored_files(state: StateDep) -> list[StoredFileOut]:
     """List encrypted session replay and file transfer artifacts."""
     return state.storage_service.list_files()
 
 
-@router.get("/vault/rotations", response_model=list[RotationJobOut])
+@router.get(
+    "/vault/rotations",
+    response_model=list[RotationJobOut],
+    dependencies=[Depends(require_permission("vault:read"))],
+)
 async def list_vault_rotations(state: StateDep) -> list[RotationJobOut]:
     """List Break-Glass credential rotation job history."""
     return state.rotator.list_jobs()
 
 
-@router.post("/vault/rotations/drain", response_model=list[RotationJobOut])
+@router.post(
+    "/vault/rotations/drain",
+    response_model=list[RotationJobOut],
+    dependencies=[Depends(require_permission("vault:rotate"))],
+)
 async def drain_vault_rotations(state: StateDep) -> list[RotationJobOut]:
     """Drain all pending Break-Glass credential rotations immediately."""
     return await state.rotator.drain_pending()
