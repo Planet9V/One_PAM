@@ -5,6 +5,7 @@ from onepam.koko_bridge.router import router as koko_router
 from onepam.routes.assets import router as assets_router
 from onepam.routes.audits import router as audits_router
 from onepam.routes.auth import router as auth_router
+from onepam.routes.blueprint import router as blueprint_router
 from onepam.routes.board import router as board_router
 from onepam.routes.graph import router as graph_router
 from onepam.routes.mcp import router as mcp_router
@@ -19,6 +20,7 @@ __all__ = [
     "assets_router",
     "audits_router",
     "auth_router",
+    "blueprint_router",
     "board_router",
     "graph_router",
     "koko_handshake_router",

@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 import asyncpg
 from pydantic import BaseModel
 
-from onepam.accounts.vault import LocalEnvelopeVault, VaultAccountStore
+from onepam.accounts.drivers import select_rotation_driver
+from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountStore
 from onepam.audits.compliance import AuditChainService
 from onepam.core.config import get_settings
 from onepam.core.crypto import EnvelopeCrypto
@@ -23,6 +24,7 @@ class RotationJobOut(BaseModel):
     job_id: str
     account_id: str
     asset_id: str
+    driver_used: str = "local_vault"
     status: str
     attempts: int
     last_error: str = ""
@@ -31,16 +33,20 @@ class RotationJobOut(BaseModel):
 
 
 class CredentialRotator:
-    """Drains ``rotation_pending`` accounts using 3-attempt retry and immutable audit logs."""
+    """Drains ``rotation_pending`` accounts using target drivers, retries, and audits."""
 
     def __init__(
         self,
         *,
         vault_store: VaultAccountStore,
         audit_service: AuditChainService,
+        ssh_ca: SSHCAIssuer | None = None,
+        postgres_target_dsn: str = "",
     ) -> None:
         self.vault_store = vault_store
         self.audit_service = audit_service
+        self.ssh_ca = ssh_ca
+        self.postgres_target_dsn = postgres_target_dsn
         self._pool: asyncpg.Pool | None = None
         self._jobs: list[RotationJobOut] = []
 
@@ -139,7 +145,13 @@ class CredentialRotator:
                 attempts = attempt
                 try:
                     new_secret = f"Rot!{secrets.token_urlsafe(18)}"
-                    await self.vault_store.mark_rotated(account.id, new_secret)
+                    driver = select_rotation_driver(
+                        account=account,
+                        vault_store=self.vault_store,
+                        ssh_ca=self.ssh_ca,
+                        postgres_target_dsn=self.postgres_target_dsn,
+                    )
+                    driver_meta = await driver.rotate(account, new_secret)
                     await self.audit_service.record_event(
                         event_category="vault",
                         actor="credential-rotator-ops",
@@ -149,6 +161,8 @@ class CredentialRotator:
                         payload={
                             "job_id": job_id,
                             "asset_id": account.asset_id,
+                            "driver_used": driver.driver_name,
+                            "driver_meta": driver_meta,
                             "attempts": attempt,
                         },
                     )
@@ -164,10 +178,17 @@ class CredentialRotator:
                     if attempt < 3:
                         await asyncio.sleep(0.05 * attempt)
 
+            driver_name = select_rotation_driver(
+                account=account,
+                vault_store=self.vault_store,
+                ssh_ca=self.ssh_ca,
+                postgres_target_dsn=self.postgres_target_dsn,
+            ).driver_name
             job = RotationJobOut(
                 job_id=job_id,
                 account_id=account.id,
                 asset_id=account.asset_id,
+                driver_used=driver_name,
                 status="completed" if rotated_ok else "failed",
                 attempts=attempts,
                 last_error=last_error,

@@ -635,3 +635,26 @@ export function drainRotationJobs(): Promise<RotationJobOut[]> {
     method: "POST",
   });
 }
+
+export interface ClientBlueprintBundle {
+  schema_version: string;
+  organization: string;
+  exported_at: string;
+  board: BoardBlueprint;
+  workflows: WorkflowDefinition[];
+  assets: AssetItem[];
+  runbooks: Array<Record<string, unknown>>;
+}
+
+export function exportClientBlueprint(): Promise<ClientBlueprintBundle> {
+  return fetchWithRetry<ClientBlueprintBundle>("/api/backend/api/v1/blueprint/export");
+}
+
+export function importClientBlueprint(
+  bundle: ClientBlueprintBundle
+): Promise<ClientBlueprintBundle> {
+  return fetchWithRetry<ClientBlueprintBundle>("/api/backend/api/v1/blueprint/import", {
+    method: "POST",
+    body: JSON.stringify(bundle),
+  });
+}

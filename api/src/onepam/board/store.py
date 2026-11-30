@@ -244,3 +244,13 @@ class BoardStore:
                 await conn.execute("DELETE FROM pam_board_links")
                 await self._write_blueprint_to_db(conn, self._blueprint)
         return self._blueprint
+
+    async def replace_blueprint(self, blueprint: BoardBlueprint) -> BoardBlueprint:
+        """Replace current Kanban blueprint from a portable client import bundle."""
+        self._blueprint = blueprint.model_copy(update={"editable_mode": "persisted"})
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute("DELETE FROM pam_board_cards")
+                await conn.execute("DELETE FROM pam_board_links")
+                await self._write_blueprint_to_db(conn, self._blueprint)
+        return self._blueprint

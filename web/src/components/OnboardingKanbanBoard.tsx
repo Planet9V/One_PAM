@@ -6,15 +6,19 @@ import {
   ChevronDown,
   ChevronUp,
   Columns3,
+  Download,
   GitBranch,
   Pencil,
   Plus,
   RotateCcw,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { CardStatusBadge, PolicyBadge } from "@/components/shared/StatusBadges";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +41,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  AIRLOCK_QUERY_KEYS,
   useDeleteBoardCardMutation,
   useResetBoardMutation,
   useUpsertBoardCardMutation,
@@ -45,7 +50,10 @@ import {
   BoardBlueprint,
   BoardCard,
   CardStatus,
+  ClientBlueprintBundle,
   ColumnId,
+  exportClientBlueprint,
+  importClientBlueprint,
   SentinelPolicy,
 } from "@/lib/api";
 
@@ -61,10 +69,16 @@ export function OnboardingKanbanBoard({
   onSelectGraphNode,
 }: OnboardingKanbanBoardProps) {
   const { t } = useLanguage();
+  const queryClient = useQueryClient();
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<BoardCard | null>(null);
   const [isNewCard, setIsNewCard] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importJson, setImportJson] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const upsertCard = useUpsertBoardCardMutation();
   const deleteCard = useDeleteBoardCardMutation();
@@ -154,6 +168,45 @@ export function OnboardingKanbanBoard({
     });
   };
 
+  const handleExportBlueprint = async () => {
+    setExporting(true);
+    try {
+      const bundle = await exportClientBlueprint();
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "eigenia-airlock-blueprint.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleImportBlueprint = async () => {
+    setImporting(true);
+    setImportError(null);
+    try {
+      const parsed = JSON.parse(importJson) as ClientBlueprintBundle;
+      await importClientBlueprint(parsed);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.board }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.workflows }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify }),
+      ]);
+      setImportOpen(false);
+      setImportJson("");
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Invalid blueprint JSON");
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const toolbarExtra = (
     <>
       {selectedCard && (
@@ -170,6 +223,25 @@ export function OnboardingKanbanBoard({
           {t("clearSelection")}
         </Button>
       )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={exporting}
+        onClick={() => void handleExportBlueprint()}
+      >
+        <Download className="size-3.5" data-icon="inline-start" />
+        {t("exportBlueprint")}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setImportOpen(true)}
+      >
+        <Upload className="size-3.5" data-icon="inline-start" />
+        {t("importBlueprint")}
+      </Button>
       <Button
         type="button"
         variant="outline"
@@ -457,6 +529,41 @@ export function OnboardingKanbanBoard({
               </DialogFooter>
             </FieldGroup>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t("importBlueprintTitle")}</DialogTitle>
+            <DialogDescription>{t("importBlueprintDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            {importError && (
+              <Alert variant="destructive">
+                <AlertDescription>{importError}</AlertDescription>
+              </Alert>
+            )}
+            <Textarea
+              rows={8}
+              value={importJson}
+              onChange={(e) => setImportJson(e.target.value)}
+              placeholder='{"schema_version": "1.0", "organization": "...", ...}'
+              className="font-mono text-xs"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setImportOpen(false)}>
+              {t("cancel")}
+            </Button>
+            <Button
+              type="button"
+              disabled={importing || !importJson.trim()}
+              onClick={() => void handleImportBlueprint()}
+            >
+              {t("applyBlueprint")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AirlockPanel>

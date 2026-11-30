@@ -31,6 +31,7 @@ from onepam.routes import (
     assets_router,
     audits_router,
     auth_router,
+    blueprint_router,
     board_router,
     graph_router,
     koko_handshake_router,
@@ -130,7 +131,11 @@ def create_app(
     mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.seed_defaults()
-    rotator = CredentialRotator(vault_store=vault_store, audit_service=audit_service)
+    rotator = CredentialRotator(
+        vault_store=vault_store,
+        audit_service=audit_service,
+        ssh_ca=ssh_ca,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -233,6 +238,7 @@ def create_app(
     app.include_router(mcp_router)
     app.include_router(audits_router)
     app.include_router(board_router)
+    app.include_router(blueprint_router)
     app.include_router(sessions_router)
     app.include_router(search_router)
     app.include_router(terminal_ws_router)

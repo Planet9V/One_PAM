@@ -124,3 +124,36 @@ class OperatorCopilot:
             diagnostic_commands=list(best_rb.commands),
             guidance=best_rb.guidance,
         )
+
+    def list_runbooks(self) -> list[dict[str, object]]:
+        """Export indexed curated runbooks for client onboarding portability."""
+        return [
+            {
+                "id": rb.id,
+                "title": rb.title,
+                "zone": rb.zone,
+                "commands": list(rb.commands),
+                "guidance": rb.guidance,
+            }
+            for rb, _ in self._indexed
+        ]
+
+    def replace_runbooks(self, items: list[dict[str, object]]) -> list[dict[str, object]]:
+        """Replace curated runbook index from an imported client blueprint."""
+        rebuilt: list[tuple[RunbookDoc, list[float]]] = []
+        for raw in items:
+            rb = RunbookDoc(
+                id=str(raw.get("id", "rb-imported")),
+                title=str(raw.get("title", "Imported Runbook")),
+                zone=str(raw.get("zone", "eu-prod")),
+                commands=tuple(str(c) for c in (raw.get("commands") or [])),
+                guidance=str(raw.get("guidance", "")),
+            )
+            vec = lexical_hash_embedding(
+                f"{rb.title} {rb.zone} {rb.guidance} {' '.join(rb.commands)}",
+                dimensions=self.dimensions,
+            )
+            rebuilt.append((rb, vec))
+        if rebuilt:
+            self._indexed = rebuilt
+        return self.list_runbooks()
