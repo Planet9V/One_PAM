@@ -259,6 +259,25 @@ async def interactive_terminal_ws(
                 await websocket.close(code=1000)
                 break
 
+            cmd_decision, cmd_rule = state.policy_store.evaluate_command_filters(cmd, zone=zone)
+            if cmd_decision == "deny":
+                deny_msg = (
+                    f"\r\n$ {cmd}\r\n\x1b[1;31m[COMMAND FILTER ACL] Blocked by '{cmd_rule}'."
+                    "\x1b[0m\r\nairlock$ "
+                )
+                cast_frames.append((time.time() - start_ts, deny_msg))
+                await websocket.send_json(
+                    {
+                        "type": "output",
+                        "ansi": deny_msg,
+                        "risk_score": 85,
+                        "action": "STEP_UP",
+                        "mitre_tactics": ["T1070"],
+                        "reasons": [f"CommandFilterACL deny rule: {cmd_rule}"],
+                    }
+                )
+                continue
+
             break_glass_mode = zone == "ot-scada"
             try:
                 assessment, normalized, _ = evaluate_tier1a(

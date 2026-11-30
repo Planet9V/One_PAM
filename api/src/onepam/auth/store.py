@@ -133,6 +133,8 @@ class AuthStore:
             p.id: p for p in _default_providers()
         }
         self._passkeys: list[PasskeyCredentialOut] = []
+        self._passkey_cose: dict[str, tuple[str, int]] = {}
+        self._password_history: dict[str, list[str]] = {}
 
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach a shared lifespan-managed ``asyncpg.Pool``."""
@@ -369,8 +371,9 @@ class AuthStore:
         credential_id: str,
         public_key_pem: str,
         device_label: str,
+        cose_key_b64: str = "",
     ) -> PasskeyCredentialOut:
-        """Persist a verified WebAuthn Passkey credential for a user."""
+        """Persist a verified WebAuthn Passkey credential and optional COSE key for a user."""
         pk_id = uuid.uuid4()
         now_iso = datetime.now(UTC).isoformat()
         cred = PasskeyCredentialOut(
@@ -382,6 +385,8 @@ class AuthStore:
             created_at=now_iso,
         )
         self._passkeys.append(cred)
+        stored_pub = cose_key_b64 or public_key_pem
+        self._passkey_cose[credential_id] = (stored_pub, 0)
         if self._pool is not None:
             async with self._pool.acquire() as conn:
                 await conn.execute(
@@ -394,10 +399,109 @@ class AuthStore:
                     pk_id,
                     username,
                     credential_id,
-                    public_key_pem,
+                    stored_pub,
                     device_label,
                 )
         return cred
+
+    async def get_passkey_key_and_count(
+        self, *, username: str, credential_id: str
+    ) -> tuple[str, int] | None:
+        """Return ``(cose_key_b64, sign_count)`` for an enrolled FIDO2 Passkey."""
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        "SELECT public_key_pem, sign_count FROM pam_passkeys "
+                        "WHERE username = $1 AND credential_id = $2",
+                        username,
+                        credential_id,
+                    )
+                if row is not None:
+                    return str(row["public_key_pem"]), int(row["sign_count"])
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore passkey fetch fallback: {exc}", file=sys.stderr)
+        return self._passkey_cose.get(credential_id)
+
+    async def update_passkey_sign_count(self, credential_id: str, new_count: int) -> None:
+        """Persist monotonic WebAuthn authenticator signature counter."""
+        if credential_id in self._passkey_cose:
+            pub, _ = self._passkey_cose[credential_id]
+            self._passkey_cose[credential_id] = (pub, new_count)
+        for idx, item in enumerate(self._passkeys):
+            if item.credential_id == credential_id:
+                self._passkeys[idx] = item.model_copy(update={"sign_count": new_count})
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    await conn.execute(
+                        "UPDATE pam_passkeys SET sign_count = $2 WHERE credential_id = $1",
+                        credential_id,
+                        new_count,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore sign_count update skipped: {exc}", file=sys.stderr)
+
+    @staticmethod
+    def validate_password_complexity(password: str) -> None:
+        """Enforce enterprise password complexity (min 12 chars, upper, lower, digit, symbol)."""
+        if (
+            len(password) < 12
+            or not any(c.isupper() for c in password)
+            or not any(c.islower() for c in password)
+            or not any(c.isdigit() for c in password)
+            or not any(not c.isalnum() for c in password)
+        ):
+            raise ValueError(
+                "Password must be >=12 chars with uppercase, lowercase, digit, and symbol"
+            )
+
+    async def rotate_local_password(self, username: str, new_password: str) -> None:
+        """Rotate a local account password while blocking reuse of the last 5 passwords."""
+        self.validate_password_complexity(new_password)
+        user = await self.get_user(username)
+        if user is None:
+            raise KeyError(f"User '{username}' not found")
+
+        recent_hashes = list(self._password_history.get(username, [user.password_hash]))
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch(
+                        "SELECT password_hash FROM pam_password_history "
+                        "WHERE username = $1 ORDER BY created_at DESC LIMIT 5",
+                        username,
+                    )
+                    if rows:
+                        recent_hashes = [str(r["password_hash"]) for r in rows]
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] Password history query fallback: {exc}", file=sys.stderr)
+
+        for old_hash in recent_hashes[:5]:
+            if verify_password(new_password, old_hash):
+                raise ValueError("Password cannot reuse any of the last 5 passwords")
+
+        new_hash = hash_password(new_password)
+        if username in self._users:
+            self._users[username].password_hash = new_hash
+        updated_hist = [new_hash, *recent_hashes][:5]
+        self._password_history[username] = updated_hist
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    await conn.execute(
+                        "UPDATE pam_users SET password_hash = $2 WHERE username = $1",
+                        username,
+                        new_hash,
+                    )
+                    await conn.execute(
+                        "INSERT INTO pam_password_history (username, password_hash) "
+                        "VALUES ($1, $2)",
+                        username,
+                        new_hash,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] Password history persist skipped: {exc}", file=sys.stderr)
 
     async def list_passkeys(self, username: str) -> list[PasskeyCredentialOut]:
         """List registered WebAuthn Passkeys for a user."""

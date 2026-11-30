@@ -21,6 +21,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useMetaQuery } from "@/hooks/useAirlockQueries";
+import { authenticateWithBrowserPasskey } from "@/lib/passkey";
 import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
@@ -28,7 +29,7 @@ const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => void }) {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-  const { signIn, mfaStepUpRequired } = useAuth();
+  const { signIn, refreshPrincipal, mfaStepUpRequired } = useAuth();
   const metaQuery = useMetaQuery();
   const meta = metaQuery.data ?? null;
 
@@ -37,6 +38,20 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const [totpCode, setTotpCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handlePasskeySignIn = async () => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await authenticateWithBrowserPasskey(username.trim() || "admin");
+      await refreshPrincipal();
+      onAuthenticated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey authentication failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -178,6 +193,16 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     : mfaStepUpRequired
                       ? t("authVerifyMfa")
                       : t("signIn")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submitting}
+                  className="w-full"
+                  onClick={() => void handlePasskeySignIn()}
+                >
+                  <ShieldCheck className="size-4" data-icon="inline-start" />
+                  FIDO2 Passkey / WebAuthn
                 </Button>
               </form>
 

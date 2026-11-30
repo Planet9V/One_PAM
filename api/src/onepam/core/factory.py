@@ -28,6 +28,7 @@ from onepam.core.state import AirlockState
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
 from onepam.mcp.oauth import MCPOAuthManager
+from onepam.policies.store import PolicyStore
 from onepam.routes import (
     assets_router,
     audits_router,
@@ -38,6 +39,7 @@ from onepam.routes import (
     koko_handshake_router,
     koko_router,
     mcp_router,
+    policies_router,
     search_router,
     sentinel_router,
     sessions_router,
@@ -130,6 +132,7 @@ def create_app(
     sequence_monitor = BoundedSequenceMonitor()
     operator_copilot = OperatorCopilot()
     mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
+    policy_store = PolicyStore()
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.seed_defaults()
     rotator = CredentialRotator(
@@ -164,6 +167,7 @@ def create_app(
             single_use.attach_pool(pool)
             board_store.attach_pool(pool)
             workflow_store.attach_pool(pool)
+            policy_store.attach_pool(pool)
             audit_service.attach_pool(pool)
             rotator.attach_pool(pool)
 
@@ -177,6 +181,7 @@ def create_app(
             await single_use.ensure_schema_and_load()
             await board_store.ensure_schema_and_seed()
             await workflow_store.ensure_schema_and_seed()
+            await policy_store.ensure_schema_and_load()
             await audit_service.ensure_loaded_or_seed()
             await rotator.ensure_schema()
         except Exception as exc:  # noqa: BLE001
@@ -223,6 +228,7 @@ def create_app(
         audit_service=audit_service,
         rotator=rotator,
         login_limiter=login_limiter,
+        policy_store=policy_store,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -244,6 +250,7 @@ def create_app(
     app.include_router(workflows_router)
     app.include_router(sentinel_router)
     app.include_router(mcp_router)
+    app.include_router(policies_router)
     app.include_router(audits_router)
     app.include_router(board_router)
     app.include_router(blueprint_router)

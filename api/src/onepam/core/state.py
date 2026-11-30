@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from onepam.board.store import BoardStore
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
+    from onepam.policies.store import PolicyStore
     from onepam.sentinel.copilot import OperatorCopilot
     from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
     from onepam.storage.service import StorageService
@@ -55,6 +56,7 @@ class AirlockState:
     audit_service: AuditChainService
     rotator: CredentialRotator
     login_limiter: LoginRateLimiter
+    policy_store: PolicyStore
     koko_kill_queue: set[str] = field(default_factory=set)
     koko_registrations: list[dict[str, object]] = field(default_factory=list)
 

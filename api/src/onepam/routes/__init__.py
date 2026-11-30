@@ -9,6 +9,7 @@ from onepam.routes.blueprint import router as blueprint_router
 from onepam.routes.board import router as board_router
 from onepam.routes.graph import router as graph_router
 from onepam.routes.mcp import router as mcp_router
+from onepam.routes.policies import router as policies_router
 from onepam.routes.search import router as search_router
 from onepam.routes.sentinel import router as sentinel_router
 from onepam.routes.sessions import router as sessions_router
@@ -26,6 +27,7 @@ __all__ = [
     "koko_handshake_router",
     "koko_router",
     "mcp_router",
+    "policies_router",
     "search_router",
     "sentinel_router",
     "sessions_router",

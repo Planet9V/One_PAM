@@ -206,6 +206,10 @@ async def consume_super_connection_token_secret(
         raise HTTPException(status_code=410, detail=str(exc)) from exc
 
     asset = state.asset_store.get_asset(consumed["asset_id"])
+    caps = state.policy_store.session_capabilities(
+        zone=asset.zone if asset else "eu-prod",
+        role="Operator",
+    )
     return {
         "id": consumed["token_id"],
         "user": {"username": consumed["username"]},
@@ -216,7 +220,9 @@ async def consume_super_connection_token_secret(
         },
         "ephemeral_cert": consumed["ephemeral_cert"],
         "protocol": consumed["protocol"],
-        "actions": ["connect", "upload", "download", "copy", "paste"],
+        "actions": caps["actions"],
+        "clipboard_acl": caps["clipboard"],
+        "file_transfer_acl": caps["file_transfer"],
     }
 
 
@@ -277,6 +283,9 @@ async def inspect_koko_live_command(
 ) -> dict[str, object]:
     """Stream live KoKo commands into Tier-1A/1B Sentinel and queue AUTO_KILL when critical."""
     break_glass_mode = payload.zone == "ot-scada"
+    acl_decision, acl_rule = state.policy_store.evaluate_command_filters(
+        payload.input, zone=payload.zone
+    )
     try:
         assessment, normalized, transforms = evaluate_tier1a(
             payload.input,
@@ -289,6 +298,12 @@ async def inspect_koko_live_command(
     risk_score = assessment.risk_score
     action = assessment.recommended_action
     mitres = list(assessment.mitre_tactics)
+    if acl_decision == "deny":
+        risk_score = max(risk_score, 85)
+        action = "STEP_UP" if break_glass_mode else "AUTO_KILL"
+    elif acl_decision == "require_approval" and action == "OBSERVE":
+        risk_score = max(risk_score, 75)
+        action = "STEP_UP"
 
     vec_match = state.sequence_monitor.vector_guard.match_command(normalized)
     if vec_match.get("matched"):

@@ -7,13 +7,19 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from onepam.auth.cas_client import LiveCASAuthenticator
 from onepam.auth.connectors import AuthProviderConfig, OIDCConnector, SAML2Connector
+from onepam.auth.ldap_client import LiveLDAPAuthenticator
+from onepam.auth.oidc_client import LiveOIDCAuthenticator
 from onepam.auth.passkey import (
+    PasskeyAssertionIn,
     PasskeyChallenge,
     PasskeyCredentialOut,
     PasskeyRegistrationIn,
 )
+from onepam.auth.radius_client import LiveRADIUSAuthenticator
 from onepam.auth.rbac import Principal, PrincipalDep, has_permission, require_permission
+from onepam.auth.saml_client import VerifiedSAMLValidator
 from onepam.auth.tokens import issue_token
 from onepam.core.state import StateDep
 
@@ -81,6 +87,86 @@ class PasskeyChallengeRequest(BaseModel):
     username: str = Field(default="admin", min_length=1, max_length=64)
 
 
+class LDAPLoginRequest(BaseModel):
+    """Live LDAP / Active Directory bind request."""
+
+    provider_id: str = "idp-corp-ldap"
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class RADIUSLoginRequest(BaseModel):
+    """Live UDP RADIUS Access-Request / Challenge-Response request."""
+
+    provider_id: str = "idp-ot-radius"
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+    shared_secret: str = Field(default="airlock-radius-secret", min_length=1)
+    challenge_state: str = ""
+
+
+class OIDCCallbackRequest(BaseModel):
+    """OIDC S256 PKCE authorization code exchange payload."""
+
+    provider_id: str = "idp-entra-oidc"
+    code: str = Field(min_length=1)
+    code_verifier: str = Field(min_length=20)
+    token_endpoint: str | None = None
+    jwks_uri: str | None = None
+
+
+class SAMLACSRequest(BaseModel):
+    """SAML 2.0 XMLDSig signed assertion Consumer Service payload."""
+
+    provider_id: str = "idp-eu-saml"
+    saml_response: str = Field(min_length=16)
+    idp_x509_cert_pem: str = Field(min_length=32)
+
+
+class CASLoginRequest(BaseModel):
+    """CAS 2.0/3.0 ticket validation payload."""
+
+    provider_id: str = "idp-legacy-cas"
+    ticket: str = Field(min_length=4)
+
+
+def _issue_session_response(
+    *,
+    request: Request,
+    response: Response,
+    state: StateDep,
+    username: str,
+    role: str,
+    zones: list[str],
+    mfa_verified: bool = True,
+) -> LoginResponse:
+    """Issue signed JWT and HttpOnly session cookie consistently across auth flows."""
+    token = issue_token(
+        subject=username,
+        role=role,
+        zones=zones,
+        master_key_b64=state.settings.master_key,
+        token_type="access",
+        mfa_verified=mfa_verified,
+    )
+    cookie_secure = state.settings.hsts_enabled or request.url.scheme == "https"
+    response.set_cookie(
+        key="airlock_session",
+        value=token,
+        httponly=True,
+        secure=cookie_secure,
+        samesite="lax",
+        max_age=3600,
+    )
+    return LoginResponse(
+        status="authenticated",
+        access_token=token,
+        username=username,
+        role=role,
+        mfa_required=False,
+    )
+
+
 async def _handle_failed_login(
     *,
     state: StateDep,
@@ -115,6 +201,10 @@ async def login_local(
 ) -> LoginResponse:
     """Authenticate local Argon2id credentials and optional built-in 6-digit TOTP."""
     client_ip = request.client.host if request.client else "unknown"
+    ip_allowed, ip_reason = state.policy_store.evaluate_login_ip(client_ip)
+    if not ip_allowed:
+        raise HTTPException(status_code=403, detail=ip_reason)
+
     allowed, retry_after = await state.login_limiter.check_allowed(payload.username, client_ip)
     if not allowed:
         raise HTTPException(
@@ -297,6 +387,54 @@ async def register_passkey(
         credential_id=payload.credential_id,
         public_key_pem=payload.public_key_pem,
         device_label=payload.device_label,
+        cose_key_b64=payload.cose_key_b64,
+    )
+
+
+@router.post("/passkey/login/challenge", response_model=PasskeyChallenge)
+async def create_passkey_login_challenge(
+    payload: PasskeyChallengeRequest,
+    state: StateDep,
+) -> PasskeyChallenge:
+    """Issue a public passwordless WebAuthn FIDO2 assertion challenge."""
+    return state.passkey_manager.issue_challenge(payload.username)
+
+
+@router.post("/passkey/login/verify", response_model=LoginResponse)
+async def verify_passkey_login(
+    payload: PasskeyAssertionIn,
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> LoginResponse:
+    """Verify cryptographic FIDO2 Passkey signature & sign_count and issue Airlock session."""
+    cred_row = await state.auth_store.get_passkey_key_and_count(
+        username=payload.username,
+        credential_id=payload.credential_id,
+    )
+    if cred_row is None:
+        raise HTTPException(status_code=404, detail="Registered Passkey not found")
+    cose_key_b64, prev_count = cred_row
+    try:
+        next_count = state.passkey_manager.verify_fido2_assertion(
+            payload=payload,
+            cose_key_b64=cose_key_b64,
+            previous_sign_count=prev_count,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail=f"FIDO2 verification failed: {exc}") from exc
+
+    await state.auth_store.update_passkey_sign_count(payload.credential_id, next_count)
+    user = await state.auth_store.get_user(payload.username)
+    role = user.role if user else "Operator"
+    zones = user.zones if user else ["eu-prod"]
+    return _issue_session_response(
+        request=request,
+        response=response,
+        state=state,
+        username=payload.username,
+        role=role,
+        zones=zones,
     )
 
 
@@ -365,3 +503,161 @@ async def get_saml_sp_metadata(state: StateDep) -> dict[str, str]:
         expected_issuer="https://sso.eigenia.internal/idp/saml2",
     )
     return {"entity_id": connector.entity_id, "metadata_xml": connector.build_sp_metadata()}
+
+
+@router.post("/ldap/login", response_model=LoginResponse)
+async def login_with_ldap(
+    payload: LDAPLoginRequest,
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> LoginResponse:
+    """Authenticate an operator against configured LDAPS / Active Directory servers."""
+    providers = {p.id: p for p in await state.auth_store.list_providers()}
+    cfg = providers.get(payload.provider_id)
+    if cfg is None or cfg.kind != "ldap":
+        raise HTTPException(status_code=404, detail="LDAP provider not found")
+    auth_client = LiveLDAPAuthenticator(cfg)
+    result = await auth_client.authenticate(payload.username, payload.password)
+    if not result.authenticated:
+        raise HTTPException(status_code=401, detail=result.error or "LDAP bind failed")
+    return _issue_session_response(
+        request=request,
+        response=response,
+        state=state,
+        username=result.username,
+        role=result.role,
+        zones=["*"],
+    )
+
+
+@router.post("/radius/login")
+async def login_with_radius(
+    payload: RADIUSLoginRequest,
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> dict[str, object]:
+    """Authenticate or continue Challenge-Response MFA against UDP RADIUS servers."""
+    providers = {p.id: p for p in await state.auth_store.list_providers()}
+    cfg = providers.get(payload.provider_id)
+    if cfg is None or cfg.kind != "radius":
+        raise HTTPException(status_code=404, detail="RADIUS provider not found")
+    auth_client = LiveRADIUSAuthenticator(cfg, shared_secret=payload.shared_secret)
+    res = await auth_client.authenticate(
+        username=payload.username,
+        password=payload.password,
+        challenge_state=payload.challenge_state,
+    )
+    if res.status == "challenge":
+        return {
+            "status": "challenge",
+            "username": res.username,
+            "reply_message": res.reply_message,
+            "challenge_state": res.challenge_state,
+        }
+    if res.status != "accept":
+        raise HTTPException(status_code=401, detail=res.reply_message or "RADIUS rejected")
+    login_out = _issue_session_response(
+        request=request,
+        response=response,
+        state=state,
+        username=payload.username,
+        role="Operator",
+        zones=["ot-scada", "eu-prod"],
+    )
+    return login_out.model_dump()
+
+
+@router.post("/oidc/callback", response_model=LoginResponse)
+async def complete_oidc_callback(
+    payload: OIDCCallbackRequest,
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> LoginResponse:
+    """Exchange OIDC PKCE authorization code, verify JWKS id_token, and issue Airlock session."""
+    providers = {p.id: p for p in await state.auth_store.list_providers()}
+    cfg = providers.get(payload.provider_id)
+    if cfg is None or cfg.kind != "oidc":
+        raise HTTPException(status_code=404, detail="OIDC provider not found")
+    redirect_uri = f"{state.settings.public_url.rstrip('/')}/auth/callback"
+    client = LiveOIDCAuthenticator(cfg, redirect_uri=redirect_uri)
+    try:
+        verified = await client.exchange_and_verify(
+            code=payload.code,
+            code_verifier=payload.code_verifier,
+            token_endpoint=payload.token_endpoint,
+            jwks_uri=payload.jwks_uri,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail=f"OIDC verification failed: {exc}") from exc
+    return _issue_session_response(
+        request=request,
+        response=response,
+        state=state,
+        username=verified.username,
+        role=verified.role,
+        zones=["*"],
+    )
+
+
+@router.post("/saml/acs", response_model=LoginResponse)
+async def complete_saml_acs(
+    payload: SAMLACSRequest,
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> LoginResponse:
+    """Verify signed SAML 2.0 XMLDSig assertion with defusedxml and issue Airlock session."""
+    providers = {p.id: p for p in await state.auth_store.list_providers()}
+    cfg = providers.get(payload.provider_id)
+    if cfg is None or cfg.kind != "saml":
+        raise HTTPException(status_code=404, detail="SAML provider not found")
+    validator = VerifiedSAMLValidator(
+        entity_id="urn:eigenia:airlock:sp",
+        acs_url=f"{state.settings.public_url.rstrip('/')}/api/v1/auth/saml/acs",
+        expected_issuer=cfg.endpoint,
+        idp_x509_cert_pem=payload.idp_x509_cert_pem,
+    )
+    try:
+        attrs = validator.verify_and_extract(saml_response_b64_or_xml=payload.saml_response)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    return _issue_session_response(
+        request=request,
+        response=response,
+        state=state,
+        username=attrs["subject"],
+        role="Operator",
+        zones=["eu-prod"],
+    )
+
+
+@router.post("/cas/login", response_model=LoginResponse)
+async def login_with_cas(
+    payload: CASLoginRequest,
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> LoginResponse:
+    """Validate a CAS 2.0/3.0 ticket and issue an Airlock session."""
+    providers = {p.id: p for p in await state.auth_store.list_providers()}
+    cfg = providers.get(payload.provider_id)
+    if cfg is None or cfg.kind != "cas":
+        raise HTTPException(status_code=404, detail="CAS provider not found")
+    cas_client = LiveCASAuthenticator(
+        cfg, service_url=f"{state.settings.public_url.rstrip('/')}/login"
+    )
+    try:
+        username = await cas_client.validate_ticket(payload.ticket)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    return _issue_session_response(
+        request=request,
+        response=response,
+        state=state,
+        username=username,
+        role="Operator",
+        zones=["eu-prod"],
+    )
