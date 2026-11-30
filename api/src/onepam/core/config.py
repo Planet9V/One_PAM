@@ -116,7 +116,41 @@ class AirlockSettings(BaseSettings):
     guacd_host: str = "guacd"
     guacd_port: int = Field(default=4822, ge=1, le=65535)
     otel_endpoint: str = ""
+    otel_logs_endpoint: str = ""
     siem_webhook_url: str = ""
+
+    # Multi-SIEM standardized telemetry sinks (OCSF v1.3, RFC 5424 TLS, CEF, LEEF)
+    siem_syslog_host: str = ""
+    siem_syslog_port: int = Field(default=6514, ge=1, le=65535)
+    siem_syslog_format: str = "rfc5424"
+    siem_syslog_tls: bool = True
+    siem_splunk_hec_url: str = ""
+    siem_splunk_hec_token: str = ""
+    siem_elastic_url: str = ""
+    siem_elastic_api_key: str = ""
+    siem_sentinel_workspace_id: str = ""
+    siem_sentinel_shared_key: str = ""
+    siem_chronicle_endpoint: str = ""
+    siem_chronicle_api_key: str = ""
+
+    # Eigenia Cyber Digital Twin (CDT) Provenance Engine
+    cdt_provenance_url: str = ""
+    cdt_provenance_token: str = ""
+    cdt_signing_key_pem: str = ""
+    cdt_batch_size: int = Field(default=50, ge=1, le=1000)
+
+    # Pluggable ITSM Ticketing Integration (Airlock / GitHub / Notion / Jira / ServiceNow)
+    ot_zones: list[str] = Field(default_factory=list)
+    ticket_provider: str = "builtin"
+    ticket_enforce_validation: bool = False
+    ticket_github_repo: str = ""
+    ticket_github_token: str = ""
+    ticket_notion_token: str = ""
+    ticket_notion_database_id: str = ""
+    ticket_jira_url: str = ""
+    ticket_jira_token: str = ""
+    ticket_servicenow_url: str = ""
+    ticket_servicenow_token: str = ""
 
     @field_validator("supported_locales")
     @classmethod

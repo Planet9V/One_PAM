@@ -21,15 +21,15 @@ services:
       - airlock_net
 
   redis:
-    image: redis:7-alpine
+    image: valkey/valkey:8-alpine
     container_name: onepam-redis
     hostname: redis
     restart: unless-stopped
-    command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "--appendonly", "no" ]
+    command: [ "valkey-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "--save", "", "--appendonly", "no" ]
     volumes:
-      - airlock_redis_data:/data
+      - airlock_valkey_data:/data
     healthcheck:
-      test: [ "CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG" ]
+      test: [ "CMD-SHELL", "valkey-cli -a ${REDIS_PASSWORD} ping | grep -q PONG" ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -76,6 +76,22 @@ services:
       AIRLOCK_SSH_TARGET_PORT: ${AIRLOCK_SSH_TARGET_PORT:-2222}
       AIRLOCK_SSH_TARGET_USERNAME: ${AIRLOCK_SSH_TARGET_USERNAME:-airlock-ops}
       AIRLOCK_SSH_TARGET_PASSWORD: ${AIRLOCK_SSH_TARGET_PASSWORD:-}
+      AIRLOCK_OTEL_ENDPOINT: ${AIRLOCK_OTEL_ENDPOINT:-}
+      AIRLOCK_OTEL_LOGS_ENDPOINT: ${AIRLOCK_OTEL_LOGS_ENDPOINT:-}
+      AIRLOCK_SIEM_WEBHOOK_URL: ${AIRLOCK_SIEM_WEBHOOK_URL:-}
+      AIRLOCK_SIEM_FORMAT: ${AIRLOCK_SIEM_FORMAT:-ocsf}
+      AIRLOCK_SIEM_SYSLOG_HOST: ${AIRLOCK_SIEM_SYSLOG_HOST:-}
+      AIRLOCK_SIEM_SYSLOG_PORT: ${AIRLOCK_SIEM_SYSLOG_PORT:-6514}
+      AIRLOCK_SIEM_SPLUNK_HEC_URL: ${AIRLOCK_SIEM_SPLUNK_HEC_URL:-}
+      AIRLOCK_SIEM_SPLUNK_HEC_TOKEN: ${AIRLOCK_SIEM_SPLUNK_HEC_TOKEN:-}
+      AIRLOCK_SIEM_ELASTIC_URL: ${AIRLOCK_SIEM_ELASTIC_URL:-}
+      AIRLOCK_SIEM_ELASTIC_API_KEY: ${AIRLOCK_SIEM_ELASTIC_API_KEY:-}
+      AIRLOCK_CDT_INGEST_URL: ${AIRLOCK_CDT_INGEST_URL:-}
+      AIRLOCK_CDT_ARCHIVE_TO_STORAGE: ${AIRLOCK_CDT_ARCHIVE_TO_STORAGE:-false}
+      AIRLOCK_TICKET_PROVIDER: ${AIRLOCK_TICKET_PROVIDER:-builtin}
+      AIRLOCK_TICKET_BASE_URL: ${AIRLOCK_TICKET_BASE_URL:-}
+      AIRLOCK_TICKET_TOKEN: ${AIRLOCK_TICKET_TOKEN:-}
+      AIRLOCK_TICKET_PROJECT_OR_DB: ${AIRLOCK_TICKET_PROJECT_OR_DB:-}
       AIRLOCK_LOG_LEVEL: ${AIRLOCK_LOG_LEVEL:-INFO}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -140,15 +156,15 @@ services:
       - airlock_net
 
   storage:
-    image: minio/minio:latest
-    container_name: onepam-minio
+    image: chrislusf/seaweedfs:latest
+    container_name: onepam-seaweedfs
     hostname: minio
     profiles: [ "storage" ]
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    command: [ "server", "-s3", "-s3.port=9000", "-dir=/data" ]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-airlock}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio_password}
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-airlock}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change_me_minio_password}
     volumes:
       - airlock_minio_data:/data
     networks:
@@ -239,25 +255,21 @@ services:
       - airlock_net
 
   target-ssh:
-    image: lscr.io/linuxserver/openssh-server:latest
+    build:
+      context: ..
+      dockerfile: docker/demo-target.Dockerfile
+      args:
+        DEMO_TARGET_SSH_PASSWORD: ${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}
     container_name: onepam-target-ssh
     hostname: target-ssh
     profiles: [ "demo-targets" ]
     restart: unless-stopped
-    environment:
-      PUID: 1000
-      PGID: 1000
-      TZ: Europe/Amsterdam
-      USER_NAME: airlock-ops
-      USER_PASSWORD: ${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}
-      PASSWORD_ACCESS: "true"
-      SUDO_ACCESS: "false"
     networks:
       - airlock_net
 
 volumes:
   airlock_pg_data:
-  airlock_redis_data:
+  airlock_valkey_data:
   airlock_storage:
   airlock_koko_data:
   airlock_minio_data:

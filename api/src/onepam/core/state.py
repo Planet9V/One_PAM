@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from onepam.auth.store import AuthStore
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
+    from onepam.core.telemetry import TelemetryShipper
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
     from onepam.policies.store import PolicyStore
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from onepam.sentinel.session_guard import SessionGuardStateMachine
     from onepam.storage.service import StorageService
     from onepam.workflows.store import WorkflowStore
+    from onepam.workflows.ticketing import TicketProvider
 
 
 @dataclass
@@ -63,6 +65,8 @@ class AirlockState:
     koko_active_sessions: dict[str, dict[str, str]] = field(default_factory=dict)
     active_session_guards: dict[str, SessionGuardStateMachine] = field(default_factory=dict)
     session_alerts: list[dict[str, object]] = field(default_factory=list)
+    telemetry_shipper: TelemetryShipper | None = None
+    ticket_provider: TicketProvider | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

@@ -45,6 +45,47 @@ async def export_compliance_bundle(
     return state.audit_service.export_signed_bundle(framework=framework)
 
 
+@router.get("/api/v1/audits/cdt-public-key")
+async def get_cdt_public_key(state: StateDep) -> dict[str, object]:
+    """Return the Ed25519 public PEM used to verify `eigenia.cdt.provenance.v1` batches."""
+    shipper = state.telemetry_shipper
+    if shipper is None:
+        return {"enabled": False, "algorithm": "Ed25519", "public_key_pem": ""}
+    return {
+        "enabled": bool(state.settings.cdt_provenance_url),
+        "algorithm": "Ed25519",
+        "schema": "eigenia.cdt.provenance.v1",
+        "public_key_pem": shipper.cdt_sink.public_key_pem,
+    }
+
+
+@router.post(
+    "/api/v1/audits/cdt-flush",
+    dependencies=[Depends(require_permission("audits:export"))],
+)
+async def flush_cdt_provenance(state: StateDep) -> dict[str, object]:
+    """Drain queued telemetry, build a Merkle-signed CDT provenance batch, and flush it."""
+    shipper = state.telemetry_shipper
+    if shipper is None:
+        events = [ev.model_dump() for ev in state.audit_service.list_events()[:25]]
+        return {"flushed": False, "event_count": len(events), "batch": None}
+    await shipper.drain_once()
+    if shipper.cdt_sink.buffer_size() == 0:
+        recent = [ev.model_dump() for ev in list(reversed(state.audit_service.list_events()))[-25:]]
+        batch = shipper.cdt_sink.build_signed_batch(recent) if recent else None
+        return {
+            "flushed": True,
+            "batches_sent": shipper.cdt_sink.batches_sent,
+            "batch": batch,
+        }
+    await shipper.cdt_sink.flush()
+    return {
+        "flushed": True,
+        "batches_sent": shipper.cdt_sink.batches_sent,
+        "batch": shipper.cdt_sink.last_batch,
+    }
+
+
 @router.get("/metrics", response_class=PlainTextResponse)
 async def prometheus_metrics(state: StateDep) -> str:
     """Expose Prometheus text-format telemetry metrics for Eigenia Airlock."""
@@ -53,6 +94,9 @@ async def prometheus_metrics(state: StateDep) -> str:
     jit_count = len(state.workflow_store.list_requests())
     audits_count = len(state.audit_service.list_events())
     mcp_count = len(state.mcp_oauth.list_clients())
+    shipper = state.telemetry_shipper
+    shipped_total = shipper.shipped_total if shipper is not None else 0
+    dropped_total = shipper.dropped_total if shipper is not None else 0
     lines = [
         "# HELP airlock_assets_total Number of managed critical infrastructure assets.",
         "# TYPE airlock_assets_total gauge",
@@ -69,5 +113,11 @@ async def prometheus_metrics(state: StateDep) -> str:
         "# HELP airlock_mcp_clients_total Governed OAuth 2.1 AI agent clients.",
         "# TYPE airlock_mcp_clients_total gauge",
         f"airlock_mcp_clients_total {mcp_count}",
+        "# HELP airlock_siem_shipped_total Total telemetry events delivered to SIEM/CDT sinks.",
+        "# TYPE airlock_siem_shipped_total counter",
+        f"airlock_siem_shipped_total {shipped_total}",
+        "# HELP airlock_siem_dropped_total Total failed or dropped SIEM/CDT telemetry events.",
+        "# TYPE airlock_siem_dropped_total counter",
+        f"airlock_siem_dropped_total {dropped_total}",
     ]
     return "\n".join(lines) + "\n"

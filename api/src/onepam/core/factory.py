@@ -26,7 +26,7 @@ from onepam.board.store import BoardStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
-from onepam.core.telemetry import SIEMForwarder, configure_opentelemetry
+from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
@@ -57,6 +57,7 @@ from onepam.sentinel.copilot import OperatorCopilot
 from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
 from onepam.storage.service import MinIOS3Client, StorageService
 from onepam.workflows.store import WorkflowStore
+from onepam.workflows.ticketing import build_ticket_provider
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -152,15 +153,10 @@ def create_app(
     operator_copilot = OperatorCopilot()
     mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
     policy_store = PolicyStore()
+    telemetry_shipper = build_telemetry_shipper(cfg)
+    ticket_provider = build_ticket_provider(cfg)
     audit_service = AuditChainService(signing_key=cfg.master_key)
-    if cfg.siem_webhook_url:
-        audit_service.attach_siem(
-            SIEMForwarder(
-                webhook_url=cfg.siem_webhook_url,
-                signing_secret=cfg.master_key,
-                verify_ssl=cfg.verify_ssl,
-            )
-        )
+    audit_service.attach_siem(telemetry_shipper)
     audit_service.seed_defaults()
     rotator = CredentialRotator(
         vault_store=vault_store,
@@ -265,6 +261,7 @@ def create_app(
                     print(f"[onepam-jit] Reaper error: {exc}", file=sys.stderr)
 
         jit_reaper_task = asyncio.create_task(_jit_expiry_loop(), name="onepam-jit-reaper")
+        telemetry_shipper.start()
 
         try:
             yield
@@ -275,6 +272,7 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await bg_task
             try:
+                await telemetry_shipper.stop()
                 await store.close()
             except Exception as exc:  # noqa: BLE001
                 print(
@@ -310,6 +308,8 @@ def create_app(
         rotator=rotator,
         login_limiter=login_limiter,
         policy_store=policy_store,
+        telemetry_shipper=telemetry_shipper,
+        ticket_provider=ticket_provider,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)

@@ -252,7 +252,11 @@ class AuditChainService:
                     record.event_hash,
                 )
         if self._siem is not None:
-            await self._siem.forward_event(record.model_dump())
+            payload = record.model_dump()
+            if hasattr(self._siem, "enqueue"):
+                await self._siem.enqueue(payload)
+            else:
+                await self._siem.forward_event(payload)
         return record
 
     def verify_chain(self) -> dict[str, object]:

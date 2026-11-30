@@ -11,6 +11,12 @@ from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.workflows.chatops import ChatOpsDispatcher
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, JITRequestOut, WorkflowDefinition
+from onepam.workflows.ticketing import (
+    TicketCreateIn,
+    TicketRecord,
+    TicketVerificationResult,
+    verify_with_ot_break_glass,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["workflows-jit"])
 
@@ -56,6 +62,27 @@ async def list_jit_requests(state: StateDep) -> list[JITRequestOut]:
 )
 async def create_jit_request(payload: JITRequestIn, state: StateDep) -> JITRequestOut:
     """Submit a time-boxed privileged elevation request and dispatch ChatOps card."""
+    if state.ticket_provider is not None:
+        try:
+            ver = await verify_with_ot_break_glass(
+                state.ticket_provider,
+                ticket_ref=payload.ticket_ref,
+                asset_id=payload.asset_id,
+                zone=payload.zone,
+                reason=payload.reason,
+                enforce=state.settings.ticket_enforce_validation,
+                extra_ot_zones=tuple(state.settings.ot_zones),
+            )
+            if ver.break_glass_bypass:
+                await state.audit_service.record_event(
+                    actor=payload.requester,
+                    action="JIT_BREAK_GLASS_TICKET_BYPASS",
+                    target=payload.asset_id,
+                    detail=f"zone={payload.zone} ticket={payload.ticket_ref}: {ver.summary}",
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     try:
         req = await state.workflow_store.submit_request_async(payload)
     except KeyError as exc:
@@ -91,6 +118,17 @@ async def decide_jit_request(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    if state.ticket_provider is not None and updated.ticket_ref:
+        try:
+            await state.ticket_provider.append_decision(
+                updated.ticket_ref,
+                decision=updated.status,
+                approver=payload.approver,
+                comment=payload.comment or "",
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-ticket] Decision callback skipped: {exc}", file=sys.stderr)
+
     state.graph_engine.materialize_from_stores(
         asset_store=state.asset_store,
         vault_store=state.vault_store,
@@ -101,6 +139,58 @@ async def decide_jit_request(
         state.settings.redis_url, reason=f"jit_decision:{updated.id}:{updated.status}"
     )
     return updated
+
+
+@router.get(
+    "/tickets/{ticket_ref}/verify",
+    response_model=TicketVerificationResult,
+    dependencies=[Depends(require_permission("workflows:read"))],
+)
+async def verify_itsm_ticket(
+    ticket_ref: str,
+    state: StateDep,
+    asset_id: str = "",
+    zone: str = "ot-scada",
+    reason: str = "",
+) -> TicketVerificationResult:
+    """Verify an external or built-in ITSM ticket reference before JIT submission."""
+    if state.ticket_provider is None:
+        return TicketVerificationResult(
+            valid=False,
+            ticket_ref=ticket_ref,
+            provider="none",
+            status="unconfigured",
+        )
+    return await verify_with_ot_break_glass(
+        state.ticket_provider,
+        ticket_ref=ticket_ref,
+        asset_id=asset_id,
+        zone=zone,
+        reason=reason,
+        enforce=False,
+        extra_ot_zones=tuple(state.settings.ot_zones),
+    )
+
+
+@router.post(
+    "/tickets",
+    response_model=TicketRecord,
+    dependencies=[Depends(require_permission("jit:request"))],
+)
+async def create_itsm_ticket(payload: TicketCreateIn, state: StateDep) -> TicketRecord:
+    """Create a linked ITSM ticket via the configured ticketing provider."""
+    if state.ticket_provider is None:
+        raise HTTPException(status_code=503, detail="Ticketing provider is not initialized.")
+    try:
+        return await state.ticket_provider.create_ticket(
+            title=payload.title,
+            requester=payload.requester,
+            asset_id=payload.asset_id,
+            zone=payload.zone,
+            reason=payload.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post(
