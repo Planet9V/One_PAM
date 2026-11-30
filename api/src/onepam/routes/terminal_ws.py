@@ -245,7 +245,6 @@ async def interactive_terminal_ws(
             seq_inputs.append(
                 SequenceEventInput(
                     seq_num=seq_num,
-                    event_type="command",
                     command=normalized,
                     output_excerpt="",
                 )

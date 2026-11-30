@@ -79,10 +79,14 @@ async def analyze_command_sequence(
     state: StateDep,
 ) -> SequenceVerdictOut:
     """Evaluate multi-step command escalation safely inside prompt-injection quarantine."""
-    return state.sequence_monitor.analyze_sequence(
+    return await state.sequence_monitor.analyze_sequence_with_llm(
         events=payload.events,
         zone=payload.zone,
         break_glass_safe_mode=payload.break_glass_safe_mode,
+        base_url=state.settings.llm_base_url,
+        model=state.settings.llm_model,
+        api_key=state.settings.llm_api_key,
+        timeout_seconds=state.settings.llm_timeout_seconds,
     )
 
 

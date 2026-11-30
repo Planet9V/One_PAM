@@ -84,6 +84,12 @@ class AirlockSettings(BaseSettings):
     bootstrap_admin_password: str = "AirlockAdmin!2026"
     bootstrap_token: str = "airlock-bootstrap-token-dev"
     storage_dir: str = "/var/lib/airlock/storage"
+    llm_base_url: str = ""
+    llm_model: str = "qwen3:8b"
+    llm_api_key: str = ""
+    llm_timeout_seconds: float = Field(default=8.0, ge=1.0, le=60.0)
+    rotator_interval_seconds: int = Field(default=30, ge=5, le=3600)
+    hsts_enabled: bool = False
 
     @field_validator("supported_locales")
     @classmethod

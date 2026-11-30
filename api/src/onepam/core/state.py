@@ -13,6 +13,7 @@ from onepam.graph.engine import AccessGraphEngine
 from onepam.search.store import SessionSearchStore
 
 if TYPE_CHECKING:
+    from onepam.accounts.rotator import CredentialRotator
     from onepam.accounts.single_use import SingleUseAccessManager
     from onepam.accounts.vault import VaultAccountStore
     from onepam.assets.store import AssetStore
@@ -51,6 +52,7 @@ class AirlockState:
     operator_copilot: OperatorCopilot
     mcp_oauth: MCPOAuthManager
     audit_service: AuditChainService
+    rotator: CredentialRotator
     koko_kill_queue: set[str] = field(default_factory=set)
     koko_registrations: list[dict[str, object]] = field(default_factory=list)
 

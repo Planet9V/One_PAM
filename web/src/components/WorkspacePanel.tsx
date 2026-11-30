@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AirlockTerminal } from "@/components/shared/AirlockTerminal";
-import { Key, Server, Terminal } from "lucide-react";
+import { Key, RefreshCw, Server, Terminal } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -20,7 +20,9 @@ import {
   useAssetsQuery,
   useAssetTreeQuery,
   useConsumeSingleUseMutation,
+  useDrainRotationsMutation,
   useIssueSingleUseMutation,
+  useRotationJobsQuery,
   useVaultAccountsQuery,
 } from "@/hooks/useAirlockQueries";
 import type { SingleUseMode } from "@/lib/api";
@@ -29,6 +31,8 @@ export function WorkspacePanel() {
   const treeQuery = useAssetTreeQuery();
   const assetsQuery = useAssetsQuery();
   const accountsQuery = useVaultAccountsQuery();
+  const rotationsQuery = useRotationJobsQuery();
+  const drainRotations = useDrainRotationsMutation();
   const issueSingleUse = useIssueSingleUseMutation();
   const consumeSingleUse = useConsumeSingleUseMutation();
 
@@ -37,6 +41,8 @@ export function WorkspacePanel() {
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
 
   const accounts = accountsQuery.data ?? [];
+  const pendingRotations = accounts.filter((a) => a.rotation_pending).length;
+  const recentJobs = rotationsQuery.data ?? [];
   const matchingAccount =
     accounts.find((a) => a.asset_id === selectedAssetId) ?? accounts[0];
 
@@ -187,6 +193,30 @@ export function WorkspacePanel() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-subtle p-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant={pendingRotations > 0 ? "warning" : "success"}>
+            Pending Break-Glass Rotations: {pendingRotations}
+          </Badge>
+          <span className="text-muted">
+            Completed Jobs Logged: {recentJobs.length}
+          </span>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={drainRotations.isPending}
+          onClick={() => drainRotations.mutate()}
+        >
+          <RefreshCw
+            className={`size-3.5 ${drainRotations.isPending ? "animate-spin" : ""}`}
+            data-icon="inline-start"
+          />
+          {drainRotations.isPending ? "Rotating..." : "Drain Pending Rotations"}
+        </Button>
       </div>
 
       {liveSessionId ? (

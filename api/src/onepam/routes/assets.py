@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from onepam.accounts.rotator import RotationJobOut
 from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUseTokenOut
 from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
 from onepam.assets.store import AssetOut, AssetTreeNode
@@ -131,3 +132,15 @@ async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestS
 async def list_stored_files(state: StateDep) -> list[StoredFileOut]:
     """List encrypted session replay and file transfer artifacts."""
     return state.storage_service.list_files()
+
+
+@router.get("/vault/rotations", response_model=list[RotationJobOut])
+async def list_vault_rotations(state: StateDep) -> list[RotationJobOut]:
+    """List Break-Glass credential rotation job history."""
+    return state.rotator.list_jobs()
+
+
+@router.post("/vault/rotations/drain", response_model=list[RotationJobOut])
+async def drain_vault_rotations(state: StateDep) -> list[RotationJobOut]:
+    """Drain all pending Break-Glass credential rotations immediately."""
+    return await state.rotator.drain_pending()

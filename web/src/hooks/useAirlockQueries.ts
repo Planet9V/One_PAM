@@ -8,6 +8,7 @@ import {
   convertEdgeToJitApi,
   decideJitRequestApi,
   deleteBoardCardApi,
+  drainRotationJobs,
   enrollPhoneTotp,
   evaluateCommand,
   fetchAssets,
@@ -18,6 +19,7 @@ import {
   fetchJitRequests,
   fetchMcpClients,
   fetchMeta,
+  fetchRotationJobs,
   fetchSearchStatus,
   fetchSessions,
   fetchTopology,
@@ -43,6 +45,7 @@ export const AIRLOCK_QUERY_KEYS = {
   meta: ["airlock", "meta"] as const,
   topology: ["airlock", "topology"] as const,
   board: ["airlock", "board"] as const,
+  rotations: ["airlock", "rotations"] as const,
   searchStatus: ["airlock", "search-status"] as const,
   sessions: ["airlock", "sessions"] as const,
   providers: ["airlock", "providers"] as const,
@@ -266,5 +269,26 @@ export function useCopilotMutation() {
   return useMutation({
     mutationFn: ({ question, zone }: { question: string; zone: string }) =>
       askOperatorCopilot(question, zone),
+  });
+}
+
+export function useRotationJobsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.rotations,
+    queryFn: fetchRotationJobs,
+  });
+}
+
+export function useDrainRotationsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: drainRotationJobs,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.rotations }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify }),
+      ]);
+    },
   });
 }

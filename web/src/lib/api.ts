@@ -613,3 +613,24 @@ export function logoutAirlock(): Promise<{ status: string }> {
     1
   );
 }
+
+export interface RotationJobOut {
+  job_id: string;
+  account_id: string;
+  asset_id: string;
+  status: string;
+  attempts: number;
+  last_error: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export function fetchRotationJobs(): Promise<RotationJobOut[]> {
+  return fetchWithRetry<RotationJobOut[]>("/api/backend/api/v1/vault/rotations");
+}
+
+export function drainRotationJobs(): Promise<RotationJobOut[]> {
+  return fetchWithRetry<RotationJobOut[]>("/api/backend/api/v1/vault/rotations/drain", {
+    method: "POST",
+  });
+}

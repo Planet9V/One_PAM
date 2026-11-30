@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from onepam import __version__
+from onepam.accounts.rotator import CredentialRotator
 from onepam.accounts.single_use import SingleUseAccessManager
 from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountStore
 from onepam.assets.store import AssetStore
@@ -98,6 +99,7 @@ def create_app(
     mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.seed_defaults()
+    rotator = CredentialRotator(vault_store=vault_store, audit_service=audit_service)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -120,6 +122,7 @@ def create_app(
             board_store.attach_pool(pool)
             workflow_store.attach_pool(pool)
             audit_service.attach_pool(pool)
+            rotator.attach_pool(pool)
 
         try:
             await auth_store.ensure_schema_and_seed(
@@ -132,6 +135,7 @@ def create_app(
             await board_store.ensure_schema_and_seed()
             await workflow_store.ensure_schema_and_seed()
             await audit_service.ensure_loaded_or_seed()
+            await rotator.ensure_schema()
         except Exception as exc:  # noqa: BLE001
             print(
                 f"[onepam-api] Startup domain schema/seed skipped: {exc}",
@@ -174,6 +178,7 @@ def create_app(
         operator_copilot=operator_copilot,
         mcp_oauth=mcp_oauth,
         audit_service=audit_service,
+        rotator=rotator,
     )
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg.allowed_hosts)
