@@ -289,6 +289,7 @@ async def interactive_terminal_ws(
                 continue
 
             seq_num = len(events_log) + 1
+            vec_match = await state.sequence_monitor.vector_guard.match_command_async(normalized)
             seq_inputs.append(
                 SequenceEventInput(
                     seq_num=seq_num,
@@ -309,6 +310,16 @@ async def interactive_terminal_ws(
 
             mitres = list(dict.fromkeys([*assessment.mitre_tactics, *seq_verdict.mitre_tactics]))
             reasons = list(dict.fromkeys([*assessment.reasons, seq_verdict.rationale]))
+            if vec_match.get("matched"):
+                risk_score = max(risk_score, int(vec_match.get("severity_floor", 70)))
+                vec_mitre = str(vec_match.get("mitre", ""))
+                if vec_mitre and vec_mitre not in mitres:
+                    mitres.append(vec_mitre)
+                reasons.append(f"Tier-1B pgvector match: {vec_match.get('title')}")
+                if risk_score >= 90 and not break_glass_mode:
+                    action = "AUTO_KILL"
+                elif risk_score >= 70 and _ACTION_RANK.get(action, 0) < _ACTION_RANK["STEP_UP"]:
+                    action = "STEP_UP"
 
             if action == "AUTO_KILL":
                 killed = True

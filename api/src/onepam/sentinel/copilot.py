@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import sys
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel
 
-from onepam.search.embedder import lexical_hash_embedding
+from onepam.search.embedder import format_pgvector, lexical_hash_embedding
 
 
 @dataclass(frozen=True)
@@ -85,10 +88,11 @@ class CopilotAdviceOut(BaseModel):
 
 
 class OperatorCopilot:
-    """Suggests safe read-only runbook diagnostics without revealing secrets."""
+    """Suggests safe read-only runbook diagnostics backed by PG18 pgvector RAG."""
 
-    def __init__(self, *, dimensions: int = 256) -> None:
+    def __init__(self, *, dimensions: int = 1024) -> None:
         self.dimensions = dimensions
+        self._pool: Any | None = None
         self._indexed = [
             (
                 rb,
@@ -99,6 +103,110 @@ class OperatorCopilot:
             )
             for rb in _RUNBOOKS
         ]
+
+    def attach_pool(self, pool: Any | None) -> None:
+        """Attach shared PostgreSQL 18 + pgvector asyncpg pool."""
+        self._pool = pool
+
+    async def ensure_seeded_pgvector(self) -> None:
+        """Ensure ``runbook_chunks`` table exists and upsert curated runbook vectors."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS runbook_chunks (
+                    chunk_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    zone TEXT NOT NULL,
+                    commands JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    guidance TEXT NOT NULL,
+                    embedding vector(1024) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                """
+            )
+            await conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_runbook_chunks_embedding_hnsw
+                ON runbook_chunks USING hnsw (embedding vector_cosine_ops);
+                """
+            )
+            for rb, vec in self._indexed:
+                await conn.execute(
+                    """
+                    INSERT INTO runbook_chunks (
+                        chunk_id, title, zone, commands, guidance, embedding
+                    ) VALUES ($1, $2, $3, $4::jsonb, $5, $6::vector)
+                    ON CONFLICT (chunk_id) DO UPDATE SET
+                        title = EXCLUDED.title,
+                        zone = EXCLUDED.zone,
+                        commands = EXCLUDED.commands,
+                        guidance = EXCLUDED.guidance,
+                        embedding = EXCLUDED.embedding
+                    """,
+                    rb.id,
+                    rb.title,
+                    rb.zone,
+                    json.dumps(list(rb.commands)),
+                    rb.guidance,
+                    format_pgvector(vec),
+                )
+
+    async def advise_async(self, *, question: str, zone: str = "eu-prod") -> CopilotAdviceOut:
+        """Query PG18 ``runbook_chunks`` HNSW index when attached, else in-memory RAG."""
+        if self._pool is not None:
+            try:
+                q_vec = lexical_hash_embedding(f"{zone} {question}", dimensions=self.dimensions)
+                vec_lit = format_pgvector(q_vec)
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch(
+                        """
+                        SELECT chunk_id, title, zone, commands, guidance,
+                               1.0 - (embedding <=> $1::vector) AS similarity
+                        FROM runbook_chunks
+                        ORDER BY embedding <=> $1::vector
+                        LIMIT 3
+                        """,
+                        vec_lit,
+                    )
+                if rows:
+                    q_tokens = {
+                        tok for tok in question.lower().replace(",", " ").split() if len(tok) >= 3
+                    }
+                    best = rows[0]
+                    best_score = -1.0
+                    for row in rows:
+                        cmds = (
+                            json.loads(row["commands"])
+                            if isinstance(row["commands"], str)
+                            else list(row["commands"] or [])
+                        )
+                        haystack = f"{row['title']} {row['guidance']} {' '.join(cmds)}".lower()
+                        score = float(row["similarity"]) + 0.25 * sum(
+                            1 for tok in q_tokens if tok in haystack
+                        )
+                        if str(row["zone"]) == zone:
+                            score += 0.15
+                        if score > best_score:
+                            best_score = score
+                            best = row
+                    best_cmds = (
+                        json.loads(best["commands"])
+                        if isinstance(best["commands"], str)
+                        else list(best["commands"] or [])
+                    )
+                    return CopilotAdviceOut(
+                        question=question,
+                        zone=zone,
+                        runbook_title=str(best["title"]),
+                        diagnostic_commands=[str(c) for c in best_cmds],
+                        guidance=str(best["guidance"]),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-copilot] pgvector RAG fallback: {exc}", file=sys.stderr)
+        return self.advise(question=question, zone=zone)
 
     def advise(self, *, question: str, zone: str = "eu-prod") -> CopilotAdviceOut:
         """Retrieve the closest approved runbook and safe read-only diagnostic commands."""

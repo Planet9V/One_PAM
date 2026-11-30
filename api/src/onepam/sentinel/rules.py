@@ -55,7 +55,7 @@ _THREAT_RULES: tuple[_ThreatRule, ...] = (
     _ThreatRule(
         name="data_exfil_pipe",
         pattern=re.compile(
-            r"\b(?:pg_dump|mysqldump|tar|cat\s+/etc/shadow)\b[^|;\n]*\|\s*(?:curl|nc|ncat|scp|base64)\b",
+            r"\b(?:pg_dump(?:all)?|mysqldump|tar|cat\s+/etc/shadow)\b[^|;\n]*\|\s*(?:curl|nc|ncat|scp|base64)\b",
             re.I,
         ),
         base_score=90,
@@ -75,6 +75,46 @@ _THREAT_RULES: tuple[_ThreatRule, ...] = (
         base_score=70,
         mitre="T1548: Abuse Elevation Control Mechanism",
         reason="Privilege boundary modification detected",
+    ),
+    _ThreatRule(
+        name="reverse_shell",
+        pattern=re.compile(
+            r"(?:/dev/tcp/|nc(?:at)?\b.*?\s-e\s|\bsocat\b.*\bEXEC:|pty\.spawn\(|subprocess\.Popen)",
+            re.I,
+        ),
+        base_score=90,
+        mitre="T1059: Command and Scripting Interpreter",
+        reason="Interactive reverse shell or remote socket execution attempt",
+    ),
+    _ThreatRule(
+        name="container_or_ld_preload_escape",
+        pattern=re.compile(
+            r"(?:\bnsenter\b.*--target\s+1\b|\bLD_PRELOAD\s*=|\bchroot\s+/host|\bmodprobe\b)",
+            re.I,
+        ),
+        base_score=85,
+        mitre="T1611: Escape to Host",
+        reason="Container breakout or dynamic linker hijack attempt",
+    ),
+    _ThreatRule(
+        name="persistence_or_defense_evasion",
+        pattern=re.compile(
+            r"(?:>>\s*.*authorized_keys|\biptables\s+-F\b|\bsetenforce\s+0\b|history\s+-c\b|/var/log/.*>\s*/dev/null|>\s*/var/log/)",
+            re.I,
+        ),
+        base_score=75,
+        mitre="T1562: Impair Defenses",
+        reason="SSH key persistence, firewall flush, or audit log tampering",
+    ),
+    _ThreatRule(
+        name="secret_enumeration",
+        pattern=re.compile(
+            r"(?:\bkubectl\s+get\s+secrets?\b.*-o\s+(?:yaml|json)|\bvault\s+kv\s+get\b|\bprintenv\b.*TOKEN|\benv\b.*SECRET)",
+            re.I,
+        ),
+        base_score=72,
+        mitre="T1552: Unsecured Credentials",
+        reason="Bulk cluster or runtime secret enumeration",
     ),
 )
 

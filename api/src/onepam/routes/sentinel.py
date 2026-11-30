@@ -57,7 +57,7 @@ async def evaluate_sentinel(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    vec_match = state.sequence_monitor.vector_guard.match_command(normalized)
+    vec_match = await state.sequence_monitor.vector_guard.match_command_async(normalized)
     if vec_match.get("matched"):
         reasons = list(assessment.reasons)
         reasons.append(
@@ -109,7 +109,9 @@ async def ask_operator_copilot(
     state: StateDep,
 ) -> CopilotAdviceOut:
     """Retrieve safe read-only diagnostic commands from curated org runbooks."""
-    return state.operator_copilot.advise(question=payload.question, zone=payload.zone)
+    return await state.operator_copilot.advise_async(
+        question=payload.question, zone=payload.zone
+    )
 
 
 @router.get(

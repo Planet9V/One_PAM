@@ -2,13 +2,22 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
-import { Pause, Play, RotateCcw, Send, ShieldAlert, Terminal, XCircle } from "lucide-react";
+import {
+  Bot,
+  Pause,
+  Play,
+  RotateCcw,
+  Send,
+  ShieldAlert,
+  Terminal,
+  XCircle,
+} from "lucide-react";
 import { getPolicyVariant } from "@/components/shared/StatusBadges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/context/LanguageContext";
-import { SessionEvent } from "@/lib/api";
+import { askOperatorCopilot, CopilotAdvice, SessionEvent } from "@/lib/api";
 
 interface LiveTerminalProps {
   mode: "live";
@@ -62,6 +71,12 @@ export function AirlockTerminal(props: AirlockTerminalProps) {
   const [lastAction, setLastAction] = useState<string>("OBSERVE");
   const [lastRisk, setLastRisk] = useState<number>(0);
   const [commandDraft, setCommandDraft] = useState<string>("");
+
+  // Read-only Operator Copilot drawer state
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotQuery, setCopilotQuery] = useState("");
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotAdvice, setCopilotAdvice] = useState<CopilotAdvice | null>(null);
 
   // Replay state
   const [playing, setPlaying] = useState(props.mode === "replay");
@@ -236,6 +251,27 @@ export function AirlockTerminal(props: AirlockTerminalProps) {
     setPlaying(true);
   };
 
+  const handleCopilotAsk = async () => {
+    const q = copilotQuery.trim();
+    if (q.length < 3 || copilotLoading) return;
+    setCopilotLoading(true);
+    try {
+      const zone = props.mode === "live" ? props.zone : "eu-prod";
+      const res = await askOperatorCopilot(q, zone);
+      setCopilotAdvice(res);
+    } catch {
+      setCopilotAdvice({
+        question: q,
+        zone: props.mode === "live" ? props.zone : "eu-prod",
+        runbook_title: "Offline Fallback Runbook",
+        diagnostic_commands: ["systemctl status postgresql", "uptime"],
+        guidance: "Verify local operator session authentication before querying PG18 runbooks.",
+      });
+    } finally {
+      setCopilotLoading(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-hairline bg-surface p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -266,6 +302,15 @@ export function AirlockTerminal(props: AirlockTerminalProps) {
             Risk {lastRisk}/100
           </Badge>
           <Badge variant={getPolicyVariant(lastAction)}>{lastAction}</Badge>
+          <Button
+            type="button"
+            size="sm"
+            variant={copilotOpen ? "default" : "outline"}
+            onClick={() => setCopilotOpen((prev) => !prev)}
+          >
+            <Bot className="size-3.5" data-icon="inline-start" />
+            {t("copilotBtn")}
+          </Button>
           {props.mode === "live" && props.onClose && (
             <Button type="button" size="sm" variant="outline" onClick={props.onClose}>
               <XCircle className="size-3.5" data-icon="inline-start" />
@@ -275,10 +320,57 @@ export function AirlockTerminal(props: AirlockTerminalProps) {
         </div>
       </div>
 
-      <div
-        ref={containerRef}
-        className="h-[280px] w-full overflow-hidden rounded-md border border-hairline bg-[#090b10] p-2"
-      />
+      <div className={copilotOpen ? "grid gap-3 md:grid-cols-[1fr_320px]" : "block"}>
+        <div
+          ref={containerRef}
+          className="h-[280px] w-full overflow-hidden rounded-md border border-hairline bg-[#090b10] p-2"
+        />
+        {copilotOpen && (
+          <aside className="flex h-[280px] flex-col gap-2 overflow-y-auto rounded-md border border-hairline bg-canvas p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold">{t("copilotTitle")}</span>
+              <Badge variant="info">RAG</Badge>
+            </div>
+            <form
+              className="flex items-center gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleCopilotAsk();
+              }}
+            >
+              <Input
+                value={copilotQuery}
+                onChange={(e) => setCopilotQuery(e.target.value)}
+                placeholder={t("copilotPlaceholder")}
+                className="h-8 text-xs"
+              />
+              <Button type="submit" size="sm" disabled={copilotLoading || copilotQuery.trim().length < 3}>
+                {t("copilotAsk")}
+              </Button>
+            </form>
+            {copilotAdvice ? (
+              <div className="flex flex-col gap-2 text-xs">
+                <p className="font-semibold text-foreground">{copilotAdvice.runbook_title}</p>
+                <p className="text-muted-foreground">{copilotAdvice.guidance}</p>
+                <div className="flex flex-col gap-1">
+                  {copilotAdvice.diagnostic_commands.map((cmd) => (
+                    <button
+                      key={cmd}
+                      type="button"
+                      onClick={() => props.mode === "live" && setCommandDraft(cmd)}
+                      className="rounded border border-hairline bg-surface px-2 py-1 text-left font-mono text-[11px] hover:border-accent"
+                    >
+                      {cmd}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("copilotEmpty")}</p>
+            )}
+          </aside>
+        )}
+      </div>
 
       {props.mode === "live" ? (
         <div className="flex flex-wrap items-center gap-2">

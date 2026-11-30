@@ -245,6 +245,11 @@ class SessionSearchStore:
         self.database_url = database_url
         self.embedder = embedder
         self._pool: asyncpg.Pool | None = None
+        self._redis_url: str = ""
+
+    def attach_redis(self, redis_url: str) -> None:
+        """Attach optional Redis URL for background embedding stream jobs."""
+        self._redis_url = redis_url
 
     async def start(self) -> None:
         """Initialize the shared ``asyncpg`` connection pool if not already started."""
@@ -517,6 +522,15 @@ class SessionSearchStore:
 
         detail = await self.get_session_detail(str(persisted_id))
         assert detail is not None
+        if self._redis_url:
+            from onepam.search.worker import enqueue_embedding_job
+
+            await enqueue_embedding_job(
+                self._redis_url,
+                entity_type="session",
+                entity_id=str(persisted_id),
+                text=sess_text,
+            )
         return detail
 
     async def list_sessions(

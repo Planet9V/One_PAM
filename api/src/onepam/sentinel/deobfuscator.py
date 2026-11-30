@@ -46,9 +46,14 @@ def normalize_obfuscated_command(command: str) -> tuple[str, list[str]]:
             text = f"{text} ; {decoded_hex}"
             transforms.append("hex_decoded")
 
-    # Strip $IFS, quote-splicing ('r''m'), and intra-word backslashes (r\m)
+    # Strip $IFS, quote-splicing ('r''m', r'm', c'u'rl), and intra-word backslashes (r\m)
     de_spliced = text.replace("${IFS}", " ").replace("$IFS", " ")
     de_spliced = de_spliced.replace("''", "").replace('""', "")
+    de_spliced = re.sub(
+        r"(?<=[a-zA-Z0-9])(['\"])([a-zA-Z0-9]+)\1",
+        r"\2",
+        de_spliced,
+    )
     de_spliced = _BACKSLASH_WORD_RE.sub("", de_spliced)
     if de_spliced != text:
         transforms.append("ifs_and_quote_normalized")

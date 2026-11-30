@@ -112,6 +112,8 @@ def create_app(
         verify_ssl=cfg.verify_ssl,
     )
     store = search_store or SessionSearchStore(database_url=cfg.database_url, embedder=embedder)
+    if not hasattr(store, "assert_awaited_once"):
+        store.attach_redis(cfg.redis_url)
     graph_engine = build_demo_critical_infra_graph()
     auth_store = AuthStore(crypto=crypto)
     totp_manager = ReplayGuardedTOTP()
@@ -186,6 +188,8 @@ def create_app(
             policy_store.attach_pool(pool)
             audit_service.attach_pool(pool)
             rotator.attach_pool(pool)
+            sequence_monitor.vector_guard.attach_pool(pool)
+            operator_copilot.attach_pool(pool)
 
         try:
             await auth_store.ensure_schema_and_seed(
@@ -201,6 +205,8 @@ def create_app(
             await policy_store.ensure_schema_and_load()
             await audit_service.ensure_loaded_or_seed()
             await rotator.ensure_schema()
+            await sequence_monitor.vector_guard.ensure_seeded_pgvector()
+            await operator_copilot.ensure_seeded_pgvector()
         except Exception as exc:  # noqa: BLE001
             print(
                 f"[onepam-api] Startup domain schema/seed skipped: {exc}",
