@@ -277,7 +277,7 @@ export function AirlockTerminal(props: AirlockTerminalProps) {
 
       <div
         ref={containerRef}
-        className="min-h-[260px] w-full overflow-hidden rounded-md border border-hairline bg-[#090b10] p-2"
+        className="h-[280px] w-full overflow-hidden rounded-md border border-hairline bg-[#090b10] p-2"
       />
 
       {props.mode === "live" ? (
