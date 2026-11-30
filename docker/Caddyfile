@@ -1,0 +1,19 @@
+# Eigenia Airlock TLS / WSS Ingress (--profile tls)
+# Replace :443 with your domain (e.g. airlock.eigenia.local) for ACME TLS in production.
+{
+	auto_https off
+}
+
+:8443 {
+	tls internal
+
+	@backend path /api/backend/* /ws/*
+	handle @backend {
+		uri strip_prefix /api/backend
+		reverse_proxy api:8600
+	}
+
+	handle {
+		reverse_proxy web:4600
+	}
+}

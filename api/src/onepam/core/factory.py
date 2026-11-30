@@ -5,9 +5,11 @@ from __future__ import annotations
 import sys
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.responses import Response
 
 from onepam import __version__
 from onepam.accounts.rotator import CredentialRotator
@@ -47,6 +49,35 @@ from onepam.sentinel.copilot import OperatorCopilot
 from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
 from onepam.storage.service import StorageService
 from onepam.workflows.store import WorkflowStore
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Attach hardened defensive HTTP security headers to all API responses."""
+
+    def __init__(self, app, *, hsts_enabled: bool = False) -> None:
+        super().__init__(app)
+        self.hsts_enabled = hsts_enabled
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
+        """Apply strict security headers onto outbound HTTP responses."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        if self.hsts_enabled or request.url.scheme == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
 
 
 def create_app(
@@ -181,6 +212,7 @@ def create_app(
         rotator=rotator,
     )
 
+    app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg.allowed_hosts)
     app.add_middleware(
         CORSMiddleware,

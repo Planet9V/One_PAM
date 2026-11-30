@@ -795,7 +795,7 @@ class SessionSearchStore:
         async with self._acquire() as conn:
             if query_in.scope in ("all", "sessions"):
                 rows = await conn.fetch(
-                    f"""
+                    """
                     WITH vec_candidates AS (
                         SELECT id,
                                ROW_NUMBER() OVER (
@@ -808,7 +808,7 @@ class SessionSearchStore:
                           AND ($4::text IS NULL OR protocol = $4)
                           AND max_risk_score >= $5
                         ORDER BY embedding <=> $1::vector ASC
-                        LIMIT {_CANDIDATE_POOL}
+                        LIMIT $7
                     ),
                     fts_candidates AS (
                         SELECT id,
@@ -822,7 +822,7 @@ class SessionSearchStore:
                           AND ($4::text IS NULL OR protocol = $4)
                           AND max_risk_score >= $5
                         ORDER BY lexical_score DESC
-                        LIMIT {_CANDIDATE_POOL}
+                        LIMIT $7
                     )
                     SELECT s.id, s.session_key, s.operator, s.asset_name, s.asset_zone,
                            s.protocol, s.max_risk_score, s.sentinel_action, s.summary,
@@ -830,8 +830,8 @@ class SessionSearchStore:
                            COALESCE(v.vector_score, 0.0) AS vector_score,
                            COALESCE(f.lexical_score, 0.0) AS lexical_score,
                            (
-                               COALESCE(1.0 / ({_RRF_K} + v.vec_rank), 0.0) +
-                               COALESCE(1.0 / ({_RRF_K} + f.fts_rank), 0.0)
+                               COALESCE(1.0 / ($8::float8 + v.vec_rank), 0.0) +
+                               COALESCE(1.0 / ($8::float8 + f.fts_rank), 0.0)
                            ) AS rrf_score
                     FROM vec_candidates v
                     FULL OUTER JOIN fts_candidates f ON v.id = f.id
@@ -845,6 +845,8 @@ class SessionSearchStore:
                     query_in.protocol,
                     query_in.min_risk,
                     query_in.limit,
+                    _CANDIDATE_POOL,
+                    float(_RRF_K),
                 )
                 for r in rows:
                     v_score = float(r["vector_score"])
@@ -872,7 +874,7 @@ class SessionSearchStore:
 
             if query_in.scope in ("all", "events"):
                 rows = await conn.fetch(
-                    f"""
+                    """
                     WITH vec_candidates AS (
                         SELECT e.id,
                                ROW_NUMBER() OVER (
@@ -886,7 +888,7 @@ class SessionSearchStore:
                           AND ($4::text IS NULL OR s.protocol = $4)
                           AND e.risk_score >= $5
                         ORDER BY e.embedding <=> $1::vector ASC
-                        LIMIT {_CANDIDATE_POOL}
+                        LIMIT $7
                     ),
                     fts_candidates AS (
                         SELECT e.id,
@@ -901,7 +903,7 @@ class SessionSearchStore:
                           AND ($4::text IS NULL OR s.protocol = $4)
                           AND e.risk_score >= $5
                         ORDER BY lexical_score DESC
-                        LIMIT {_CANDIDATE_POOL}
+                        LIMIT $7
                     )
                     SELECT e.id, e.session_id, s.session_key, s.operator, s.asset_name,
                            s.asset_zone, s.protocol, e.event_type, e.occurred_at,
@@ -910,8 +912,8 @@ class SessionSearchStore:
                            COALESCE(v.vector_score, 0.0) AS vector_score,
                            COALESCE(f.lexical_score, 0.0) AS lexical_score,
                            (
-                               COALESCE(1.0 / ({_RRF_K} + v.vec_rank), 0.0) +
-                               COALESCE(1.0 / ({_RRF_K} + f.fts_rank), 0.0)
+                               COALESCE(1.0 / ($8::float8 + v.vec_rank), 0.0) +
+                               COALESCE(1.0 / ($8::float8 + f.fts_rank), 0.0)
                            ) AS rrf_score
                     FROM vec_candidates v
                     FULL OUTER JOIN fts_candidates f ON v.id = f.id
@@ -926,6 +928,8 @@ class SessionSearchStore:
                     query_in.protocol,
                     query_in.min_risk,
                     query_in.limit,
+                    _CANDIDATE_POOL,
+                    float(_RRF_K),
                 )
                 for r in rows:
                     v_score = float(r["vector_score"])
@@ -957,7 +961,7 @@ class SessionSearchStore:
 
             if query_in.scope in ("all", "catalog") and query_in.min_risk == 0:
                 rows = await conn.fetch(
-                    f"""
+                    """
                     WITH vec_candidates AS (
                         SELECT doc_key,
                                ROW_NUMBER() OVER (
@@ -969,7 +973,7 @@ class SessionSearchStore:
                           AND ($3::text IS NULL OR zone = $3)
                           AND ($4::text IS NULL OR protocol = $4)
                         ORDER BY embedding <=> $1::vector ASC
-                        LIMIT {_CANDIDATE_POOL}
+                        LIMIT $6
                     ),
                     fts_candidates AS (
                         SELECT doc_key,
@@ -982,14 +986,14 @@ class SessionSearchStore:
                           AND ($3::text IS NULL OR zone = $3)
                           AND ($4::text IS NULL OR protocol = $4)
                         ORDER BY lexical_score DESC
-                        LIMIT {_CANDIDATE_POOL}
+                        LIMIT $6
                     )
                     SELECT d.doc_key, d.entity_type, d.title, d.zone, d.protocol, d.body,
                            COALESCE(v.vector_score, 0.0) AS vector_score,
                            COALESCE(f.lexical_score, 0.0) AS lexical_score,
                            (
-                               COALESCE(1.0 / ({_RRF_K} + v.vec_rank), 0.0) +
-                               COALESCE(1.0 / ({_RRF_K} + f.fts_rank), 0.0)
+                               COALESCE(1.0 / ($7::float8 + v.vec_rank), 0.0) +
+                               COALESCE(1.0 / ($7::float8 + f.fts_rank), 0.0)
                            ) AS rrf_score
                     FROM vec_candidates v
                     FULL OUTER JOIN fts_candidates f ON v.doc_key = f.doc_key
@@ -1002,6 +1006,8 @@ class SessionSearchStore:
                     query_in.zone,
                     query_in.protocol,
                     query_in.limit,
+                    _CANDIDATE_POOL,
+                    float(_RRF_K),
                 )
                 for r in rows:
                     v_score = float(r["vector_score"])

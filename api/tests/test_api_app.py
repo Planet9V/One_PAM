@@ -24,6 +24,9 @@ def test_meta_and_graph_and_sentinel_endpoints() -> None:
 
         meta = client.get("/api/v1/meta")
         assert meta.status_code == 200
+        assert meta.headers.get("x-content-type-options") == "nosniff"
+        assert meta.headers.get("x-frame-options") == "DENY"
+        assert meta.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
         assert meta.json()["brand"] == "Eigenia Airlock"
         assert meta.json()["tenant_mode"] == "single"
         assert meta.json()["locales"] == ["en", "nl", "de", "fr", "it", "es"]
