@@ -1,0 +1,118 @@
+{
+  "id": "default_ci",
+  "name": "Critical Infrastructure Baseline",
+  "sector": "General Critical Infrastructure",
+  "description": "Default single-tenant baseline matching EU Production, Core Databases, Kubernetes, and OT-SCADA guardrails.",
+  "nodes": [
+    {
+      "id": "node-root",
+      "name": "Eigenia Infrastructure",
+      "path": "eigenia",
+      "zone": "corp"
+    },
+    {
+      "id": "node-eu-prod",
+      "name": "EU Production",
+      "path": "eigenia.eu_prod",
+      "zone": "eu-prod"
+    },
+    {
+      "id": "node-ot-scada",
+      "name": "OT-SCADA Plants",
+      "path": "eigenia.ot_scada",
+      "zone": "ot-scada"
+    },
+    {
+      "id": "node-dmz",
+      "name": "DMZ Gateways",
+      "path": "eigenia.dmz",
+      "zone": "dmz"
+    }
+  ],
+  "assets": [
+    {
+      "id": "ast:pg-core",
+      "node_id": "node-eu-prod",
+      "name": "EU-Prod Postgres 18 Core",
+      "address": "10.20.4.18:5432",
+      "zone": "eu-prod",
+      "gateway": "airlock-native-gw",
+      "protocols": ["PostgreSQL 18", "SSH/SFTP"],
+      "platform": "PostgreSQL",
+      "criticality": 95
+    },
+    {
+      "id": "ast:k8s-ctrl",
+      "node_id": "node-eu-prod",
+      "name": "K8s Control Plane",
+      "address": "10.20.8.10:6443",
+      "zone": "eu-prod",
+      "gateway": "airlock-native-gw",
+      "protocols": ["Kubernetes API", "SSH/SFTP"],
+      "platform": "Kubernetes",
+      "criticality": 90
+    },
+    {
+      "id": "ast:scada-hmi",
+      "node_id": "node-ot-scada",
+      "name": "OT Substation HMI",
+      "address": "172.30.2.50:3389",
+      "zone": "ot-scada",
+      "gateway": "ot-airgap-gw",
+      "protocols": ["RDP (guacd)", "VNC", "SSH"],
+      "platform": "Windows/OT",
+      "criticality": 100
+    },
+    {
+      "id": "ast:erp-mssql",
+      "node_id": "node-eu-prod",
+      "name": "SAP Finance MSSQL",
+      "address": "10.20.6.40:1433",
+      "zone": "eu-prod",
+      "gateway": "airlock-native-gw",
+      "protocols": ["SQL Server", "HTTP Admin"],
+      "platform": "MSSQL",
+      "criticality": 85
+    }
+  ],
+  "high_risk_zones": ["ot-scada", "eu-prod", "prod", "ot-dmz", "scada"],
+  "safe_mode_zones": ["ot-scada", "ot-dmz", "scada", "ot-substation", "ot-derms", "ot-wtp"],
+  "approval_zone_prefixes": ["ot", "eigenia.ot_scada", "eigenia.eu_prod"],
+  "extra_rules": [],
+  "compliance_controls": [
+    {
+      "framework": "NIS2",
+      "control_id": "Art.21(2)(i)-(j)",
+      "title": "Access control policies, MFA, and privileged asset segregation",
+      "evidence_source": "audit_chain + single_use_tokens"
+    },
+    {
+      "framework": "ISO27001",
+      "control_id": "A.8.2",
+      "title": "Privileged access rights management & time-boxed elevation",
+      "evidence_source": "jit_workflows + ssh_ca"
+    },
+    {
+      "framework": "SOC2",
+      "control_id": "CC6.1",
+      "title": "Logical access security and cryptographic audit trail",
+      "evidence_source": "audit_chain + cdt_merkle_root"
+    }
+  ],
+  "protocol_gaps": [
+    {
+      "subsystem": "Linux / Cloud / Postgres Targets",
+      "oem_examples": "RHEL/Ubuntu, Kubernetes, PostgreSQL 18",
+      "protocols": ["SSH/SFTP", "Kubernetes Exec", "PG18 Ephemeral Role"],
+      "support_level": "supported",
+      "notes": "Native asyncssh + Ed25519 CA + OpenBao dynamic leases"
+    },
+    {
+      "subsystem": "Windows HMI & Jump Workstations",
+      "oem_examples": "Windows Server HMI, Engineering Workstations",
+      "protocols": ["RDP (guacd)", "VNC"],
+      "support_level": "supported",
+      "notes": "Clientless HTML5 Canvas via guacd with OT Soft-Exit Freeze"
+    }
+  ]
+}

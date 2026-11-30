@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 
 import asyncpg
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from onepam.packs.schema import SectorPack
 
 ASSET_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
@@ -58,6 +62,10 @@ class AssetOut(BaseModel):
     protocols: list[str] = Field(default_factory=list)
     platform: str
     criticality: int = Field(ge=0, le=100)
+    read_only: bool = False
+    http_url: str = ""
+    serial_host: str = ""
+    serial_port: int = 0
 
 
 def _seed_nodes() -> list[AssetTreeNode]:
@@ -144,6 +152,36 @@ class AssetStore:
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach shared PostgreSQL pool."""
         self._pool = pool
+
+    def apply_sector_pack(self, pack: SectorPack) -> None:
+        """Replace baseline zone hierarchy and asset inventory from a SectorPack."""
+        self._nodes = {
+            node.id: AssetTreeNode(
+                id=node.id,
+                name=node.name,
+                path=node.path,
+                zone=node.zone,
+            )
+            for node in pack.nodes
+        }
+        self._assets = {
+            spec.id: AssetOut(
+                id=spec.id,
+                node_id=spec.node_id,
+                name=spec.name,
+                address=spec.address,
+                zone=spec.zone,
+                gateway=spec.gateway,
+                protocols=list(spec.protocols),
+                platform=spec.platform,
+                criticality=spec.criticality,
+                read_only=spec.read_only,
+                http_url=spec.http_url,
+                serial_host=spec.serial_host,
+                serial_port=spec.serial_port,
+            )
+            for spec in pack.assets
+        }
 
     async def ensure_schema_and_seed(self) -> None:
         """Create ``ltree`` schema and seed baseline nodes and assets."""

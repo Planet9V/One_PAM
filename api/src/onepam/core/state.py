@@ -24,8 +24,11 @@ if TYPE_CHECKING:
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
     from onepam.core.telemetry import TelemetryShipper
+    from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
+    from onepam.gateways.ssh_server import NativeSSHGateway
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
+    from onepam.packs.schema import SectorPack, SentinelPolicyProfile
     from onepam.policies.store import PolicyStore
     from onepam.sentinel.copilot import OperatorCopilot
     from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
@@ -67,6 +70,10 @@ class AirlockState:
     session_alerts: list[dict[str, object]] = field(default_factory=list)
     telemetry_shipper: TelemetryShipper | None = None
     ticket_provider: TicketProvider | None = None
+    active_pack: SectorPack | None = None
+    sentinel_profile: SentinelPolicyProfile | None = None
+    https_ot_proxy: HTTPSOTPortalProxy | None = None
+    native_ssh_gateway: NativeSSHGateway | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

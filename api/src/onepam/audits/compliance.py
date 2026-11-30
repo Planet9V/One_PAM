@@ -12,7 +12,74 @@ from typing import Any, Literal
 import asyncpg
 from pydantic import BaseModel
 
-ComplianceFramework = Literal["NIS2", "ISO27001", "SOC2"]
+ComplianceFramework = Literal[
+    "NIS2",
+    "ISO27001",
+    "SOC2",
+    "NERC_CIP",
+    "IEC62443",
+    "AWIA_EPA",
+]
+
+_DEFAULT_FRAMEWORK_CONTROLS: dict[str, list[dict[str, str]]] = {
+    "NIS2": [
+        {
+            "control_id": "Art.21(2)(i)-(j)",
+            "title": "Access control policies, MFA & privileged asset segregation",
+            "evidence_source": "audit_chain + single_use_tokens",
+        }
+    ],
+    "ISO27001": [
+        {
+            "control_id": "A.8.2",
+            "title": "Privileged access rights management & time-boxed elevation",
+            "evidence_source": "jit_workflows + ssh_ca",
+        }
+    ],
+    "SOC2": [
+        {
+            "control_id": "CC6.1",
+            "title": "Logical access security & tamper-evident audit ledger",
+            "evidence_source": "audit_chain + cdt_merkle_root",
+        }
+    ],
+    "NERC_CIP": [
+        {
+            "control_id": "CIP-003-9 R2",
+            "title": "Low-Impact BES vendor interactive remote access authentication",
+            "evidence_source": "jit_workflows + ssh_ca",
+        },
+        {
+            "control_id": "CIP-005-7 R2",
+            "title": "Intermediate System interactive remote access, encryption & MFA",
+            "evidence_source": "totp_fido2 + native_ssh_gateway + guacd_rdp",
+        },
+        {
+            "control_id": "CIP-010-4 R1",
+            "title": "Baseline integrity & SFTP relay transfer SHA-256 hashing",
+            "evidence_source": "sftp_sha256_quarantine + audit_chain",
+        },
+    ],
+    "IEC62443": [
+        {
+            "control_id": "SR 1.1",
+            "title": "Human user identification & multifactor authentication across Purdue zones",
+            "evidence_source": "totp_fido2 + oidc_saml_auth",
+        },
+        {
+            "control_id": "SR 2.8",
+            "title": "Auditable security events & session replay integrity",
+            "evidence_source": "audit_chain + asciinema_sha256",
+        },
+    ],
+    "AWIA_EPA": [
+        {
+            "control_id": "AWIA §1433 / RRA-ERP",
+            "title": "MFA-gated vendor remote access to water treatment & dosing controllers",
+            "evidence_source": "jit_4eyes + totp_fido2 + ot_soft_exit",
+        }
+    ],
+}
 
 
 class AuditEventRecord(BaseModel):
@@ -69,6 +136,20 @@ class AuditChainService:
         self._pool: asyncpg.Pool | None = None
         self._siem: Any | None = None
         self._events: list[AuditEventRecord] = []
+        self._compliance_controls: list[dict[str, str]] = []
+
+    def attach_compliance_controls(self, controls: list[Any]) -> None:
+        """Store Sector Pack compliance control mappings for signed evidence exports."""
+        normalized: list[dict[str, str]] = []
+        for ctrl in controls:
+            if hasattr(ctrl, "model_dump"):
+                data = ctrl.model_dump()
+            elif isinstance(ctrl, dict):
+                data = dict(ctrl)
+            else:
+                continue
+            normalized.append({k: str(v) for k, v in data.items()})
+        self._compliance_controls = normalized
 
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach shared PostgreSQL pool."""
@@ -298,12 +379,31 @@ class AuditChainService:
     def export_signed_bundle(self, *, framework: ComplianceFramework = "NIS2") -> dict[str, object]:
         """Generate an HMAC-SHA256 signed compliance evidence package."""
         verification = self.verify_chain()
+        pack_controls = [
+            {
+                "control_id": c.get("control_id", ""),
+                "title": c.get("title", ""),
+                "evidence_source": c.get("evidence_source", ""),
+                "status": "verified" if verification["valid"] else "review_required",
+            }
+            for c in self._compliance_controls
+            if c.get("framework", "").upper() == framework
+        ]
+        if not pack_controls:
+            pack_controls = [
+                {
+                    **item,
+                    "status": "verified" if verification["valid"] else "review_required",
+                }
+                for item in _DEFAULT_FRAMEWORK_CONTROLS.get(framework, [])
+            ]
         body = {
             "framework": framework,
             "exported_at": datetime.now(UTC).isoformat(),
             "chain_verified": verification["valid"],
             "total_events": verification["total_events"],
             "head_hash": verification["head_hash"],
+            "control_coverage": pack_controls,
             "events": [e.model_dump() for e in self._events],
         }
         canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")

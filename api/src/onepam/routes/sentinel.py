@@ -48,11 +48,21 @@ async def evaluate_sentinel(
     state: StateDep,
 ) -> SentinelAssessment:
     """Evaluate a command via Tier-1A de-obfuscation, Tier-1B threat vectors, and OT safe-mode."""
+    profile = state.sentinel_profile
     try:
         assessment, normalized, _ = evaluate_tier1a(
             payload.command,
             zone=payload.zone,
             break_glass_safe_mode=payload.break_glass_safe_mode,
+            extra_rules=profile.extra_rules if profile is not None else (),
+            extra_high_criticality_zones=(
+                profile.high_criticality_zones if profile is not None else ()
+            ),
+            extra_ot_zones=(
+                profile.safe_mode_zones
+                if profile is not None
+                else tuple(state.settings.ot_zones)
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

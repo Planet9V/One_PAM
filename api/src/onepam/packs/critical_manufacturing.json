@@ -1,0 +1,122 @@
+{
+  "id": "critical_manufacturing",
+  "name": "Critical & Precision Manufacturing Pack",
+  "sector": "Discrete & Continuous Industrial Manufacturing (Purdue L0-L4)",
+  "description": "OT remote-access pack for discrete & process plants covering Ignition/FactoryTalk HMI, Emerson DeltaV DCS, Studio 5000/TIA Portal PLC cells, historians, AMS, and read-only SIS.",
+  "nodes": [
+    {"id": "node-l4", "name": "Plant L4 ERP", "path": "plant.l4_erp", "zone": "corp"},
+    {"id": "node-l35", "name": "Plant L3.5 IDMZ", "path": "plant.l35_dmz", "zone": "ot-l35-dmz"},
+    {"id": "node-l3", "name": "Plant L3 MES & Historians", "path": "plant.l3_mes", "zone": "ot-l3-mes"},
+    {"id": "node-l2", "name": "Plant L2 PLC & Robotics Cells", "path": "plant.l2_plc_cell", "zone": "ot-l2-plc"},
+    {"id": "node-l1", "name": "Plant L1 Safety Instrumented Systems", "path": "plant.l1_safety_sis", "zone": "ot-l1-sis"}
+  ],
+  "assets": [
+    {
+      "id": "ast:scada-hmi",
+      "node_id": "node-l3",
+      "name": "Ignition / FactoryTalk SCADA HMI",
+      "address": "172.31.10.20:443",
+      "zone": "ot-l3-mes",
+      "gateway": "airlock-https-proxy",
+      "protocols": ["HTTPS OT Proxy", "RDP (guacd)"],
+      "platform": "Inductive Ignition",
+      "criticality": 95,
+      "http_url": "https://172.31.10.20:8043"
+    },
+    {
+      "id": "ast:deltav-dcs",
+      "node_id": "node-l2",
+      "name": "Emerson DeltaV DCS Engineering Station",
+      "address": "172.31.20.10:3389",
+      "zone": "ot-l2-plc",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)"],
+      "platform": "Windows/DCS",
+      "criticality": 100
+    },
+    {
+      "id": "ast:plc-ews",
+      "node_id": "node-l35",
+      "name": "Studio 5000 / TIA Portal OEM Jump EWS",
+      "address": "172.31.5.25:3389",
+      "zone": "ot-l35-dmz",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)", "VNC", "SFTP Staging"],
+      "platform": "Windows/PLC-EWS",
+      "criticality": 95
+    },
+    {
+      "id": "ast:pi-historian",
+      "node_id": "node-l3",
+      "name": "AVEVA PI / Plant Historian",
+      "address": "172.31.12.40:5450",
+      "zone": "ot-l3-mes",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)", "HTTPS OT Proxy", "SSH/SFTP"],
+      "platform": "Windows/Historian",
+      "criticality": 85,
+      "http_url": "https://172.31.12.40"
+    },
+    {
+      "id": "ast:sis-guardlogix",
+      "node_id": "node-l1",
+      "name": "GuardLogix / DeltaV SIS Diagnostic Viewer (Read-Only)",
+      "address": "172.31.99.5:443",
+      "zone": "ot-l1-sis",
+      "gateway": "airlock-https-proxy",
+      "protocols": ["HTTPS OT Proxy", "RDP (Read-Only)"],
+      "platform": "Safety Instrumented System",
+      "criticality": 100,
+      "read_only": true,
+      "http_url": "https://172.31.99.5"
+    }
+  ],
+  "high_risk_zones": ["ot-l1-sis", "ot-l2-plc", "ot-l3-mes", "ot-l35-dmz", "ot-scada"],
+  "safe_mode_zones": ["ot-l1-sis", "ot-l2-plc", "ot-l3-mes", "ot-l35-dmz", "ot-scada"],
+  "approval_zone_prefixes": ["plant.l1_safety_sis", "plant.l2_plc_cell", "plant.l35_dmz"],
+  "extra_rules": [
+    {
+      "name": "plc_stop_or_program_clear",
+      "pattern": "\\b(?:plc[_-]?stop|clear[_-]?ladder|force[_-]?coil|bypass[_-]?interlock|sis[_-]?write)\\b",
+      "base_score": 94,
+      "mitre": "T0816: Device Restart/Shutdown",
+      "reason": "Direct PLC halt, ladder clear, or safety-interlock bypass attempt detected"
+    }
+  ],
+  "compliance_controls": [
+    {
+      "framework": "IEC62443",
+      "control_id": "SR 1.1",
+      "title": "Human user identification & multifactor authentication across Purdue boundaries",
+      "evidence_source": "totp_fido2 + oidc_saml_auth"
+    },
+    {
+      "framework": "IEC62443",
+      "control_id": "SR 2.8",
+      "title": "Tamper-evident auditable security events & session replay integrity",
+      "evidence_source": "audit_chain + asciinema_sha256"
+    },
+    {
+      "framework": "IEC62443",
+      "control_id": "SR 3.1",
+      "title": "Communication integrity and read-only SIS enforcement",
+      "evidence_source": "ssh_ca + https_ot_proxy_ro_guard"
+    }
+  ],
+  "protocol_gaps": [
+    {
+      "subsystem": "SCADA / HMI & DCS Stations",
+      "oem_examples": "Ignition, FactoryTalk View SE, Emerson DeltaV",
+      "protocols": ["RDP (guacd)", "HTTPS OT Proxy"],
+      "support_level": "supported",
+      "notes": "Full browser RDP + HTTPS reverse proxy + Soft-Exit session guard"
+    },
+    {
+      "subsystem": "PLC, CNC & Safety Instrumented Systems",
+      "oem_examples": "Studio 5000, TIA Portal, Fanuc VNC, GuardLogix SIS",
+      "protocols": ["RDP (guacd)", "VNC", "HTTPS OT Proxy (Read-Only)"],
+      "support_level": "supported",
+      "notes": "SIS mutations blocked at proxy layer (`read_only=true`)"
+    }
+  ]
+}

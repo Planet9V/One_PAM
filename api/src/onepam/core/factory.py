@@ -27,10 +27,13 @@ from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
+from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
+from onepam.gateways.ssh_server import NativeSSHGateway
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
 from onepam.mcp.oauth import MCPOAuthManager
+from onepam.packs.loader import build_sentinel_profile, load_sector_pack
 from onepam.policies.store import PolicyStore
 from onepam.routes import (
     assets_router,
@@ -38,10 +41,12 @@ from onepam.routes import (
     auth_router,
     blueprint_router,
     board_router,
+    gateways_router,
     graph_router,
     koko_handshake_router,
     koko_router,
     mcp_router,
+    packs_router,
     policies_router,
     rdp_ws_router,
     search_router,
@@ -121,7 +126,22 @@ def create_app(
     auth_store = AuthStore(crypto=crypto)
     totp_manager = ReplayGuardedTOTP()
     passkey_manager = PasskeyManager(allowed_origins=cfg.cors_origins)
+    active_pack = load_sector_pack(cfg.sector_pack, pack_file=cfg.sector_pack_file)
+    sentinel_profile = build_sentinel_profile(active_pack)
+    if not cfg.ot_zones:
+        cfg.ot_zones = list(active_pack.safe_mode_zones)
+
     asset_store = AssetStore()
+    asset_store.apply_sector_pack(active_pack)
+    graph_engine.configure_sector_zones(
+        high_risk_zones=active_pack.high_risk_zones,
+        approval_zone_prefixes=active_pack.approval_zone_prefixes,
+    )
+    https_ot_proxy = HTTPSOTPortalProxy(
+        asset_store=asset_store,
+        allowed_hosts=tuple(cfg.https_proxy_allowed_hosts),
+        verify_ssl=cfg.verify_ssl,
+    )
     vault_store = VaultAccountStore(backend=build_vault_backend(cfg, crypto))
     ssh_ca = SSHCAIssuer()
     single_use = SingleUseAccessManager(
@@ -157,7 +177,30 @@ def create_app(
     ticket_provider = build_ticket_provider(cfg)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.attach_siem(telemetry_shipper)
+    audit_service.attach_compliance_controls(active_pack.compliance_controls)
     audit_service.seed_defaults()
+
+    async def _ssh_audit_cb(
+        actor: str, zone: str, action: str, payload: dict[str, object]
+    ) -> None:
+        await audit_service.record_event(
+            event_category="gateway",
+            actor=actor,
+            zone=zone,
+            action=action,
+            target="native-ssh-gateway",
+            payload=payload,
+        )
+
+    native_ssh_gateway = NativeSSHGateway(
+        host=cfg.native_ssh_gateway_host,
+        port=cfg.native_ssh_gateway_port,
+        default_zone=active_pack.safe_mode_zones[0],
+        extra_rules=sentinel_profile.extra_rules,
+        extra_high_criticality_zones=sentinel_profile.high_criticality_zones,
+        extra_ot_zones=sentinel_profile.safe_mode_zones,
+        audit_callback=_ssh_audit_cb,
+    )
     rotator = CredentialRotator(
         vault_store=vault_store,
         audit_service=audit_service,
@@ -262,6 +305,8 @@ def create_app(
 
         jit_reaper_task = asyncio.create_task(_jit_expiry_loop(), name="onepam-jit-reaper")
         telemetry_shipper.start()
+        if cfg.native_ssh_gateway_enabled:
+            await native_ssh_gateway.start()
 
         try:
             yield
@@ -272,6 +317,8 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await bg_task
             try:
+                if cfg.native_ssh_gateway_enabled:
+                    await native_ssh_gateway.stop()
                 await telemetry_shipper.stop()
                 await store.close()
             except Exception as exc:  # noqa: BLE001
@@ -310,6 +357,10 @@ def create_app(
         policy_store=policy_store,
         telemetry_shipper=telemetry_shipper,
         ticket_provider=ticket_provider,
+        active_pack=active_pack,
+        sentinel_profile=sentinel_profile,
+        https_ot_proxy=https_ot_proxy,
+        native_ssh_gateway=native_ssh_gateway,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -339,6 +390,8 @@ def create_app(
     app.include_router(search_router)
     app.include_router(terminal_ws_router)
     app.include_router(rdp_ws_router)
+    app.include_router(packs_router)
+    app.include_router(gateways_router)
     configure_opentelemetry(app, cfg)
 
     return app

@@ -47,6 +47,30 @@ class AccessGraphEngine:
     def __init__(self) -> None:
         """Initialize an empty directed privilege graph."""
         self._graph: nx.DiGraph = nx.DiGraph()
+        self._high_risk_zones: set[str] = {
+            "ot-scada",
+            "ot-substation",
+            "ot-ems",
+            "ot-derms",
+            "ot-wtp",
+            "ot-l1-sis",
+            "ot-l2-plc",
+        }
+        self._approval_zone_prefixes: tuple[str, ...] = ("ot", "coop.", "plant.", "water.")
+
+    def configure_sector_zones(
+        self,
+        *,
+        high_risk_zones: list[str] | tuple[str, ...],
+        approval_zone_prefixes: list[str] | tuple[str, ...],
+    ) -> None:
+        """Update graph risk and approval zone rules from the active Sector Pack."""
+        if high_risk_zones:
+            self._high_risk_zones = {z.strip().lower() for z in high_risk_zones}
+        if approval_zone_prefixes:
+            self._approval_zone_prefixes = tuple(
+                p.strip().lower() for p in approval_zone_prefixes if p.strip()
+            )
 
     def add_entity(
         self,
@@ -317,7 +341,7 @@ class AccessGraphEngine:
         """Re-materialize live assets, policies, vaulted accounts, and approved JIT edges."""
         if asset_store is not None:
             for asset in asset_store.list_assets():
-                risk_val = 95 if asset.zone == "ot-scada" else 80
+                risk_val = 95 if asset.zone.strip().lower() in self._high_risk_zones else 80
                 proto = asset.protocols[0] if asset.protocols else "SSH/SFTP"
                 self.add_entity(
                     asset.id,
@@ -376,13 +400,17 @@ class AccessGraphEngine:
                 )
                 for target_id in target_ids:
                     if target_id in self._graph:
+                        prefix_lower = rule.ltree_prefix.strip().lower()
+                        needs_approval = any(
+                            pref in prefix_lower for pref in self._approval_zone_prefixes
+                        )
                         self.add_edge(
                             role_node,
                             target_id,
                             f"acl:{','.join(rule.actions[:2])}",
                             standing=False,
                             requires_mfa=True,
-                            requires_approval=("ot" in rule.ltree_prefix),
+                            requires_approval=needs_approval,
                         )
 
         if workflow_store is not None:

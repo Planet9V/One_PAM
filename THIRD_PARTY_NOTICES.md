@@ -14,7 +14,7 @@ This document records all runtime container images and core application dependen
 | `vault` (`--profile vault`) | `openbao/openbao:latest` | **MPL-2.0** | External fail-closed KMS/dynamic lease vault |
 | `caddy` (`--profile tls`) | `caddy:2-alpine` | **Apache-2.0** | Reverse proxy & automated TLS termination |
 | `target-ssh` (`--profile demo-targets`) | `docker/demo-target.Dockerfile` (`alpine:3.21` + `openssh-server`) | MIT / **BSD** | Replaced `lscr.io/linuxserver/openssh-server` (`GPLv3`) |
-| `koko` (`--profile gateway`, transitional) | `jumpserver/koko:v5.2.1-ce` | **`GPLv3`** | Strictly isolated optional sidecar scheduled for retirement in Milestone 3 via native `asyncssh` parity |
+| `ssh-gateway` (`--profile gateway`) | `docker/api.Dockerfile` (`onepam.gateways.ssh_server`) | **Apache-2.0** (`EPL-2.0` `asyncssh`) | Native Apache-2.0 `asyncssh` SSH/SFTP bastion; **retired `jumpserver/koko:v5.2.1-ce` (`GPLv3`)** |
 
 ## Core Backend Python Dependencies (`api/pyproject.toml`)
 

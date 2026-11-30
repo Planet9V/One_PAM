@@ -1,0 +1,167 @@
+{
+  "id": "electric_coop",
+  "name": "Electric Cooperative Community Pack",
+  "sector": "Electric Utility (G&T and Distribution Cooperative)",
+  "description": "Purdue-segmented OT pack for rural & regional electric co-ops covering SCADA/EMS, DERMS solar/BESS, substation RTACs, SEL relays, AMS, EWS, and AMI collectors.",
+  "nodes": [
+    {"id": "node-root", "name": "Co-op Enterprise", "path": "coop", "zone": "corp"},
+    {"id": "node-ot-dmz", "name": "OT IDMZ Gateways", "path": "coop.ot_dmz", "zone": "ot-dmz"},
+    {"id": "node-ems", "name": "SCADA / EMS / OMS Master", "path": "coop.ems_dms", "zone": "ot-ems"},
+    {"id": "node-substation", "name": "Substation SCADA & Relays", "path": "coop.substation_scada", "zone": "ot-substation"},
+    {"id": "node-derms", "name": "DERMS Solar & BESS", "path": "coop.derms", "zone": "ot-derms"},
+    {"id": "node-ami", "name": "AMI Head-End & Metering", "path": "coop.ami_metering", "zone": "ot-ami"}
+  ],
+  "assets": [
+    {
+      "id": "ast:scada-hmi",
+      "node_id": "node-ems",
+      "name": "Survalent / OSI Monarch EMS HMI",
+      "address": "172.30.10.20:3389",
+      "zone": "ot-ems",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)", "HTTPS OT Proxy", "SSH/SFTP"],
+      "platform": "Windows/SCADA",
+      "criticality": 100
+    },
+    {
+      "id": "ast:derms-ctrl",
+      "node_id": "node-derms",
+      "name": "Substation DERMS / BESS Aggregator",
+      "address": "172.30.14.30:443",
+      "zone": "ot-derms",
+      "gateway": "airlock-https-proxy",
+      "protocols": ["HTTPS OT Proxy", "SSH/SFTP", "DNP3-SA (via EWS)"],
+      "platform": "Linux/DERMS",
+      "criticality": 95,
+      "http_url": "https://172.30.14.30:8443"
+    },
+    {
+      "id": "ast:sel-rtac",
+      "node_id": "node-substation",
+      "name": "SEL-3555 Substation RTAC",
+      "address": "172.30.20.11:22",
+      "zone": "ot-substation",
+      "gateway": "airlock-native-gw",
+      "protocols": ["SSH/SFTP", "HTTPS OT Proxy", "Serial/Telnet (RFC 2217)"],
+      "platform": "SEL-RTAC",
+      "criticality": 100,
+      "http_url": "https://172.30.20.11"
+    },
+    {
+      "id": "ast:sel-451-relay",
+      "node_id": "node-substation",
+      "name": "SEL-451 Feeder Protective Relay",
+      "address": "172.30.20.41:2217",
+      "zone": "ot-substation",
+      "gateway": "airlock-serial-bridge",
+      "protocols": ["Serial/Telnet (RFC 2217)", "EWS RDP (acSELerator)"],
+      "platform": "Protective Relay",
+      "criticality": 100,
+      "serial_host": "172.30.20.41",
+      "serial_port": 2217
+    },
+    {
+      "id": "ast:substation-ews",
+      "node_id": "node-ot-dmz",
+      "name": "Substation Engineering Workstation (acSELerator / DIGSI)",
+      "address": "172.30.5.40:3389",
+      "zone": "ot-dmz",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)", "SFTP Staging"],
+      "platform": "Windows/EWS",
+      "criticality": 95
+    },
+    {
+      "id": "ast:doble-ams",
+      "node_id": "node-ems",
+      "name": "Transformer DGA & Bushing AMS Server",
+      "address": "172.30.12.15:443",
+      "zone": "ot-ems",
+      "gateway": "airlock-https-proxy",
+      "protocols": ["HTTPS OT Proxy", "RDP (guacd)", "PostgreSQL 18"],
+      "platform": "Linux/AMS",
+      "criticality": 85,
+      "http_url": "https://172.30.12.15"
+    },
+    {
+      "id": "ast:ami-headend",
+      "node_id": "node-ami",
+      "name": "AMI Metering Head-End Collector",
+      "address": "172.30.30.10:22",
+      "zone": "ot-ami",
+      "gateway": "airlock-native-gw",
+      "protocols": ["SSH/SFTP", "HTTPS OT Proxy"],
+      "platform": "Linux/AMI",
+      "criticality": 80,
+      "http_url": "https://172.30.30.10"
+    }
+  ],
+  "high_risk_zones": ["ot-substation", "ot-ems", "ot-derms", "ot-dmz", "ot-ami", "ot-scada"],
+  "safe_mode_zones": ["ot-substation", "ot-ems", "ot-derms", "ot-dmz", "ot-ami", "ot-scada"],
+  "approval_zone_prefixes": ["coop.substation_scada", "coop.ems_dms", "coop.derms", "coop.ot_dmz"],
+  "extra_rules": [
+    {
+      "name": "unsolicited_dnp3_iec61850_breaker_trip",
+      "pattern": "\\b(?:dnp3[_-]?ctrl|iec61850[_-]?goose|breaker[_-]?trip|close[_-]?breaker)\\b",
+      "base_score": 92,
+      "mitre": "T0855: Unauthorized Command Message",
+      "reason": "Direct feeder breaker or GOOSE/DNP3 trip script detected on substation console"
+    },
+    {
+      "name": "rtac_firmware_or_cid_wipe",
+      "pattern": "\\b(?:rtac[_-]?reset|clear[_-]?cid|erase[_-]?relay|flash[_-]?ied)\\b",
+      "base_score": 88,
+      "mitre": "T0839: Module Firmware",
+      "reason": "Attempted RTAC or protective relay CID configuration wipe/flash"
+    }
+  ],
+  "compliance_controls": [
+    {
+      "framework": "NERC_CIP",
+      "control_id": "CIP-003-9 R2",
+      "title": "Low-Impact BES vendor remote access authentication & authorization",
+      "evidence_source": "jit_workflows + single_use_tokens + ssh_ca"
+    },
+    {
+      "framework": "NERC_CIP",
+      "control_id": "CIP-005-7 R2",
+      "title": "Interactive remote access via Intermediate System, encryption & MFA",
+      "evidence_source": "totp_fido2 + native_ssh_gateway + guacd_rdp"
+    },
+    {
+      "framework": "NERC_CIP",
+      "control_id": "CIP-010-4 R1",
+      "title": "Configuration baseline & SFTP relay CID/SCD transfer hashing",
+      "evidence_source": "sftp_sha256_quarantine + audit_chain"
+    },
+    {
+      "framework": "NERC_CIP",
+      "control_id": "CIP-015",
+      "title": "Internal Network Security Monitoring & provenance telemetry",
+      "evidence_source": "cdt_merkle_provenance + siem_ocsf"
+    }
+  ],
+  "protocol_gaps": [
+    {
+      "subsystem": "SCADA / EMS / OMS Master & HMIs",
+      "oem_examples": "Survalent, OSI Monarch, GE iFIX, Ignition",
+      "protocols": ["RDP (guacd)", "VNC", "HTTPS OT Proxy", "SSH/SFTP"],
+      "support_level": "supported",
+      "notes": "Covered by HTML5 guacd, native asyncssh, and audited HTTPS reverse proxy"
+    },
+    {
+      "subsystem": "DERMS Solar / BESS & Transformer AMS",
+      "oem_examples": "OpusOne, AutoGrid, Doble, Weidmann",
+      "protocols": ["HTTPS OT Proxy", "SSH/SFTP", "RDP (guacd)"],
+      "support_level": "supported",
+      "notes": "Web consoles proxied cleanly with SSRF allowlist & audit logging"
+    },
+    {
+      "subsystem": "Substation RTACs & Protective Relays",
+      "oem_examples": "SEL-3555 RTAC, GE D20MX, SEL-451/751 Relays",
+      "protocols": ["Serial/Telnet (RFC 2217)", "SSH/SFTP", "HTTPS OT Proxy"],
+      "support_level": "gateway_bridged",
+      "notes": "Bridged natively via RFC 2217 Serial/Telnet console bridge & SFTP SHA-256 staging"
+    }
+  ]
+}

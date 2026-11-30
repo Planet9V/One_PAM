@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import re
+from collections.abc import Iterable
+from typing import Any
 
 from onepam.sentinel.rules import SentinelAssessment, evaluate_command_risk
 from onepam.sentinel.session_guard import is_ot_zone
@@ -68,6 +70,9 @@ def evaluate_tier1a(
     *,
     zone: str = "default",
     break_glass_safe_mode: bool = False,
+    extra_rules: Iterable[Any] = (),
+    extra_high_criticality_zones: Iterable[str] = (),
+    extra_ot_zones: Iterable[str] = (),
 ) -> tuple[SentinelAssessment, str, list[str]]:
     """Run Tier-1A de-obfuscation + deterministic rule scoring + OT break-glass safe-mode.
 
@@ -76,12 +81,20 @@ def evaluate_tier1a(
         zone: Infrastructure target zone.
         break_glass_safe_mode: When ``True`` in OT/SCADA break-glass sessions, converts
             ``AUTO_KILL`` into ``STEP_UP`` + SOC escalation to prevent outage false-positives.
+        extra_rules: Optional sector-pack threat rules evaluated alongside built-ins.
+        extra_high_criticality_zones: Sector-pack high-criticality zone names.
+        extra_ot_zones: Sector-pack OT safe-mode zone names.
 
     Returns:
         tuple[SentinelAssessment, str, list[str]]: Assessment, normalized command, transforms.
     """
     normalized, transforms = normalize_obfuscated_command(command)
-    assessment = evaluate_command_risk(normalized, zone=zone)
+    assessment = evaluate_command_risk(
+        normalized,
+        zone=zone,
+        extra_rules=extra_rules,
+        extra_high_criticality_zones=extra_high_criticality_zones,
+    )
 
     reasons = list(assessment.reasons)
     score = assessment.risk_score
@@ -97,7 +110,7 @@ def evaluate_tier1a(
 
     if (
         break_glass_safe_mode
-        and is_ot_zone(zone)
+        and is_ot_zone(zone, extra_zones=tuple(extra_ot_zones))
         and action == "AUTO_KILL"
     ):
         action = "STEP_UP"

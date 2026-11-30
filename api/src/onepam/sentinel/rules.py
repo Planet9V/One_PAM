@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -143,12 +144,20 @@ class SentinelAssessment(BaseModel):
     reasons: list[str]
 
 
-def evaluate_command_risk(command: str, zone: str = "default") -> SentinelAssessment:
+def evaluate_command_risk(
+    command: str,
+    zone: str = "default",
+    *,
+    extra_rules: Iterable[Any] = (),
+    extra_high_criticality_zones: Iterable[str] = (),
+) -> SentinelAssessment:
     """Evaluate a live session command against Tier-1 Sentinel security rules.
 
     Args:
         command: Raw terminal command or SQL query submitted by an operator or AI agent.
         zone: Asset zone identifier (critical zones elevate risk scoring).
+        extra_rules: Optional sector-pack compiled or regex rules to evaluate inline.
+        extra_high_criticality_zones: Additional zones treated as high criticality.
 
     Returns:
         SentinelAssessment: Deterministic score, severity, action, and MITRE mapping.
@@ -164,7 +173,21 @@ def evaluate_command_risk(command: str, zone: str = "default") -> SentinelAssess
     mitre: list[str] = []
     reasons: list[str] = []
 
-    for rule in _THREAT_RULES:
+    compiled_extras: list[_ThreatRule] = []
+    for er in extra_rules:
+        pat = er.pattern
+        compiled_pat = pat if isinstance(pat, re.Pattern) else re.compile(str(pat), re.I)
+        compiled_extras.append(
+            _ThreatRule(
+                name=str(er.name),
+                pattern=compiled_pat,
+                base_score=int(er.base_score),
+                mitre=str(er.mitre),
+                reason=str(er.reason),
+            )
+        )
+
+    for rule in (*_THREAT_RULES, *compiled_extras):
         if rule.pattern.search(normalized):
             score = max(score, rule.base_score)
             if len(mitre) > 0:
@@ -172,7 +195,8 @@ def evaluate_command_risk(command: str, zone: str = "default") -> SentinelAssess
             mitre.append(rule.mitre)
             reasons.append(rule.reason)
 
-    if zone.strip().lower() in _HIGH_CRITICALITY_ZONES and score >= 50:
+    crit_zones = _HIGH_CRITICALITY_ZONES | {z.strip().lower() for z in extra_high_criticality_zones}
+    if zone.strip().lower() in crit_zones and score >= 50:
         score = min(100, score + 10)
         reasons.append(f"Elevated criticality multiplier for zone '{zone}'")
 

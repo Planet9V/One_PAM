@@ -1,0 +1,113 @@
+{
+  "id": "water_utility",
+  "name": "Water & Wastewater Utilities Pack",
+  "sector": "Municipal Water & Wastewater Treatment (AWIA §1433)",
+  "description": "Life-safety focused pack for water treatment plants, chlorine disinfection controllers, remote lift-station RTUs, and clearwell LIMS/historians.",
+  "nodes": [
+    {"id": "node-corp", "name": "Water Utility IT", "path": "water.corp", "zone": "corp"},
+    {"id": "node-dmz", "name": "Water OT DMZ", "path": "water.ot_dmz", "zone": "ot-dmz"},
+    {"id": "node-wtp", "name": "Water Treatment Plant SCADA", "path": "water.wtp_scada", "zone": "ot-wtp"},
+    {"id": "node-wwtp", "name": "Wastewater SCADA", "path": "water.wwtp_scada", "zone": "ot-wwtp"},
+    {"id": "node-rtu", "name": "Remote Pump & Tank RTUs", "path": "water.remote_rtu", "zone": "ot-rtu"}
+  ],
+  "assets": [
+    {
+      "id": "ast:scada-hmi",
+      "node_id": "node-wtp",
+      "name": "VTScada / Wonderware WTP HMI",
+      "address": "172.29.10.15:3389",
+      "zone": "ot-wtp",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)", "VNC", "HTTPS OT Proxy"],
+      "platform": "Windows/VTScada",
+      "criticality": 100,
+      "http_url": "https://172.29.10.15"
+    },
+    {
+      "id": "ast:chlorine-dosing",
+      "node_id": "node-wtp",
+      "name": "Disinfection / Chemical Dosing Controller",
+      "address": "172.29.10.42:443",
+      "zone": "ot-wtp",
+      "gateway": "airlock-https-proxy",
+      "protocols": ["HTTPS OT Proxy", "RDP (EWS)"],
+      "platform": "Hach/PLC Analyzer",
+      "criticality": 100,
+      "http_url": "https://172.29.10.42"
+    },
+    {
+      "id": "ast:lift-station-rtu",
+      "node_id": "node-rtu",
+      "name": "SCADAPack Remote Lift Station RTU",
+      "address": "172.29.50.18:2217",
+      "zone": "ot-rtu",
+      "gateway": "airlock-serial-bridge",
+      "protocols": ["Serial/Telnet (RFC 2217)", "HTTPS OT Proxy", "SSH"],
+      "platform": "SCADAPack/Cellular",
+      "criticality": 90,
+      "http_url": "https://172.29.50.18",
+      "serial_host": "172.29.50.18",
+      "serial_port": 2217
+    },
+    {
+      "id": "ast:clearwell-lims",
+      "node_id": "node-dmz",
+      "name": "Clearwell Water Quality LIMS & Historian",
+      "address": "172.29.5.30:3389",
+      "zone": "ot-dmz",
+      "gateway": "airlock-native-gw",
+      "protocols": ["RDP (guacd)", "PostgreSQL 18", "HTTPS OT Proxy"],
+      "platform": "LIMS/SQL",
+      "criticality": 85,
+      "http_url": "https://172.29.5.30"
+    }
+  ],
+  "high_risk_zones": ["ot-wtp", "ot-wwtp", "ot-rtu", "ot-dmz", "ot-scada"],
+  "safe_mode_zones": ["ot-wtp", "ot-wwtp", "ot-rtu", "ot-dmz", "ot-scada"],
+  "approval_zone_prefixes": ["water.wtp_scada", "water.wwtp_scada", "water.remote_rtu", "water.ot_dmz"],
+  "extra_rules": [
+    {
+      "name": "chemical_dosing_setpoint_tamper",
+      "pattern": "\\b(?:modbus[_-]?write[_-]?coil|naocl[_-]?setpoint|chlorine[_-]?dose|fluoride[_-]?pump)\\b",
+      "base_score": 95,
+      "mitre": "T0836: Modify Parameter",
+      "reason": "Direct chemical dosing coil or disinfectant setpoint manipulation blocked"
+    }
+  ],
+  "compliance_controls": [
+    {
+      "framework": "AWIA_EPA",
+      "control_id": "AWIA §1433 / RRA-ERP",
+      "title": "MFA-gated vendor remote access to chemical dosing & SCADA systems",
+      "evidence_source": "jit_4eyes + totp_fido2 + ot_soft_exit"
+    },
+    {
+      "framework": "AWIA_EPA",
+      "control_id": "EPA Sanitary Survey CYB-4",
+      "title": "Remote terminal access logs, blast-radius isolation & vendor session expiry",
+      "evidence_source": "audit_chain + graph_minimum_cut + jit_reaper"
+    },
+    {
+      "framework": "IEC62443",
+      "control_id": "SR 2.10",
+      "title": "Response to audit processing failure & non-blocking SIEM/CDT buffering",
+      "evidence_source": "telemetry_shipper + cdt_merkle_root"
+    }
+  ],
+  "protocol_gaps": [
+    {
+      "subsystem": "WTP/WWTP SCADA & Chemical Analyzers",
+      "oem_examples": "VTScada, Ignition, Hach SC4500, Wonderware",
+      "protocols": ["RDP (guacd)", "VNC", "HTTPS OT Proxy"],
+      "support_level": "supported",
+      "notes": "4-eyes dual approval + OT Soft-Exit + HTTPS analyzer proxy"
+    },
+    {
+      "subsystem": "Remote Lift Stations & Cellular RTUs",
+      "oem_examples": "SCADAPack, Motorola ACE3600, Red Lion FlexEdge",
+      "protocols": ["Serial/Telnet (RFC 2217)", "HTTPS OT Proxy", "SSH"],
+      "support_level": "gateway_bridged",
+      "notes": "Serial console bridge & HTTPS cellular gateway proxy"
+    }
+  ]
+}

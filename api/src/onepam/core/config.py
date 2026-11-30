@@ -139,8 +139,15 @@ class AirlockSettings(BaseSettings):
     cdt_signing_key_pem: str = ""
     cdt_batch_size: int = Field(default=50, ge=1, le=1000)
 
-    # Pluggable ITSM Ticketing Integration (Airlock / GitHub / Notion / Jira / ServiceNow)
+    # Pluggable ITSM Ticketing Integration & Single-Tenant Sector Packs / Native Gateways
     ot_zones: list[str] = Field(default_factory=list)
+    sector_pack: str = "default_ci"
+    sector_pack_file: str = ""
+    native_ssh_gateway_enabled: bool = False
+    native_ssh_gateway_host: str = "127.0.0.1"
+    native_ssh_gateway_port: int = Field(default=2222, ge=1, le=65535)
+    https_proxy_allowed_hosts: list[str] = Field(default_factory=list)
+    serial_console_timeout_seconds: float = Field(default=5.0, ge=0.5, le=60.0)
     ticket_provider: str = "builtin"
     ticket_enforce_validation: bool = False
     ticket_github_repo: str = ""
