@@ -19,7 +19,7 @@
 ### Backend (`api/`)
 - Python `>=3.14`, `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`
 - `sqlalchemy[asyncio]`, `asyncpg` (lifespan-managed pool + SQL CTE RRF + monthly audit partitions), `alembic`, `pgvector`, `redis`
-- `cryptography` (AES-256-GCM envelope encryption + Ed25519 SSH CA), `argon2-cffi`, `pyotp` (replay-guarded 6-digit phone TOTP), `defusedxml` (hardened SAML 2.0 & CAS XML parsing)
+- `cryptography` (AES-256-GCM envelope encryption + Ed25519 SSH CA), `argon2-cffi`, `pyotp` (replay-guarded 6-digit phone TOTP), `defusedxml` (hardened SAML 2.0 & CAS XML parsing), `asyncssh` (Sentinel-gated SSH target proxy)
 - `networkx` (access paths, `minimum_node_cut`, What-If diff, shadow import), `httpx` (persistent pooled Qwen3 batch embedder & fail-closed OpenBao)
 - Modular domain packages & routers under `src/onepam/` (`auth`, `assets`, `accounts`, `koko_bridge`, `storage`, `graph`, `board`, `workflows`, `sentinel`, `mcp`, `audits`, `search`)
 - Tooling: `uv`, `pytest`, `pytest-asyncio`, `ruff`, `bandit`
@@ -28,7 +28,7 @@
 - `next` (v16, App Router, standalone output), `react` / `react-dom` (v19), `typescript` (v5)
 - `tailwindcss` v3.4, `shadcn/ui` (`components.json`, `@radix-ui/react-dialog`, `@radix-ui/react-select`, `@radix-ui/react-collapsible`, `@radix-ui/react-tabs`, `@radix-ui/react-tooltip`, `@radix-ui/react-separator`, `@radix-ui/react-slot`)
 - `@tanstack/react-query` v5, `@xyflow/react` v12, `@dagrejs/dagre` (hierarchical graph/workflow layout), `@xterm/xterm` & `@xterm/addon-fit` (interactive Live Active-Sentinel WebSocket terminal + Asciinema `.cast` replay), `qrcode` (SVG QR for Google/Microsoft Authenticator), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
-- Tooling: `vitest` v4.1+ (`0` npm audit advisories)
+- Tooling: `vitest` v4.1+, `@playwright/test` (headless Chromium E2E suite, `0` npm audit advisories)
 
 ## Quick Start (Docker Compose)
 
@@ -49,6 +49,7 @@
    - Export/Import portable `ClientBlueprintBundle` JSON via `/api/v1/blueprint/export` and `/api/v1/blueprint/import` (or directly in the Onboarding Kanban toolbar).
    - Run encrypted PG18 + storage backups with `AIRLOCK_BACKUP_PASSPHRASE=... ./scripts/backup_airlock.sh` and verified restores with `./scripts/restore_airlock.sh`.
    - Enable live Tier-2 LLM sequence inspection via `AIRLOCK_LLM_BASE_URL=http://host.docker.internal:11434/v1` and `AIRLOCK_LLM_MODEL=qwen3:1.7b`.
+   - Production hardening variables in `docker/.env`: `AIRLOCK_AUTH_ENFORCED`, `AIRLOCK_HSTS_ENABLED`, `AIRLOCK_PUBLIC_URL`, `AIRLOCK_LOGIN_MAX_ATTEMPTS`, `AIRLOCK_OPENBAO_URL` / `AIRLOCK_OPENBAO_TOKEN` / `AIRLOCK_OPENBAO_MOUNT`, `AIRLOCK_POSTGRES_TARGET_DSN`, and `AIRLOCK_SSH_TARGET_HOST` / `AIRLOCK_SSH_TARGET_PORT` / `AIRLOCK_SSH_TARGET_USERNAME` / `AIRLOCK_SSH_TARGET_PASSWORD`.
 5. Open the Eigenia Airlock Command Center:
    - **Web UI:** `http://localhost:4600`
    - **API Health:** `http://localhost:8600/api/health/`
@@ -64,11 +65,13 @@ uv sync --dev
 uv run pytest -v
 uv run ruff check src tests
 
-# Frontend typecheck & production build
+# Frontend typecheck, unit tests, production build & headless E2E
 cd web
 npm install
 npx tsc --noEmit
+npm test
 npm run build
+npm run test:e2e
 ```
 
 ## Delivered Architecture & Phases (0 → 3)
