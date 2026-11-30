@@ -13,6 +13,7 @@ from onepam import __version__
 from onepam.accounts.single_use import SingleUseAccessManager
 from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountStore
 from onepam.assets.store import AssetStore
+from onepam.audits.compliance import AuditChainService
 from onepam.auth.passkey import PasskeyManager
 from onepam.auth.store import AuthStore
 from onepam.auth.totp import ReplayGuardedTOTP
@@ -22,12 +23,15 @@ from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
+from onepam.mcp.oauth import MCPOAuthManager
 from onepam.routes import (
     assets_router,
+    audits_router,
     auth_router,
     board_router,
     graph_router,
     koko_router,
+    mcp_router,
     search_router,
     sentinel_router,
     sessions_router,
@@ -36,6 +40,8 @@ from onepam.routes import (
 )
 from onepam.search.embedder import Qwen3Embedder
 from onepam.search.store import SessionSearchStore
+from onepam.sentinel.copilot import OperatorCopilot
+from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
 from onepam.storage.service import StorageService
 from onepam.workflows.store import WorkflowStore
 
@@ -71,8 +77,7 @@ def create_app(
     totp_manager = ReplayGuardedTOTP()
     passkey_manager = PasskeyManager(allowed_origins=cfg.cors_origins)
     asset_store = AssetStore()
-    vault_backend = LocalEnvelopeVault(crypto)
-    vault_store = VaultAccountStore(backend=vault_backend)
+    vault_store = VaultAccountStore(backend=LocalEnvelopeVault(crypto))
     ssh_ca = SSHCAIssuer()
     single_use = SingleUseAccessManager(
         vault_store=vault_store,
@@ -86,6 +91,11 @@ def create_app(
     )
     board_store = BoardStore(organization=cfg.organization_name)
     workflow_store = WorkflowStore()
+    sequence_monitor = BoundedSequenceMonitor()
+    operator_copilot = OperatorCopilot()
+    mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
+    audit_service = AuditChainService(signing_key=cfg.master_key)
+    audit_service.seed_defaults()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -106,6 +116,7 @@ def create_app(
             vault_store.attach_pool(pool)
             board_store.attach_pool(pool)
             workflow_store.attach_pool(pool)
+            audit_service.attach_pool(pool)
 
         try:
             await auth_store.ensure_schema_and_seed(
@@ -154,6 +165,10 @@ def create_app(
         koko_verifier=koko_verifier,
         board_store=board_store,
         workflow_store=workflow_store,
+        sequence_monitor=sequence_monitor,
+        operator_copilot=operator_copilot,
+        mcp_oauth=mcp_oauth,
+        audit_service=audit_service,
     )
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg.allowed_hosts)
@@ -172,6 +187,8 @@ def create_app(
     app.include_router(graph_router)
     app.include_router(workflows_router)
     app.include_router(sentinel_router)
+    app.include_router(mcp_router)
+    app.include_router(audits_router)
     app.include_router(board_router)
     app.include_router(sessions_router)
     app.include_router(search_router)

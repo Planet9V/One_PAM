@@ -1,42 +1,108 @@
-"""Active AI Session Sentinel evaluation and capability status endpoints."""
+"""Active 3-Tier AI Session Sentinel, Sequence Monitor, and Operator Copilot endpoints."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from onepam.sentinel.rules import SentinelAssessment, evaluate_command_risk
+from onepam.core.state import StateDep
+from onepam.sentinel.copilot import CopilotAdviceOut
+from onepam.sentinel.deobfuscator import evaluate_tier1a
+from onepam.sentinel.rules import SentinelAssessment
+from onepam.sentinel.sequence_monitor import SequenceEventInput, SequenceVerdictOut
 
 router = APIRouter(prefix="/api/v1/sentinel", tags=["sentinel"])
 
 
 class SentinelEvaluateRequest(BaseModel):
-    """Input payload for Tier-1 Active AI Sentinel command evaluation.
-
-    Attributes:
-        command: Terminal command or SQL query to inspect.
-        zone: Target infrastructure zone name.
-    """
+    """Input payload for Tier-1A/1B Active AI Sentinel command evaluation."""
 
     command: str = Field(min_length=1, max_length=4096)
+    zone: str = Field(default="eu-prod", max_length=64)
+    break_glass_safe_mode: bool = False
+
+
+class SequenceAnalyzeRequest(BaseModel):
+    """Sliding-window sequence request evaluated under prompt-injection quarantine."""
+
+    zone: str = Field(default="eu-prod", max_length=64)
+    break_glass_safe_mode: bool = False
+    events: list[SequenceEventInput] = Field(min_length=1, max_length=50)
+
+
+class CopilotRequest(BaseModel):
+    """Operator Copilot read-only troubleshooting request."""
+
+    question: str = Field(min_length=3, max_length=500)
     zone: str = Field(default="eu-prod", max_length=64)
 
 
 @router.post("/evaluate", response_model=SentinelAssessment)
-async def evaluate_sentinel(payload: SentinelEvaluateRequest) -> SentinelAssessment:
-    """Evaluate a command or SQL statement using the Tier-1 Sentinel classifier."""
+async def evaluate_sentinel(
+    payload: SentinelEvaluateRequest,
+    state: StateDep,
+) -> SentinelAssessment:
+    """Evaluate a command via Tier-1A de-obfuscation, Tier-1B threat vectors, and OT safe-mode."""
     try:
-        return evaluate_command_risk(payload.command, zone=payload.zone)
+        assessment, normalized, _ = evaluate_tier1a(
+            payload.command,
+            zone=payload.zone,
+            break_glass_safe_mode=payload.break_glass_safe_mode,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    vec_match = state.sequence_monitor.vector_guard.match_command(normalized)
+    if vec_match.get("matched"):
+        reasons = list(assessment.reasons)
+        reasons.append(
+            f"Tier-1B threat match: {vec_match['title']} (sim={vec_match['similarity']})"
+        )
+        mitres = list(assessment.mitre_tactics)
+        v_mitre = str(vec_match["mitre"])
+        if v_mitre not in mitres:
+            mitres.append(v_mitre)
+        new_score = max(assessment.risk_score, int(vec_match["severity_floor"]))
+        assessment = assessment.model_copy(
+            update={
+                "risk_score": new_score,
+                "mitre_tactics": mitres,
+                "reasons": reasons,
+            }
+        )
+    return assessment
+
+
+@router.post("/analyze-sequence", response_model=SequenceVerdictOut)
+async def analyze_command_sequence(
+    payload: SequenceAnalyzeRequest,
+    state: StateDep,
+) -> SequenceVerdictOut:
+    """Evaluate multi-step command escalation safely inside prompt-injection quarantine."""
+    return state.sequence_monitor.analyze_sequence(
+        events=payload.events,
+        zone=payload.zone,
+        break_glass_safe_mode=payload.break_glass_safe_mode,
+    )
+
+
+@router.post("/copilot", response_model=CopilotAdviceOut)
+async def ask_operator_copilot(
+    payload: CopilotRequest,
+    state: StateDep,
+) -> CopilotAdviceOut:
+    """Retrieve safe read-only diagnostic commands from curated org runbooks."""
+    return state.operator_copilot.advise(question=payload.question, zone=payload.zone)
+
 
 @router.get("/status")
-async def get_sentinel_status() -> dict[str, object]:
-    """Report Active AI Sentinel engine capabilities and intervention modes."""
+async def get_sentinel_status(state: StateDep) -> dict[str, object]:
+    """Report Active AI Sentinel engine capabilities and circuit-breaker state."""
     return {
-        "engine": "Eigenia Airlock Active Sentinel",
+        "engine": "Eigenia Airlock Active 3-Tier Sentinel",
         "tier1_rules_active": True,
-        "tier2_llm_streaming": "ready_phase_3",
+        "tier1b_vector_guard": True,
+        "tier2_sequence_quarantine": True,
+        "circuit_open": state.sequence_monitor.circuit_open,
         "intervention_modes": ["OBSERVE", "WARN", "STEP_UP", "AUTO_KILL"],
     }

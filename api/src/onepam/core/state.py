@@ -16,11 +16,15 @@ if TYPE_CHECKING:
     from onepam.accounts.single_use import SingleUseAccessManager
     from onepam.accounts.vault import VaultAccountStore
     from onepam.assets.store import AssetStore
+    from onepam.audits.compliance import AuditChainService
     from onepam.auth.passkey import PasskeyManager
     from onepam.auth.store import AuthStore
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
+    from onepam.mcp.oauth import MCPOAuthManager
+    from onepam.sentinel.copilot import OperatorCopilot
+    from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
     from onepam.storage.service import StorageService
     from onepam.workflows.store import WorkflowStore
 
@@ -43,6 +47,10 @@ class AirlockState:
     koko_verifier: KoKoSignatureVerifier
     board_store: BoardStore
     workflow_store: WorkflowStore
+    sequence_monitor: BoundedSequenceMonitor
+    operator_copilot: OperatorCopilot
+    mcp_oauth: MCPOAuthManager
+    audit_service: AuditChainService
     koko_kill_queue: set[str] = field(default_factory=set)
 
 

@@ -18,17 +18,16 @@
 
 ### Backend (`api/`)
 - Python `>=3.14`, `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`
-- `sqlalchemy[asyncio]`, `asyncpg` (lifespan-managed pool + SQL CTE RRF), `alembic`, `pgvector`, `redis`
-- `cryptography` (AES-256-GCM envelope encryption), `argon2-cffi`, `pyotp`
-- `networkx` (access paths & centrality), `httpx` (persistent pooled Qwen3 batch embedder)
-- Modular routers under `src/onepam/routes/` with `AirlockState` DI
+- `sqlalchemy[asyncio]`, `asyncpg` (lifespan-managed pool + SQL CTE RRF + monthly audit partitions), `alembic`, `pgvector`, `redis`
+- `cryptography` (AES-256-GCM envelope encryption + Ed25519 SSH CA), `argon2-cffi`, `pyotp` (replay-guarded 6-digit phone TOTP), `defusedxml` (hardened SAML 2.0 & CAS XML parsing)
+- `networkx` (access paths, `minimum_node_cut`, What-If diff, shadow import), `httpx` (persistent pooled Qwen3 batch embedder & fail-closed OpenBao)
+- Modular domain packages & routers under `src/onepam/` (`auth`, `assets`, `accounts`, `koko_bridge`, `storage`, `graph`, `board`, `workflows`, `sentinel`, `mcp`, `audits`, `search`)
 - Tooling: `uv`, `pytest`, `pytest-asyncio`, `ruff`
 
 ### Frontend (`web/`)
 - `next` (v16, App Router, standalone output), `react` / `react-dom` (v19), `typescript` (v5)
 - `tailwindcss` v3.4, `shadcn/ui` (`components.json`, `@radix-ui/react-dialog`, `@radix-ui/react-select`, `@radix-ui/react-collapsible`, `@radix-ui/react-tabs`, `@radix-ui/react-tooltip`, `@radix-ui/react-separator`, `@radix-ui/react-slot`)
-- `@tanstack/react-query` v5 (shared server-state hooks), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
-- `@xyflow/react` v12 (memoized Access Paths & shared `<AirlockFlowCanvas>`)
+- `@tanstack/react-query` v5, `@xyflow/react` v12, `@dagrejs/dagre` (hierarchical graph/workflow layout), `qrcode` (SVG QR for Google/Microsoft Authenticator), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
 - Tooling: `vitest` v4.1+ (`0` npm audit advisories)
 
 ## Quick Start (Docker Compose)
@@ -62,14 +61,12 @@ npx tsc --noEmit
 npm run build
 ```
 
-## Phased Roadmap
+## Delivered Architecture & Phases (0 → 3)
 
-- **Phase 0 (Completed Baseline):** Clean-room repo, Eigenia dual-theme Next.js 16 UI + 6 EU locales, FastAPI core + AES-256-GCM envelope crypto + TOTP helpers, `NetworkX` Access Paths API + `@xyflow/react` explorer, Tier-1 Active AI Sentinel evaluator, `pgvector:pg18` Docker stack, and GitHub Actions CI.
-- **Phase 1 (Hardening, Enterprise Identity & Live Single-Use `KoKo` Gateway):**
-  - *1A Prelude:* Lifespan `asyncpg.Pool`, Alembic migrations, monthly partitioned `audit_events`, true SQL CTE Reciprocal Rank Fusion (`pgvector` + FTS), persistent batched `Qwen3Embedder`, modular FastAPI `APIRouter`s, official `shadcn/ui` shared component kit (`AirlockPanel`, `RiskBadge`, `AirlockFlowCanvas`, `DataState`, `ErrorBoundary`), React Query hooks, and `vitest@4` security upgrade.
-  - *1B–1C:* Built-in 6-digit TOTP authenticator + Passkeys + LDAP/AD + RADIUS + OIDC + SAML + CAS, `ltree` asset hierarchy, fail-closed OpenBao Vault, live `KoKo` bridge, 4 single-use credential modes, integrated `StorageService`, and live terminal/RDP workspace.
-- **Phase 2 (Live `NetworkX` Privilege Graph, Visual Workflows & Persistent Onboarding):** Multi-worker PG + Redis Privilege Graph with What-If Policy Diff, shared `@xyflow/react` + Dagre Visual JIT Approval Workflow Builder, ChatOps 1-click approvals, and PG18-backed client onboarding Kanban.
-- **Phase 3 (Active 3-Tier AI Sentinel, Operator Copilot, `/koko/mcp` Agent PAM & Release):** Command de-obfuscation + MITRE vector KNN + prompt-injection-quarantined Tier-2 LLM sequence monitor (`OT-SCADA` safe-mode), read-only RAG Copilot, OAuth 2.1 `/koko/mcp` Agent governance, tamper-evident compliance bundles, OpenTelemetry/SIEM streaming, red-team eval gates, and multi-arch release.
+- **Phase 0 & 1A (Foundation Hardening):** Clean-room repo, Eigenia dual-theme Next.js 16 UI + 6 EU locales, lifespan `asyncpg.Pool`, Alembic migrations, partitioned `audit_events`, true SQL CTE RRF (`pgvector` + FTS), persistent batched `Qwen3Embedder`, modular FastAPI routers, and official `shadcn/ui` shared component kit.
+- **Phase 1B–1C (Identity, Vault, 4 Single-Use Modes & `KoKo` Bridge):** Local Argon2id + RBAC, built-in 6-digit phone TOTP QR authenticator, Passkeys, LDAP/AD, RADIUS Challenge, OIDC `S256` PKCE, hardened SAML 2.0 (`defusedxml`), CAS; `ltree` asset hierarchy, AES-256-GCM + fail-closed OpenBao Vault, Ed25519 SSH CA, 4 atomic single-use mechanisms, encrypted `StorageService`, and `jumpserver/koko:v5.2.1-ce` Go bridge.
+- **Phase 2 (Privilege Graph, Visual Approval Workflows & Persisted Kanban):** Multi-worker `NetworkX` Privilege Graph (`minimum_node_cut`, What-If Policy Diff, Standing→JIT, shadow import) with `@dagrejs/dagre` auto-layout, Visual Approval Workflow Builder + ChatOps HMAC cards + 4-eyes JIT lifecycle, and PG18-backed Onboarding Kanban.
+- **Phase 3 (Active 3-Tier Sentinel, Copilot, `/koko/mcp` & Compliance):** Tier-1A command de-obfuscation (`base64`/hex/`$IFS`/quote-splice), Tier-1B MITRE vector KNN, prompt-injection-quarantined Tier-2 sequence monitor (`OT-SCADA` break-glass safe-mode), read-only RAG Copilot, OAuth 2.1 S256 PKCE `/koko/mcp` governance, SHA-256 hash-chained audit ledger, signed `NIS2`/`ISO27001`/`SOC2` exports, `/metrics`, and automated red-team CI evals.
 
 ## License
 

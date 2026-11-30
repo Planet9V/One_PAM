@@ -3,16 +3,18 @@
 import React, { useState } from "react";
 import { Activity, Database, Lock, Moon, Server, Sun } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
+import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
+import { DataState } from "@/components/shared/DataState";
 import { WorkflowBuilderPanel } from "@/components/WorkflowBuilderPanel";
 import { WorkspacePanel } from "@/components/WorkspacePanel";
-import { DataState } from "@/components/shared/DataState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
@@ -29,6 +31,7 @@ export function AirlockShell() {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState("overview");
 
   const healthQuery = useHealthQuery();
   const metaQuery = useMetaQuery();
@@ -38,6 +41,34 @@ export function AirlockShell() {
   const health = healthQuery.data ?? null;
   const meta = metaQuery.data ?? null;
   const overallOk = health?.status === "ok";
+
+  const renderGraph = () => (
+    <DataState
+      isLoading={topologyQuery.isLoading}
+      error={topologyQuery.error}
+      onRetry={() => topologyQuery.refetch()}
+    >
+      <AccessPathsPreview
+        topology={topologyQuery.data ?? null}
+        selectedNodeId={selectedGraphNodeId}
+        onSelectNode={setSelectedGraphNodeId}
+      />
+    </DataState>
+  );
+
+  const renderBoard = () => (
+    <DataState
+      isLoading={boardQuery.isLoading}
+      error={boardQuery.error}
+      onRetry={() => boardQuery.refetch()}
+    >
+      <OnboardingKanbanBoard
+        blueprint={boardQuery.data ?? null}
+        selectedGraphNodeId={selectedGraphNodeId}
+        onSelectGraphNode={setSelectedGraphNodeId}
+      />
+    </DataState>
+  );
 
   return (
     <div className="min-h-screen bg-canvas text-primary">
@@ -144,39 +175,48 @@ export function AirlockShell() {
           </Card>
         </section>
 
-        <DataState
-          isLoading={topologyQuery.isLoading}
-          error={topologyQuery.error}
-          onRetry={() => topologyQuery.refetch()}
-        >
-          <AccessPathsPreview
-            topology={topologyQuery.data ?? null}
-            selectedNodeId={selectedGraphNodeId}
-            onSelectNode={setSelectedGraphNodeId}
-          />
-        </DataState>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList>
+            <TabsTrigger value="overview">{t("tabOverview")}</TabsTrigger>
+            <TabsTrigger value="graph">{t("tabGraph")}</TabsTrigger>
+            <TabsTrigger value="onboarding">{t("tabOnboarding")}</TabsTrigger>
+            <TabsTrigger value="workspace">{t("tabWorkspace")}</TabsTrigger>
+            <TabsTrigger value="identity">{t("tabIdentity")}</TabsTrigger>
+            <TabsTrigger value="sessions">{t("tabSessions")}</TabsTrigger>
+            <TabsTrigger value="sentinel">{t("tabSentinel")}</TabsTrigger>
+          </TabsList>
 
-        <DataState
-          isLoading={boardQuery.isLoading}
-          error={boardQuery.error}
-          onRetry={() => boardQuery.refetch()}
-        >
-          <OnboardingKanbanBoard
-            blueprint={boardQuery.data ?? null}
-            selectedGraphNodeId={selectedGraphNodeId}
-            onSelectGraphNode={setSelectedGraphNodeId}
-          />
-        </DataState>
+          <TabsContent value="overview">
+            {renderGraph()}
+            {renderBoard()}
+            <SessionSearchPanel />
+            <SentinelSandbox />
+          </TabsContent>
 
-        <WorkflowBuilderPanel />
+          <TabsContent value="graph">
+            {renderGraph()}
+            <WorkflowBuilderPanel />
+          </TabsContent>
 
-        <WorkspacePanel />
+          <TabsContent value="onboarding">{renderBoard()}</TabsContent>
 
-        <IdentityAuthPanel />
+          <TabsContent value="workspace">
+            <WorkspacePanel />
+          </TabsContent>
 
-        <SessionSearchPanel />
+          <TabsContent value="identity">
+            <IdentityAuthPanel />
+          </TabsContent>
 
-        <SentinelSandbox />
+          <TabsContent value="sessions">
+            <SessionSearchPanel />
+          </TabsContent>
+
+          <TabsContent value="sentinel">
+            <SentinelSandbox />
+            <ComplianceMcpPanel />
+          </TabsContent>
+        </Tabs>
       </main>
     </div>
   );

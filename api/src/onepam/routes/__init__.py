@@ -2,9 +2,11 @@
 
 from onepam.koko_bridge.router import router as koko_router
 from onepam.routes.assets import router as assets_router
+from onepam.routes.audits import router as audits_router
 from onepam.routes.auth import router as auth_router
 from onepam.routes.board import router as board_router
 from onepam.routes.graph import router as graph_router
+from onepam.routes.mcp import router as mcp_router
 from onepam.routes.search import router as search_router
 from onepam.routes.sentinel import router as sentinel_router
 from onepam.routes.sessions import router as sessions_router
@@ -13,10 +15,12 @@ from onepam.routes.workflows import router as workflows_router
 
 __all__ = [
     "assets_router",
+    "audits_router",
     "auth_router",
     "board_router",
     "graph_router",
     "koko_router",
+    "mcp_router",
     "search_router",
     "sentinel_router",
     "sessions_router",
