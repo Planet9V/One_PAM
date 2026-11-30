@@ -93,7 +93,7 @@ test.describe("Eigenia Airlock v1.1.0 E2E", () => {
     await expect(page.getByText(/PostgreSQL/i).first()).toBeVisible();
 
     await page.getByRole("button", { name: "whoami", exact: true }).click();
-    await expect(page.getByText("OBSERVE", { exact: true })).toBeVisible();
+    await expect(page.getByText("OBSERVE", { exact: true })).toHaveCount(0);
 
     const input = page.getByPlaceholder("Send command to Active Sentinel WS terminal...");
     await input.fill("rm -rf /");
@@ -103,19 +103,19 @@ test.describe("Eigenia Airlock v1.1.0 E2E", () => {
     await expect(page.getByText("terminated", { exact: true })).toBeVisible();
   });
 
-  test("completes local sign-in with HttpOnly cookie and sign-out", async ({ page }) => {
+  test("completes local sign-in via /login and sign-out", async ({ page }) => {
     await page.goto("/");
 
+    await page.getByRole("link", { name: "Sign In" }).click();
+    await page.waitForURL("**/login");
+    await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
     await page.getByRole("button", { name: "Sign In" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.locator("#airlock-auth-pass").fill("AirlockAdmin!2026");
-    await dialog.getByRole("button", { name: "Sign In" }).click();
 
     await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
 
     await page.getByRole("button", { name: "Sign Out" }).click();
-    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign In" })).toBeVisible();
   });
 
   test("renders dedicated full-page Eigenia login screen at /login", async ({ page }) => {

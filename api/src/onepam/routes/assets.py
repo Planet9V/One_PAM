@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from onepam.accounts.drivers import OpenBaoDynamicDBDriver
@@ -158,12 +158,20 @@ async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> Gue
     )
 
 
-@router.get(
-    "/single-use/shares/{share_id}",
-    dependencies=[Depends(require_permission("sessions:read"))],
-)
-async def get_guest_share_status(share_id: str, state: StateDep) -> dict[str, object]:
-    """Return sanitized guest share metadata (never leaks verification code)."""
+@router.get("/single-use/shares/{share_id}")
+async def get_guest_share_status(
+    share_id: str,
+    request: Request,
+    state: StateDep,
+) -> dict[str, object]:
+    """Return sanitized public vendor share metadata (never leaks verification code)."""
+    client_ip = request.client.host if request.client else "unknown"
+    allowed, retry_after = await state.login_limiter.check_allowed(f"share:{share_id}", client_ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many verification attempts. Retry in {retry_after}s.",
+        )
     share = state.single_use.get_guest_share(share_id)
     if share is None:
         raise HTTPException(status_code=404, detail="Guest share link not found")
@@ -181,19 +189,34 @@ async def get_guest_share_status(share_id: str, state: StateDep) -> dict[str, ob
 @router.post(
     "/single-use/shares/join",
     response_model=GuestShareOut,
-    dependencies=[Depends(require_permission("single_use:consume"))],
 )
-async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestShareOut:
+async def join_guest_share(
+    payload: GuestShareJoinIn,
+    request: Request,
+    state: StateDep,
+) -> GuestShareOut:
     """Consume a single-use guest vendor share link using its 6-digit verification code."""
+    client_ip = request.client.host if request.client else "unknown"
+    rate_key = f"share:{payload.share_id}"
+    allowed, retry_after = await state.login_limiter.check_allowed(rate_key, client_ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many verification attempts. Retry in {retry_after}s.",
+        )
     try:
-        return await state.single_use.join_guest_share_async(
+        joined = await state.single_use.join_guest_share_async(
             share_id=payload.share_id,
             verification_code=payload.verification_code,
         )
     except KeyError as exc:
+        await state.login_limiter.record_failure(rate_key, client_ip)
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
+        await state.login_limiter.record_failure(rate_key, client_ip)
         raise HTTPException(status_code=410, detail=str(exc)) from exc
+    await state.login_limiter.reset(rate_key, client_ip)
+    return joined
 
 
 @router.delete(

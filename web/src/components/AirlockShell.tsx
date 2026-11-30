@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
 import { AirlockLoginPage } from "@/components/AirlockLoginPage";
-import { AuthGateModal } from "@/components/AuthGateModal";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
@@ -112,16 +111,23 @@ export function AirlockShell({ activeSection = "overview" }: { activeSection?: A
 function SessionsRdpAndShareToolbox() {
   const { t } = useLanguage();
   const [rdpOpen, setRdpOpen] = useState(false);
-  const [vendorEmail, setVendorEmail] = useState("vendor@siemens-partner.eu");
+  const [targetSessionId, setTargetSessionId] = useState("ast:scada-hmi");
+  const [vendorEmail, setVendorEmail] = useState("");
   const [issuedShare, setIssuedShare] = useState<GuestShareStatus | null>(null);
   const [shareError, setShareError] = useState("");
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   const handleIssueShare = async (e: React.FormEvent) => {
     e.preventDefault();
     setShareError("");
+    setCopiedInvite(false);
+    if (!vendorEmail.trim()) {
+      setShareError("Enter the external vendor email address.");
+      return;
+    }
     try {
       const share = await createGuestShare({
-        session_id: "SES-SCADA-001",
+        session_id: targetSessionId.trim() || "ast:scada-hmi",
         vendor_email: vendorEmail.trim(),
         ttl_seconds: 1800,
       });
@@ -129,6 +135,15 @@ function SessionsRdpAndShareToolbox() {
     } catch {
       setShareError("Sign in as Admin/Operator to issue single-use guest share links.");
     }
+  };
+
+  const copyVendorInvite = () => {
+    if (!issuedShare) return;
+    const shareUrl = `${window.location.origin}/share/${issuedShare.share_id}`;
+    void navigator.clipboard?.writeText(
+      `Eigenia Airlock Vendor Pass\nURL: ${shareUrl}\n6-Digit Code: ${issuedShare.verification_code}`
+    );
+    setCopiedInvite(true);
   };
 
   return (
@@ -175,6 +190,12 @@ function SessionsRdpAndShareToolbox() {
           <CardContent className="gap-3">
             <form onSubmit={handleIssueShare} className="flex flex-wrap items-center gap-2">
               <Input
+                value={targetSessionId}
+                onChange={(e) => setTargetSessionId(e.target.value)}
+                placeholder="Target Asset / Session ID"
+                className="w-40 font-mono text-xs"
+              />
+              <Input
                 value={vendorEmail}
                 onChange={(e) => setVendorEmail(e.target.value)}
                 placeholder="vendor@partner.eu"
@@ -185,15 +206,20 @@ function SessionsRdpAndShareToolbox() {
               </Button>
             </form>
             {issuedShare && (
-              <div className="flex flex-col gap-1 rounded border border-hairline bg-canvas p-3 text-xs">
-                <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-2 rounded border border-hairline bg-canvas p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
                   <Link
                     href={`/share/${issuedShare.share_id}`}
                     className="font-mono font-semibold text-dutchOrange underline"
                   >
                     /share/{issuedShare.share_id}
                   </Link>
-                  <Badge variant="success">Code: {issuedShare.verification_code}</Badge>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="success">Code: {issuedShare.verification_code}</Badge>
+                    <Button type="button" size="sm" variant="outline" onClick={copyVendorInvite}>
+                      {copiedInvite ? "Copied" : "Copy Invite"}
+                    </Button>
+                  </div>
                 </div>
                 <span className="text-muted">Single-use · {issuedShare.vendor_email}</span>
               </div>
@@ -209,7 +235,7 @@ function SessionsRdpAndShareToolbox() {
 function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSection }) {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-  const { principal, openLoginModal, signOut } = useAuth();
+  const { principal, signOut } = useAuth();
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
 
   const healthQuery = useHealthQuery();
@@ -288,7 +314,6 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             {renderGraph()}
             {renderBoard()}
             <SessionSearchPanel />
-            <SentinelSandbox />
           </div>
         );
     }
@@ -379,9 +404,11 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="outline" size="sm" onClick={openLoginModal}>
-                  <LogIn className="size-3.5" data-icon="inline-start" />
-                  {t("signIn")}
+                <Button asChild type="button" variant="outline" size="sm">
+                  <Link href="/login">
+                    <LogIn className="size-3.5" data-icon="inline-start" />
+                    {t("signIn")}
+                  </Link>
                 </Button>
               )}
             </div>
@@ -406,7 +433,6 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             ))}
           </nav>
         </header>
-        <AuthGateModal />
 
         <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 py-6">
           <section className="grid gap-4 md:grid-cols-3">

@@ -15,10 +15,7 @@ interface AuthContextValue {
   loading: boolean;
   authEnforced: boolean;
   requiresSignIn: boolean;
-  loginModalOpen: boolean;
   mfaStepUpRequired: boolean;
-  openLoginModal: () => void;
-  closeLoginModal: () => void;
   signIn: (username: string, password: string, totpCode?: string) => Promise<LoginResponse>;
   signOut: () => Promise<void>;
   refreshPrincipal: () => Promise<void>;
@@ -30,7 +27,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [principal, setPrincipal] = useState<AuthPrincipal | null>(null);
   const [authEnforced, setAuthEnforced] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [mfaStepUpRequired, setMfaStepUpRequired] = useState(false);
 
   const refreshPrincipal = useCallback(async () => {
@@ -53,7 +49,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshPrincipal();
     const handleUnauthorized = () => {
       setPrincipal(null);
-      setLoginModalOpen(true);
+      const path = window.location.pathname;
+      if (path !== "/login" && !path.startsWith("/share/")) {
+        window.location.assign("/login");
+      }
     };
     window.addEventListener("airlock:unauthorized", handleUnauthorized);
     return () => window.removeEventListener("airlock:unauthorized", handleUnauthorized);
@@ -66,7 +65,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return res;
     }
     setMfaStepUpRequired(false);
-    setLoginModalOpen(false);
     await refreshPrincipal();
     return res;
   };
@@ -90,13 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         authEnforced,
         requiresSignIn,
-        loginModalOpen,
         mfaStepUpRequired,
-        openLoginModal: () => setLoginModalOpen(true),
-        closeLoginModal: () => {
-          setMfaStepUpRequired(false);
-          setLoginModalOpen(false);
-        },
         signIn,
         signOut,
         refreshPrincipal,

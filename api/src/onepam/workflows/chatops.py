@@ -61,3 +61,50 @@ class ChatOpsDispatcher:
         except Exception as exc:  # noqa: BLE001
             print(f"[onepam-api] ChatOps webhook dispatch failed: {exc}", file=sys.stderr)
             return False
+
+    async def dispatch_session_alert(
+        self,
+        url: str,
+        *,
+        session_id: str,
+        operator: str,
+        zone: str,
+        phase: str,
+        reason: str,
+        countdown_sec: int = 0,
+    ) -> bool:
+        """Send signed OT dual-warning / soft-exit / freeze notice to authorizers."""
+        if not url.strip():
+            return False
+        payload = {
+            "brand": "Eigenia Airlock",
+            "title": f"OT Session Guard ({phase}) · {session_id} [{zone}]",
+            "session_id": session_id,
+            "operator": operator,
+            "zone": zone,
+            "phase": phase,
+            "countdown_sec": countdown_sec,
+            "reason": reason,
+            "actions": [
+                {"id": "pause_exit", "style": "primary", "session_id": session_id},
+                {"id": "unlock", "style": "default", "session_id": session_id},
+                {"id": "emergency_stop", "style": "danger", "session_id": session_id},
+            ],
+        }
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "X-Airlock-Signature": self.sign_body(raw),
+        }
+
+        async def _send() -> None:
+            async with httpx.AsyncClient(timeout=5.0, verify=self.verify_ssl) as client:
+                resp = await client.post(url, content=raw, headers=headers)
+                resp.raise_for_status()
+
+        try:
+            await async_retry(_send, max_attempts=3, operation_name="chatops_session_alert")
+            return True
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-api] ChatOps session alert failed: {exc}", file=sys.stderr)
+            return False

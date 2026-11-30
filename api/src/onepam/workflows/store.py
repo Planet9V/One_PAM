@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import asyncpg
 
+from onepam.sentinel.session_guard import is_ot_zone
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, JITRequestOut, WorkflowDefinition
 
 WORKFLOW_SCHEMA_STATEMENTS: tuple[str, ...] = (
@@ -78,7 +79,7 @@ def _default_workflows() -> list[WorkflowDefinition]:
                     "id": "n4",
                     "type": "airlockWorkflow",
                     "position": {"x": 820, "y": 80},
-                    "data": {"label": "Auto-Kill & Rotate Secret", "stage": "enforce"},
+                    "data": {"label": "Soft Exit Countdown & Rotate Secret", "stage": "enforce"},
                 },
             ],
             edges=[
@@ -132,6 +133,7 @@ class WorkflowStore:
             w.id: w for w in _default_workflows()
         }
         self._requests: dict[str, JITRequestOut] = {}
+        self._warned_requests: set[str] = set()
 
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach shared PostgreSQL pool."""
@@ -384,23 +386,47 @@ class WorkflowStore:
         *,
         koko_active_sessions: dict[str, dict[str, str]] | None = None,
         koko_kill_queue: set[str] | None = None,
+        soft_exit_grace_seconds: int = 60,
         now_ts: int | None = None,
     ) -> dict[str, object]:
-        """Expire elapsed JIT grants, persist status, and queue KoKo ``kill-session``."""
-        expired_ids = self.expire_stale_requests(now_ts=now_ts)
+        """Warn before OT expiry and queue soft exits (never blind OT hard kills)."""
+        ts = now_ts if now_ts is not None else int(time.time())
+        warned_ids: list[str] = []
+        soft_exit_session_ids: list[str] = []
         killed_sessions: list[str] = []
+
+        # Phase 1: Issue pre-expiry warnings on OT grants within 120 seconds of expiry
+        for req_id, req in list(self._requests.items()):
+            if (
+                req.status == "approved"
+                and req.expires_at is not None
+                and is_ot_zone(req.zone)
+                and 0 < (req.expires_at - ts) <= 120
+                and req_id not in self._warned_requests
+            ):
+                self._warned_requests.add(req_id)
+                warned_ids.append(req_id)
+
+        # Phase 2: Reap elapsed grants; OT zones transition through soft-exit rather than blind kill
+        expired_ids = self.expire_stale_requests(now_ts=ts)
         for req_id in expired_ids:
             req = self._requests[req_id]
             try:
                 await self.persist_request(req)
             except Exception as exc:  # noqa: BLE001
                 print(f"[onepam-jit] Persist expired grant skipped: {exc}", file=sys.stderr)
-            if koko_active_sessions and koko_kill_queue is not None:
+            if koko_active_sessions:
                 for sid, meta in list(koko_active_sessions.items()):
                     if meta.get("user") == req.requester and meta.get("asset") == req.asset_id:
-                        koko_kill_queue.add(sid)
-                        killed_sessions.append(sid)
+                        if is_ot_zone(req.zone):
+                            soft_exit_session_ids.append(sid)
+                        elif koko_kill_queue is not None:
+                            koko_kill_queue.add(sid)
+                            killed_sessions.append(sid)
         return {
+            "warned_request_ids": warned_ids,
             "expired_request_ids": expired_ids,
+            "soft_exit_session_ids": soft_exit_session_ids,
+            "soft_exit_grace_seconds": soft_exit_grace_seconds,
             "killed_session_ids": killed_sessions,
         }

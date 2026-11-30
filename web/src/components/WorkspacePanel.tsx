@@ -62,8 +62,8 @@ export function WorkspacePanel() {
   return (
     <AirlockPanel
       icon={<Terminal className="size-4 text-dutchOrange" />}
-      title="Protected ltree Assets, Vault & 4 Single-Use Access Modes"
-      description="Single-tenant PostgreSQL ltree zones connected to KoKo SSH/RDP/DB gateway with AES-256-GCM envelope credentials and atomic 1-use tokens."
+      title="Protected Assets & Single-Use Access"
+      description="Zone-isolated infrastructure targets protected by envelope credentials and ephemeral 1-use access passes."
       badges={<Badge variant="success">4 Single-Use Modes · AES-256-GCM</Badge>}
     >
       <div className="grid gap-6 lg:grid-cols-12">
@@ -127,7 +127,7 @@ export function WorkspacePanel() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="connection_token">1. Single-Use Token (JMS-...)</SelectItem>
+                  <SelectItem value="connection_token">1. Single-Use Access Pass</SelectItem>
                   <SelectItem value="break_glass_rotate">2. Break-Glass Auto-Rotate</SelectItem>
                   <SelectItem value="ephemeral_ssh_ca">3. Ephemeral SSH CA Cert</SelectItem>
                   <SelectItem value="guest_share_link">4. Audited Vendor Share</SelectItem>
@@ -236,7 +236,7 @@ export function WorkspacePanel() {
       ) : (
         <div className="mt-4 flex items-center justify-between rounded-md border border-hairline bg-subtle p-3">
           <span className="text-xs text-secondary">
-            Active-Sentinel WebSocket Sandbox ({selectedAssetId})
+            Live Session ({selectedAssetId})
           </span>
           <Button
             type="button"

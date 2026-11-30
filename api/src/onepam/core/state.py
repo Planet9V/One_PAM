@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from onepam.policies.store import PolicyStore
     from onepam.sentinel.copilot import OperatorCopilot
     from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
+    from onepam.sentinel.session_guard import SessionGuardStateMachine
     from onepam.storage.service import StorageService
     from onepam.workflows.store import WorkflowStore
 
@@ -60,6 +61,8 @@ class AirlockState:
     koko_kill_queue: set[str] = field(default_factory=set)
     koko_registrations: list[dict[str, object]] = field(default_factory=list)
     koko_active_sessions: dict[str, dict[str, str]] = field(default_factory=dict)
+    active_session_guards: dict[str, SessionGuardStateMachine] = field(default_factory=dict)
+    session_alerts: list[dict[str, object]] = field(default_factory=list)
 
 
 def get_airlock_state(request: Request) -> AirlockState:

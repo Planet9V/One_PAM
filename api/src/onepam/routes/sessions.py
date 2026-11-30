@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 import sys
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
-from onepam.auth.rbac import require_permission
+from onepam.auth.rbac import Principal, require_permission
 from onepam.core.state import StateDep
 from onepam.search.models import SessionDetailOut, SessionIngestIn, SessionSummaryOut
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
+ApproveDep = Annotated[Principal, Depends(require_permission("jit:decide"))]
+
+
+class EmergencyStopIn(BaseModel):
+    """Authorizer confirmation payload for halting an active OT/IT session."""
+
+    confirm_ot_kill: bool = False
+    reason: str = Field(min_length=3, max_length=300)
 
 
 @router.get(
@@ -65,3 +75,81 @@ async def get_session_detail(
     if detail is None:
         raise HTTPException(status_code=404, detail="Session not found")
     return detail
+
+
+@router.post("/{session_id}/pause-exit")
+async def pause_session_soft_exit(
+    session_id: str,
+    state: StateDep,
+    principal: ApproveDep,
+    extra_seconds: int = Query(default=60, ge=15, le=300),
+) -> dict[str, object]:
+    """Allow an authorizer to pause an OT soft-exit countdown once (+60s default)."""
+    guard = state.active_session_guards.get(session_id)
+    if guard is None:
+        raise HTTPException(status_code=404, detail="Active session guard not found")
+    try:
+        transition = guard.authorizer_pause_exit(extra_seconds=extra_seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await state.audit_service.record_event(
+        event_category="governance",
+        actor=principal.username,
+        zone=guard.zone,
+        action="PAUSE_SOFT_EXIT",
+        target=session_id,
+        payload={"extra_seconds": extra_seconds, "extensions_used": guard.extensions_used},
+    )
+    return transition.model_dump()
+
+
+@router.post("/{session_id}/unlock")
+async def unlock_frozen_session(
+    session_id: str,
+    state: StateDep,
+    principal: ApproveDep,
+) -> dict[str, object]:
+    """Unlock a frozen OT session after 4-eyes / TOTP verification."""
+    guard = state.active_session_guards.get(session_id)
+    if guard is None:
+        raise HTTPException(status_code=404, detail="Active session guard not found")
+    transition = guard.authorizer_unlock()
+    await state.audit_service.record_event(
+        event_category="governance",
+        actor=principal.username,
+        zone=guard.zone,
+        action="UNLOCK_SESSION",
+        target=session_id,
+        payload={"operator": guard.operator},
+    )
+    return transition.model_dump()
+
+
+@router.post("/{session_id}/emergency-stop")
+async def emergency_stop_session(
+    session_id: str,
+    payload: EmergencyStopIn,
+    state: StateDep,
+    principal: ApproveDep,
+) -> dict[str, object]:
+    """Explicit authorizer-confirmed emergency stop (requires confirm_ot_kill in OT)."""
+    guard = state.active_session_guards.get(session_id)
+    if guard is None:
+        raise HTTPException(status_code=404, detail="Active session guard not found")
+    try:
+        transition = guard.authorizer_emergency_stop(
+            confirm_ot_kill=payload.confirm_ot_kill,
+            reason=payload.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    state.koko_kill_queue.add(session_id)
+    await state.audit_service.record_event(
+        event_category="sentinel",
+        actor=principal.username,
+        zone=guard.zone,
+        action="EMERGENCY_STOP",
+        target=session_id,
+        payload={"reason": payload.reason, "confirm_ot_kill": payload.confirm_ot_kill},
+    )
+    return transition.model_dump()

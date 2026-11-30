@@ -9,6 +9,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from onepam.sentinel.deobfuscator import evaluate_tier1a
+from onepam.sentinel.session_guard import is_ot_zone
 from onepam.sentinel.vector_guard import ThreatVectorGuard
 
 
@@ -128,7 +129,7 @@ class BoundedSequenceMonitor:
 
         if (
             break_glass_safe_mode
-            and zone.strip().lower() in ("ot-scada", "ot-dmz", "scada")
+            and is_ot_zone(zone)
             and final_action == "AUTO_KILL"
         ):
             final_action = "STEP_UP"
@@ -255,7 +256,7 @@ class BoundedSequenceMonitor:
 
         # OT-SCADA safe-mode: LLM output alone never hard-kills a physical plant session
         if (
-            zone.strip().lower() in ("ot-scada", "ot-dmz", "scada")
+            is_ot_zone(zone)
             and base.recommended_action != "AUTO_KILL"
             and merged_action == "AUTO_KILL"
         ):

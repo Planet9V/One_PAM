@@ -8,6 +8,7 @@ import {
   Columns3,
   Download,
   GitBranch,
+  KeyRound,
   Pencil,
   Plus,
   RotateCcw,
@@ -52,7 +53,9 @@ import {
   CardStatus,
   ClientBlueprintBundle,
   ColumnId,
+  createGuestShare,
   exportClientBlueprint,
+  GuestShareStatus,
   importClientBlueprint,
   SentinelPolicy,
 } from "@/lib/api";
@@ -79,6 +82,12 @@ export function OnboardingKanbanBoard({
   const [importError, setImportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [vendorPassCard, setVendorPassCard] = useState<BoardCard | null>(null);
+  const [vendorEmail, setVendorEmail] = useState("");
+  const [vendorTtl, setVendorTtl] = useState("3600");
+  const [issuedVendorPass, setIssuedVendorPass] = useState<GuestShareStatus | null>(null);
+  const [vendorPassError, setVendorPassError] = useState<string | null>(null);
+  const [vendorPassCopied, setVendorPassCopied] = useState(false);
 
   const upsertCard = useUpsertBoardCardMutation();
   const deleteCard = useDeleteBoardCardMutation();
@@ -381,13 +390,35 @@ export function OnboardingKanbanBoard({
 
                         <div className="flex flex-wrap gap-1">
                           <CardStatusBadge status={card.status} />
-                          <PolicyBadge policy={card.sentinel_policy} />
+                          {card.sentinel_policy !== "OBSERVE" && (
+                            <PolicyBadge policy={card.sentinel_policy} />
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-1 border-t border-hairline pt-2 font-mono text-[10px] text-muted">
                           <span>{card.zone}</span>
                           <span>{card.protocol}</span>
                         </div>
+
+                        {col.id === "assets" &&
+                          (card.status === "active" || card.status === "configured") && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 justify-center text-[11px]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setVendorPassCard(card);
+                                setIssuedVendorPass(null);
+                                setVendorPassError(null);
+                                setVendorPassCopied(false);
+                              }}
+                            >
+                              <KeyRound className="size-3" data-icon="inline-start" />
+                              Vendor Pass
+                            </Button>
+                          )}
                       </div>
                     );
                   })}
@@ -564,6 +595,102 @@ export function OnboardingKanbanBoard({
               {t("applyBlueprint")}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(vendorPassCard)}
+        onOpenChange={(open) => {
+          if (!open) setVendorPassCard(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Issue 1-Use Vendor Pass</DialogTitle>
+            <DialogDescription>
+              {vendorPassCard ? `${vendorPassCard.title} · ${vendorPassCard.zone}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {vendorPassCard && (
+            <div className="flex flex-col gap-3">
+              <Field>
+                <FieldLabel>Vendor Email</FieldLabel>
+                <Input
+                  value={vendorEmail}
+                  onChange={(e) => setVendorEmail(e.target.value)}
+                  placeholder="technician@oem-vendor.com"
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Access Window</FieldLabel>
+                <Select value={vendorTtl} onValueChange={setVendorTtl}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1800">30 minutes</SelectItem>
+                    <SelectItem value="3600">60 minutes</SelectItem>
+                    <SelectItem value="7200">2 hours</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              {vendorPassError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{vendorPassError}</AlertDescription>
+                </Alert>
+              )}
+              {issuedVendorPass && (
+                <div className="flex flex-col gap-2 rounded-md border border-hairline bg-subtle p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-dutchOrange">
+                      /share/{issuedVendorPass.share_id}
+                    </span>
+                    <Badge variant="success">PIN: {issuedVendorPass.verification_code}</Badge>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const shareUrl = `${window.location.origin}/share/${issuedVendorPass.share_id}`;
+                      void navigator.clipboard?.writeText(
+                        `Eigenia Airlock Vendor Pass\nAsset: ${vendorPassCard.title}\nURL: ${shareUrl}\n6-Digit PIN: ${issuedVendorPass.verification_code}`
+                      );
+                      setVendorPassCopied(true);
+                    }}
+                  >
+                    {vendorPassCopied ? "Copied Invite" : "Copy Invite"}
+                  </Button>
+                </div>
+              )}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setVendorPassCard(null)}>
+                  {t("cancel")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!vendorEmail.trim()}
+                  onClick={() => {
+                    setVendorPassError(null);
+                    setVendorPassCopied(false);
+                    void createGuestShare({
+                      session_id: vendorPassCard.graph_node_id || vendorPassCard.id,
+                      vendor_email: vendorEmail.trim(),
+                      ttl_seconds: Number(vendorTtl) || 3600,
+                    })
+                      .then((res) => setIssuedVendorPass(res))
+                      .catch((err) =>
+                        setVendorPassError(
+                          err instanceof Error ? err.message : "Sign in required to issue vendor passes"
+                        )
+                      );
+                  }}
+                >
+                  Generate 6-Digit PIN
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </AirlockPanel>

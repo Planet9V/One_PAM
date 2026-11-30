@@ -109,7 +109,24 @@ def test_assets_vault_and_four_single_use_modes_end_to_end() -> None:
         )
         assert issued.status_code == 200
         tok = issued.json()["token_id"]
-        assert issued.json()["one_time_ssh_password"].startswith("JMS-")
+        assert issued.json()["one_time_ssh_password"].startswith("AL-")
+
+        # Ensure backward KoKo compatibility with legacy JMS- prefix on consume
+        issued_legacy = client.post(
+            "/api/v1/single-use/issue",
+            json={
+                "username": "marco",
+                "asset_id": "ast:pg-core",
+                "account_id": "ast:pg-core:pg_sre_jit",
+                "protocol": "PostgreSQL 18",
+                "mode": "connection_token",
+            },
+        )
+        legacy_consume = client.post(
+            "/api/v1/single-use/consume",
+            json={"token_id": f"JMS-{issued_legacy.json()['token_id']}"},
+        )
+        assert legacy_consume.status_code == 200
 
         first_use = client.post("/api/v1/single-use/consume", json={"token_id": tok})
         assert first_use.status_code == 200

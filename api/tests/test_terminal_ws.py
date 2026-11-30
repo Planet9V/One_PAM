@@ -72,7 +72,7 @@ def test_websocket_terminal_monitors_commands_and_kills_exfiltration() -> None:
         ) as ws:
             banner = ws.receive_json()
             assert banner["type"] == "output"
-            assert "Eigenia Airlock Active-Sentinel Terminal" in banner["ansi"]
+            assert "Eigenia Airlock Session" in banner["ansi"]
 
             ws.send_json({"type": "command", "command": "whoami"})
             safe = ws.receive_json()

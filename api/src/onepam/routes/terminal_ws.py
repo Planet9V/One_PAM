@@ -18,6 +18,8 @@ from onepam.routes.board import spawn_sentinel_incident_card
 from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.sequence_monitor import SequenceEventInput
+from onepam.sentinel.session_guard import SessionGuardStateMachine, is_ot_zone
+from onepam.workflows.chatops import ChatOpsDispatcher
 
 router = APIRouter(tags=["terminal-ws"])
 
@@ -197,12 +199,17 @@ async def interactive_terminal_ws(
         else "SANDBOX"
     )
     banner = (
-        "\x1b[1;36mEigenia Airlock Active-Sentinel Terminal\x1b[0m\r\n"
+        "\x1b[1;36mEigenia Airlock Session\x1b[0m\r\n"
         f"Session: {session_id} | Zone: {zone} | Asset: {asset_id} "
         f"| Operator: {effective_operator} | Mode: {mode_label}\r\n"
-        "Type commands cleanly below. Destructive commands trigger Tier-1/2 Sentinel.\r\n"
         "airlock$ "
     )
+    guard = SessionGuardStateMachine(
+        session_id=session_id,
+        zone=zone,
+        operator=effective_operator,
+    )
+    state.active_session_guards[session_id] = guard
     cast_frames: list[tuple[float, str]] = [(0.0, banner)]
     events_log: list[SessionEventIn] = []
     seq_inputs: list[SequenceEventInput] = []
@@ -214,6 +221,7 @@ async def interactive_terminal_ws(
             "ansi": banner,
             "risk_score": 0,
             "action": "OBSERVE",
+            "guard_phase": guard.phase,
             "mitre_tactics": [],
             "reasons": [],
         }
@@ -222,30 +230,20 @@ async def interactive_terminal_ws(
     try:
         while True:
             raw = await websocket.receive_text()
+            msg_type = "command"
             cmd = raw
             try:
                 parsed = json.loads(raw)
                 if isinstance(parsed, dict):
+                    msg_type = str(parsed.get("type", "command"))
                     cmd = str(parsed.get("command", ""))
             except json.JSONDecodeError:
                 pass
 
             cmd = cmd.strip()
-            if not cmd:
-                await websocket.send_json(
-                    {
-                        "type": "output",
-                        "ansi": "\r\nairlock$ ",
-                        "risk_score": 0,
-                        "action": "OBSERVE",
-                        "mitre_tactics": [],
-                        "reasons": [],
-                    }
-                )
-                continue
-
-            if cmd.lower() in {"exit", "quit"}:
-                bye = f"\r\n\x1b[32mClosing session {session_id}.\x1b[0m\r\n"
+            if msg_type == "safe_exit" or cmd.lower() in {"exit", "quit", "safe_exit"}:
+                guard.request_safe_exit()
+                bye = f"\r\n\x1b[32mClosing session {session_id} safely.\x1b[0m\r\n"
                 cast_frames.append((time.time() - start_ts, bye))
                 await websocket.send_json(
                     {
@@ -253,11 +251,30 @@ async def interactive_terminal_ws(
                         "ansi": bye,
                         "risk_score": 0,
                         "action": "OBSERVE",
+                        "guard_phase": "CLEAN_DISCONNECT",
                         "mitre_tactics": [],
                         "reasons": [],
                     }
                 )
                 await websocket.close(code=1000)
+                break
+
+            if not cmd:
+                await websocket.send_json(
+                    {
+                        "type": "output",
+                        "ansi": "\r\nairlock$ ",
+                        "risk_score": 0,
+                        "action": "OBSERVE",
+                        "guard_phase": guard.phase,
+                        "mitre_tactics": [],
+                        "reasons": [],
+                    }
+                )
+                continue
+
+            if guard.phase == "EMERGENCY_STOP":
+                await websocket.close(code=4003)
                 break
 
             cmd_decision, cmd_rule = state.policy_store.evaluate_command_filters(cmd, zone=zone)
@@ -273,13 +290,14 @@ async def interactive_terminal_ws(
                         "ansi": deny_msg,
                         "risk_score": 85,
                         "action": "STEP_UP",
+                        "guard_phase": guard.phase,
                         "mitre_tactics": ["T1070"],
                         "reasons": [f"CommandFilterACL deny rule: {cmd_rule}"],
                     }
                 )
                 continue
 
-            break_glass_mode = zone == "ot-scada"
+            break_glass_mode = is_ot_zone(zone)
             try:
                 assessment, normalized, _ = evaluate_tier1a(
                     cmd,
@@ -322,7 +340,42 @@ async def interactive_terminal_ws(
                 elif risk_score >= 70 and _ACTION_RANK.get(action, 0) < _ACTION_RANK["STEP_UP"]:
                     action = "STEP_UP"
 
-            if action == "AUTO_KILL":
+            transition = guard.evaluate_command(
+                risk_score=risk_score,
+                action=action,
+                reason=reasons[0] if reasons else "",
+            )
+
+            if transition.notify_authorizer:
+                alert_entry = {
+                    "session_id": session_id,
+                    "operator": effective_operator,
+                    "zone": zone,
+                    "phase": transition.phase,
+                    "countdown_sec": transition.countdown_sec,
+                    "risk_score": risk_score,
+                    "reason": transition.reason,
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                }
+                state.session_alerts.append(alert_entry)
+                if len(state.session_alerts) > 100:
+                    del state.session_alerts[:-100]
+                if state.settings.chatops_webhook_url:
+                    dispatcher = ChatOpsDispatcher(
+                        signing_secret=state.settings.master_key,
+                        verify_ssl=state.settings.verify_ssl,
+                    )
+                    await dispatcher.dispatch_session_alert(
+                        state.settings.chatops_webhook_url,
+                        session_id=session_id,
+                        operator=effective_operator,
+                        zone=zone,
+                        phase=transition.phase,
+                        reason=transition.reason,
+                        countdown_sec=transition.countdown_sec,
+                    )
+
+            if transition.allow_hard_kill:
                 killed = True
                 kill_ansi = (
                     f"\r\n$ {cmd}\r\n"
@@ -363,12 +416,68 @@ async def interactive_terminal_ws(
                         "ansi": kill_ansi,
                         "risk_score": risk_score,
                         "action": "AUTO_KILL",
+                        "guard_phase": transition.phase,
                         "mitre_tactics": mitres,
                         "reasons": reasons,
                     }
                 )
                 await websocket.close(code=4003)
                 break
+
+            ot_hold_phases = {"DUAL_WARNING", "GRACEFUL_EXIT_COUNTDOWN", "STEP_UP_FREEZE"}
+            if transition.input_locked or (
+                guard.ot_safe_mode and transition.phase in ot_hold_phases and risk_score >= 70
+            ):
+                hold_label = "OT SESSION FROZEN" if transition.input_locked else "OT SAFE-MODE HOLD"
+                hold_ansi = (
+                    f"\r\n$ {cmd}\r\n"
+                    f"\x1b[1;35m[{hold_label}] {transition.reason}\r\n"
+                    "Connection kept alive for physical safety; "
+                    "authorizer notified.\x1b[0m\r\nairlock$ "
+                )
+                cast_frames.append((time.time() - start_ts, hold_ansi))
+                events_log.append(
+                    SessionEventIn(
+                        seq_num=seq_num,
+                        event_type="sentinel",
+                        occurred_at=datetime.now(UTC),
+                        content=cmd,
+                        output_excerpt=transition.reason[:240],
+                        risk_score=risk_score,
+                        mitre_tactic=mitres[0] if mitres else "T1059",
+                        sentinel_action="STEP_UP",
+                    )
+                )
+                await state.audit_service.record_event(
+                    event_category="sentinel",
+                    actor=effective_operator,
+                    zone=zone,
+                    action=transition.phase,
+                    target=session_id,
+                    payload={"command": cmd[:200], "risk_score": risk_score, "mitre": mitres},
+                )
+                frame_type = (
+                    "frozen"
+                    if transition.phase == "STEP_UP_FREEZE"
+                    else "graceful_exit"
+                    if transition.phase == "GRACEFUL_EXIT_COUNTDOWN"
+                    else "dual_warning"
+                )
+                await websocket.send_json(
+                    {
+                        "type": frame_type,
+                        "ansi": hold_ansi,
+                        "risk_score": risk_score,
+                        "action": transition.action,
+                        "guard_phase": transition.phase,
+                        "countdown_sec": transition.countdown_sec,
+                        "input_locked": transition.input_locked,
+                        "dual_warning": transition.notify_authorizer,
+                        "mitre_tactics": mitres,
+                        "reasons": reasons,
+                    }
+                )
+                continue
 
             if ssh_proxy is not None and ssh_proxy.connected:
                 try:
@@ -408,6 +517,7 @@ async def interactive_terminal_ws(
                     "ansi": frame_ansi,
                     "risk_score": risk_score,
                     "action": action,
+                    "guard_phase": transition.phase,
                     "mitre_tactics": mitres,
                     "reasons": reasons,
                 }
@@ -415,6 +525,7 @@ async def interactive_terminal_ws(
     except WebSocketDisconnect:
         pass
     finally:
+        state.active_session_guards.pop(session_id, None)
         if ssh_proxy is not None:
             await ssh_proxy.close()
         await _finalize_terminal_session(

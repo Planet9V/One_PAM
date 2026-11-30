@@ -6,6 +6,7 @@ import base64
 import re
 
 from onepam.sentinel.rules import SentinelAssessment, evaluate_command_risk
+from onepam.sentinel.session_guard import is_ot_zone
 
 _BASE64_PIPE_RE = re.compile(
     r"""(?:echo|printf)\s+["']?([A-Za-z0-9+/=]{8,})["']?\s*\|\s*base64\s+(?:-d|--decode)""",
@@ -96,7 +97,7 @@ def evaluate_tier1a(
 
     if (
         break_glass_safe_mode
-        and zone.strip().lower() in ("ot-scada", "ot-dmz", "scada")
+        and is_ot_zone(zone)
         and action == "AUTO_KILL"
     ):
         action = "STEP_UP"

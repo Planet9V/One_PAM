@@ -149,7 +149,7 @@ class SingleUseAccessManager:
         for row in rows:
             tok = SingleUseTokenOut(
                 token_id=row["token_id"],
-                one_time_ssh_password=f"JMS-{row['token_id']}",
+                one_time_ssh_password=f"AL-{row['token_id']}",
                 mode=row["mode"],
                 username=row["principal"],
                 asset_id=row["asset_id"],
@@ -175,7 +175,7 @@ class SingleUseAccessManager:
 
         record = SingleUseTokenOut(
             token_id=token_id,
-            one_time_ssh_password=f"JMS-{token_id}",
+            one_time_ssh_password=f"AL-{token_id}",
             mode=payload.mode,
             username=payload.username,
             asset_id=payload.asset_id,
@@ -227,7 +227,7 @@ class SingleUseAccessManager:
             KeyError: If token does not exist.
             ValueError: If token is expired or already consumed.
         """
-        cleaned = token_id.removeprefix("JMS-")
+        cleaned = token_id.removeprefix("AL-").removeprefix("JMS-")
         record = self._tokens.get(cleaned)
         if record is None:
             raise KeyError("Single-use token not found")
@@ -284,7 +284,7 @@ class SingleUseAccessManager:
 
     def check_token(self, token_id: str) -> dict[str, Any]:
         """Inspect single-use token status without consuming it."""
-        cleaned = token_id.removeprefix("JMS-")
+        cleaned = token_id.removeprefix("AL-").removeprefix("JMS-")
         record = self._tokens.get(cleaned)
         if record is None:
             return {"valid": False, "reason": "not_found"}
