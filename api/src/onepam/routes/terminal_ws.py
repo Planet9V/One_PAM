@@ -1,0 +1,353 @@
+"""Interactive WebSocket terminal gateway guarded by Active 3-Tier AI Sentinel."""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+
+from onepam.core.state import AirlockState
+from onepam.search.models import SessionEventIn, SessionIngestIn
+from onepam.sentinel.deobfuscator import evaluate_tier1a
+from onepam.sentinel.sequence_monitor import SequenceEventInput
+
+router = APIRouter(tags=["terminal-ws"])
+
+_ACTION_RANK: dict[str, int] = {
+    "OBSERVE": 0,
+    "WARN": 1,
+    "STEP_UP": 2,
+    "AUTO_KILL": 3,
+}
+
+
+def _simulate_command_output(command: str, operator: str, asset_id: str, zone: str) -> str:
+    """Return deterministic airlocked sandbox output for interactive demonstration."""
+    stripped = command.strip()
+    lower = stripped.lower()
+    if lower in {"whoami", "id"}:
+        return f"uid=1000({operator}) gid=1000(airlock-ops) groups=1000({zone})"
+    if lower == "pwd":
+        return f"/var/airlock/{zone}/{asset_id}"
+    if lower.startswith("uname"):
+        return "Linux eigenia-airlock-sandbox 6.12.0-eu #1 SMP x86_64 GNU/Linux"
+    if lower.startswith("ls"):
+        return "audit_policy.json  healthcheck.sh  readonly_views.sql  service.status"
+    if lower.startswith("uptime"):
+        return "19:20:00 up 42 days,  3:14,  1 user,  load average: 0.14, 0.18, 0.11"
+    if lower.startswith("psql") or lower.startswith("select "):
+        return " airlock_status | zone\r\n----------------+---------\r\n VERIFIED_JIT   | " + zone
+    if lower.startswith("kubectl get"):
+        return (
+            "NAME                        READY   STATUS    RESTARTS   AGE\r\n"
+            "pam-enforcer-eu-west-7c9d   1/1     Running   0          14d"
+        )
+    return f"[sandbox:{asset_id}] executed cleanly: {stripped}"
+
+
+def _encode_cast_payload(
+    *,
+    session_id: str,
+    start_ts: float,
+    frames: list[tuple[float, str]],
+) -> bytes:
+    """Encode interactive terminal output into an Asciinema v2 `.cast` recording."""
+    header = json.dumps(
+        {
+            "version": 2,
+            "width": 100,
+            "height": 28,
+            "timestamp": int(start_ts),
+            "title": f"Eigenia Airlock {session_id}",
+        }
+    )
+    lines = [header]
+    for offset, text in frames:
+        lines.append(json.dumps([round(max(0.0, offset), 3), "o", text]))
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+async def _finalize_terminal_session(
+    *,
+    state: AirlockState,
+    session_id: str,
+    operator: str,
+    asset_id: str,
+    zone: str,
+    start_ts: float,
+    cast_frames: list[tuple[float, str]],
+    events_log: list[SessionEventIn],
+    killed: bool,
+) -> None:
+    """Persist Asciinema recording, hash-chained audit event, and searchable transcript."""
+    cast_bytes = _encode_cast_payload(
+        session_id=session_id,
+        start_ts=start_ts,
+        frames=cast_frames,
+    )
+    stored = state.storage_service.put_bytes(
+        object_key=f"recordings/{session_id}.cast",
+        data=cast_bytes,
+        content_type="application/x-asciinema",
+    )
+    if not events_log:
+        return
+
+    summary_prefix = "Sentinel AUTO_KILL terminated" if killed else "Interactive terminal session"
+    try:
+        await state.audit_service.record_event(
+            event_category="terminal",
+            actor=operator,
+            zone=zone,
+            action="terminal_session_killed" if killed else "terminal_session_closed",
+            target=session_id,
+            payload={
+                "asset_id": asset_id,
+                "events": len(events_log),
+                "recording_sha256": stored.sha256,
+            },
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] Audit record failed for terminal session: {exc}", file=sys.stderr)
+
+    try:
+        await state.search_store.ingest_session(
+            SessionIngestIn(
+                session_key=session_id[:64],
+                operator=operator,
+                identity_source="Airlock Live WebSocket",
+                asset_name=asset_id,
+                asset_zone=zone,
+                protocol="SSH/SFTP",
+                account_used=f"{operator}@airlock",
+                approval_mode="Single-Use + Active Sentinel",
+                started_at=datetime.fromtimestamp(start_ts, tz=UTC),
+                ended_at=datetime.now(UTC),
+                status="killed_by_sentinel" if killed else "closed",
+                summary=f"{summary_prefix} ({len(events_log)} commands) on {asset_id}",
+                recording_uri=stored.storage_uri,
+                recording_sha256=stored.sha256,
+                events=events_log,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] Search ingest skipped for terminal session: {exc}", file=sys.stderr)
+
+
+@router.websocket("/ws/terminal/{session_id}")
+async def interactive_terminal_ws(
+    websocket: WebSocket,
+    session_id: str,
+    zone: str = Query(default="eu-prod"),
+    asset_id: str = Query(default="ast:pg-core"),
+    operator: str = Query(default="admin"),
+    token_id: str | None = Query(default=None),
+) -> None:
+    """Serve an Active-Sentinel-monitored interactive terminal over WebSocket."""
+    state: AirlockState = websocket.app.state.airlock
+    await websocket.accept()
+
+    if token_id:
+        try:
+            await state.single_use.consume_token(token_id)
+        except (KeyError, ValueError) as exc:
+            await websocket.send_json(
+                {
+                    "type": "terminated",
+                    "ansi": f"\x1b[1;31m[SINGLE-USE REJECTED] {exc}\x1b[0m\r\n",
+                    "risk_score": 100,
+                    "action": "AUTO_KILL",
+                    "mitre_tactics": ["T1078"],
+                    "reasons": [str(exc)],
+                }
+            )
+            await websocket.close(code=4403)
+            return
+
+    start_ts = time.time()
+    banner = (
+        "\x1b[1;36mEigenia Airlock Active-Sentinel Terminal\x1b[0m\r\n"
+        f"Session: {session_id} | Zone: {zone} | Asset: {asset_id} | Operator: {operator}\r\n"
+        "Type commands cleanly below. Destructive commands trigger Tier-1/2 Sentinel.\r\n"
+        "airlock$ "
+    )
+    cast_frames: list[tuple[float, str]] = [(0.0, banner)]
+    events_log: list[SessionEventIn] = []
+    seq_inputs: list[SequenceEventInput] = []
+    killed = False
+
+    await websocket.send_json(
+        {
+            "type": "output",
+            "ansi": banner,
+            "risk_score": 0,
+            "action": "OBSERVE",
+            "mitre_tactics": [],
+            "reasons": [],
+        }
+    )
+
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            cmd = raw
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    cmd = str(parsed.get("command", ""))
+            except json.JSONDecodeError:
+                pass
+
+            cmd = cmd.strip()
+            if not cmd:
+                await websocket.send_json(
+                    {
+                        "type": "output",
+                        "ansi": "\r\nairlock$ ",
+                        "risk_score": 0,
+                        "action": "OBSERVE",
+                        "mitre_tactics": [],
+                        "reasons": [],
+                    }
+                )
+                continue
+
+            if cmd.lower() in {"exit", "quit"}:
+                bye = f"\r\n\x1b[32mClosing session {session_id}.\x1b[0m\r\n"
+                cast_frames.append((time.time() - start_ts, bye))
+                await websocket.send_json(
+                    {
+                        "type": "output",
+                        "ansi": bye,
+                        "risk_score": 0,
+                        "action": "OBSERVE",
+                        "mitre_tactics": [],
+                        "reasons": [],
+                    }
+                )
+                await websocket.close(code=1000)
+                break
+
+            break_glass_mode = zone == "ot-scada"
+            try:
+                assessment, normalized, _ = evaluate_tier1a(
+                    cmd,
+                    zone=zone,
+                    break_glass_safe_mode=break_glass_mode,
+                )
+            except ValueError:
+                continue
+
+            seq_num = len(events_log) + 1
+            seq_inputs.append(
+                SequenceEventInput(
+                    seq_num=seq_num,
+                    event_type="command",
+                    command=normalized,
+                    output_excerpt="",
+                )
+            )
+            seq_verdict = state.sequence_monitor.analyze_sequence(
+                events=seq_inputs[-15:],
+                zone=zone,
+                break_glass_safe_mode=break_glass_mode,
+            )
+
+            risk_score = max(assessment.risk_score, seq_verdict.risk_score)
+            action = assessment.recommended_action
+            if _ACTION_RANK.get(seq_verdict.recommended_action, 0) > _ACTION_RANK.get(action, 0):
+                action = seq_verdict.recommended_action
+
+            mitres = list(dict.fromkeys([*assessment.mitre_tactics, *seq_verdict.mitre_tactics]))
+            reasons = list(dict.fromkeys([*assessment.reasons, seq_verdict.rationale]))
+
+            if action == "AUTO_KILL":
+                killed = True
+                kill_ansi = (
+                    f"\r\n$ {cmd}\r\n"
+                    "\x1b[1;31m[SENTINEL AUTO_KILL] Session severed by Tier-1/2 Guard.\r\n"
+                    f"Risk: {risk_score}/100 | MITRE: {', '.join(mitres) or 'T1059'}\x1b[0m\r\n"
+                )
+                cast_frames.append((time.time() - start_ts, kill_ansi))
+                events_log.append(
+                    SessionEventIn(
+                        seq_num=seq_num,
+                        event_type="sentinel",
+                        occurred_at=datetime.now(UTC),
+                        content=cmd,
+                        output_excerpt=reasons[0] if reasons else "AUTO_KILL",
+                        risk_score=risk_score,
+                        mitre_tactic=mitres[0] if mitres else "T1059",
+                        sentinel_action="AUTO_KILL",
+                    )
+                )
+                await state.audit_service.record_event(
+                    event_category="sentinel",
+                    actor=operator,
+                    zone=zone,
+                    action="AUTO_KILL",
+                    target=session_id,
+                    payload={"command": cmd[:200], "risk_score": risk_score, "mitre": mitres},
+                )
+                await websocket.send_json(
+                    {
+                        "type": "terminated",
+                        "ansi": kill_ansi,
+                        "risk_score": risk_score,
+                        "action": "AUTO_KILL",
+                        "mitre_tactics": mitres,
+                        "reasons": reasons,
+                    }
+                )
+                await websocket.close(code=4003)
+                break
+
+            simulated = _simulate_command_output(cmd, operator, asset_id, zone)
+            sentinel_banner = ""
+            if action in {"WARN", "STEP_UP"}:
+                color = "33" if action == "WARN" else "35"
+                sentinel_banner = (
+                    f"\x1b[1;{color}m[SENTINEL {action}] Risk {risk_score}/100: "
+                    f"{reasons[0] if reasons else 'Elevated policy watch'}\x1b[0m\r\n"
+                )
+            frame_ansi = f"\r\n$ {cmd}\r\n{sentinel_banner}{simulated}\r\nairlock$ "
+            cast_frames.append((time.time() - start_ts, frame_ansi))
+            events_log.append(
+                SessionEventIn(
+                    seq_num=seq_num,
+                    event_type="command",
+                    occurred_at=datetime.now(UTC),
+                    content=cmd,
+                    output_excerpt=simulated[:240],
+                    risk_score=risk_score,
+                    mitre_tactic=mitres[0] if mitres else "",
+                    sentinel_action=action,
+                )
+            )
+            await websocket.send_json(
+                {
+                    "type": "output",
+                    "ansi": frame_ansi,
+                    "risk_score": risk_score,
+                    "action": action,
+                    "mitre_tactics": mitres,
+                    "reasons": reasons,
+                }
+            )
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await _finalize_terminal_session(
+            state=state,
+            session_id=session_id,
+            operator=operator,
+            asset_id=asset_id,
+            zone=zone,
+            start_ts=start_ts,
+            cast_frames=cast_frames,
+            events_log=events_log,
+            killed=killed,
+        )

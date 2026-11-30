@@ -30,12 +30,14 @@ from onepam.routes import (
     auth_router,
     board_router,
     graph_router,
+    koko_handshake_router,
     koko_router,
     mcp_router,
     search_router,
     sentinel_router,
     sessions_router,
     system_router,
+    terminal_ws_router,
     workflows_router,
 )
 from onepam.search.embedder import Qwen3Embedder
@@ -187,6 +189,7 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(assets_router)
     app.include_router(koko_router)
+    app.include_router(koko_handshake_router)
     app.include_router(graph_router)
     app.include_router(workflows_router)
     app.include_router(sentinel_router)
@@ -195,5 +198,6 @@ def create_app(
     app.include_router(board_router)
     app.include_router(sessions_router)
     app.include_router(search_router)
+    app.include_router(terminal_ws_router)
 
     return app

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AirlockTerminal } from "@/components/shared/AirlockTerminal";
 import { Clock, RefreshCw, Search, Sparkles, Terminal } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
@@ -294,6 +295,11 @@ export function SessionSearchPanel() {
                 </p>
               </div>
 
+              <AirlockTerminal
+                mode="replay"
+                sessionKey={activeTranscript.session_key}
+                events={activeTranscript.events}
+              />
               <div className="flex flex-col gap-2">
                 {activeTranscript.events.map((ev) => (
                   <div

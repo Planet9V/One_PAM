@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { AirlockTerminal } from "@/components/shared/AirlockTerminal";
 import { Key, Server, Terminal } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
@@ -33,6 +34,7 @@ export function WorkspacePanel() {
 
   const [mode, setMode] = useState<SingleUseMode>("connection_token");
   const [selectedAssetId, setSelectedAssetId] = useState("ast:pg-core");
+  const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
 
   const accounts = accountsQuery.data ?? [];
   const matchingAccount =
@@ -149,6 +151,16 @@ export function WorkspacePanel() {
                 >
                   Test Atomic Consume
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    setLiveSessionId(`ws-${Date.now().toString(36)}`)
+                  }
+                >
+                  <Terminal className="size-3.5" data-icon="inline-start" />
+                  Launch Live Terminal
+                </Button>
               </div>
               {issueSingleUse.data.ephemeral_cert && (
                 <p className="truncate font-mono text-[10px] text-success">
@@ -176,6 +188,35 @@ export function WorkspacePanel() {
           )}
         </div>
       </div>
+
+      {liveSessionId ? (
+        <div className="mt-4">
+          <AirlockTerminal
+            mode="live"
+            sessionId={liveSessionId}
+            zone={
+              (assetsQuery.data || []).find((a) => a.id === selectedAssetId)?.zone ?? "eu-prod"
+            }
+            assetId={selectedAssetId}
+            onClose={() => setLiveSessionId(null)}
+          />
+        </div>
+      ) : (
+        <div className="mt-4 flex items-center justify-between rounded-md border border-hairline bg-subtle p-3">
+          <span className="text-xs text-secondary">
+            Active-Sentinel WebSocket Sandbox ({selectedAssetId})
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setLiveSessionId(`ws-${Date.now().toString(36)}`)}
+          >
+            <Terminal className="size-3.5" data-icon="inline-start" />
+            Launch Live Terminal
+          </Button>
+        </div>
+      )}
     </AirlockPanel>
   );
 }

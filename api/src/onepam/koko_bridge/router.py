@@ -103,6 +103,14 @@ async def register_koko_terminal(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     terminal_id = str(uuid.uuid4())
+    entry = {
+        "id": terminal_id,
+        "name": payload.name,
+        "type": payload.type,
+        "comment": payload.comment,
+        "registered_at": datetime.now(UTC).isoformat(),
+    }
+    state.koko_registrations.append(entry)
     return {
         "id": terminal_id,
         "name": payload.name,

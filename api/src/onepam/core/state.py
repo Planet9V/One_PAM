@@ -52,6 +52,7 @@ class AirlockState:
     mcp_oauth: MCPOAuthManager
     audit_service: AuditChainService
     koko_kill_queue: set[str] = field(default_factory=set)
+    koko_registrations: list[dict[str, object]] = field(default_factory=list)
 
 
 def get_airlock_state(request: Request) -> AirlockState:
