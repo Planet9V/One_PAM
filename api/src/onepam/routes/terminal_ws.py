@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
 from onepam.core.state import AirlockState
+from onepam.koko_bridge.ssh_proxy import SSHTargetProxy, resolve_ssh_target
 from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.sequence_monitor import SequenceEventInput
@@ -182,10 +183,21 @@ async def interactive_terminal_ws(
             return
 
     start_ts = time.time()
+    ssh_proxy: SSHTargetProxy | None = None
+    ssh_cfg = await resolve_ssh_target(state, asset_id)
+    if ssh_cfg is not None:
+        candidate = SSHTargetProxy(ssh_cfg)
+        if await candidate.connect():
+            ssh_proxy = candidate
+    mode_label = (
+        f"SSH LIVE {ssh_cfg.username}@{ssh_cfg.host}:{ssh_cfg.port}"
+        if ssh_proxy is not None and ssh_cfg is not None
+        else "SANDBOX"
+    )
     banner = (
         "\x1b[1;36mEigenia Airlock Active-Sentinel Terminal\x1b[0m\r\n"
         f"Session: {session_id} | Zone: {zone} | Asset: {asset_id} "
-        f"| Operator: {effective_operator}\r\n"
+        f"| Operator: {effective_operator} | Mode: {mode_label}\r\n"
         "Type commands cleanly below. Destructive commands trigger Tier-1/2 Sentinel.\r\n"
         "airlock$ "
     )
@@ -319,7 +331,17 @@ async def interactive_terminal_ws(
                 await websocket.close(code=4003)
                 break
 
-            simulated = _simulate_command_output(cmd, effective_operator, asset_id, zone)
+            if ssh_proxy is not None and ssh_proxy.connected:
+                try:
+                    simulated = await ssh_proxy.run_command(cmd)
+                except Exception as exc:  # noqa: BLE001
+                    print(
+                        f"[onepam-api] SSH command failed, falling back to sandbox: {exc}",
+                        file=sys.stderr,
+                    )
+                    simulated = _simulate_command_output(cmd, effective_operator, asset_id, zone)
+            else:
+                simulated = _simulate_command_output(cmd, effective_operator, asset_id, zone)
             sentinel_banner = ""
             if action in {"WARN", "STEP_UP"}:
                 color = "33" if action == "WARN" else "35"
@@ -354,6 +376,8 @@ async def interactive_terminal_ws(
     except WebSocketDisconnect:
         pass
     finally:
+        if ssh_proxy is not None:
+            await ssh_proxy.close()
         await _finalize_terminal_session(
             state=state,
             session_id=session_id,

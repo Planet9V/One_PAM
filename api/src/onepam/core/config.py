@@ -97,6 +97,12 @@ class AirlockSettings(BaseSettings):
     openbao_token: str = ""
     openbao_mount: str = "secret"
     postgres_target_dsn: str = ""
+    ssh_proxy_enabled: bool = True
+    ssh_target_host: str = ""
+    ssh_target_port: int = Field(default=2222, ge=1, le=65535)
+    ssh_target_username: str = "airlock-ops"
+    ssh_target_password: str = ""
+    ssh_connect_timeout_seconds: float = Field(default=3.0, ge=0.5, le=30.0)
 
     @field_validator("supported_locales")
     @classmethod
