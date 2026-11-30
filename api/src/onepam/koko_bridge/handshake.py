@@ -8,10 +8,11 @@ from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from onepam.core.state import StateDep
+from onepam.koko_bridge.signatures import require_koko_component_auth
 
 router = APIRouter(prefix="/api/v1", tags=["koko-handshake"])
 
@@ -37,7 +38,10 @@ class LifecycleLogIn(BaseModel):
     session_id: str = ""
 
 
-@router.get("/terminal/encrypted-config/")
+@router.get(
+    "/terminal/encrypted-config/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def get_koko_encrypted_config() -> dict[str, Any]:
     """Return runtime terminal configuration expected during KoKo boot."""
     host_key = _default_koko_host_key()
@@ -57,7 +61,10 @@ async def get_koko_encrypted_config() -> dict[str, Any]:
     }
 
 
-@router.get("/assets/platforms/")
+@router.get(
+    "/assets/platforms/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def list_koko_platforms() -> list[dict[str, Any]]:
     """Return supported OS/DB/K8s platform definitions expected by KoKo SSH/DB routers."""
     return [
@@ -82,7 +89,10 @@ async def list_koko_platforms() -> list[dict[str, Any]]:
     ]
 
 
-@router.post("/terminal/lifecycle_log/")
+@router.post(
+    "/terminal/lifecycle_log/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def record_koko_lifecycle_log(
     payload: LifecycleLogIn,
     state: StateDep,
@@ -102,8 +112,14 @@ async def record_koko_lifecycle_log(
     return {"status": "recorded"}
 
 
-@router.get("/users/profile/")
-@router.get("/users/users/profile/")
+@router.get(
+    "/users/profile/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
+@router.get(
+    "/users/users/profile/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def get_koko_service_profile(state: StateDep) -> dict[str, Any]:
     """Return service-account identity metadata for registered KoKo gateway instances."""
     return {
@@ -119,7 +135,10 @@ async def get_koko_service_profile(state: StateDep) -> dict[str, Any]:
     }
 
 
-@router.get("/terminal/terminal-registrations/")
+@router.get(
+    "/terminal/terminal-registrations/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def list_koko_registrations(state: StateDep) -> list[dict[str, object]]:
     """Return active KoKo terminal gateway registrations observed by Airlock."""
     return list(state.koko_registrations)

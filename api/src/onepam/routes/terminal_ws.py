@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
 from onepam.core.state import AirlockState
+from onepam.koko_bridge.signatures import verify_koko_ws_auth
 from onepam.koko_bridge.ssh_proxy import SSHTargetProxy, resolve_ssh_target
 from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
@@ -395,6 +396,9 @@ async def interactive_terminal_ws(
 async def koko_terminal_task_ws(websocket: WebSocket) -> None:
     """Serve the KoKo gateway task WebSocket stream to push active kill-switch tasks."""
     state: AirlockState = websocket.app.state.airlock
+    if not await verify_koko_ws_auth(websocket, state):
+        await websocket.close(code=4401, reason="KoKo gateway authentication required")
+        return
     await websocket.accept()
     try:
         while True:

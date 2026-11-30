@@ -7,13 +7,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from onepam.core.state import StateDep
 from onepam.koko_bridge.handshake import _default_koko_host_key
-from onepam.koko_bridge.signatures import SignatureError
-from onepam.sentinel.rules import evaluate_command_risk
+from onepam.koko_bridge.signatures import SignatureError, require_koko_component_auth
+from onepam.sentinel.deobfuscator import evaluate_tier1a
 
 router = APIRouter(tags=["koko-bridge"])
 
@@ -104,6 +104,9 @@ async def register_koko_terminal(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     terminal_id = str(uuid.uuid4())
+    ak_id = f"ak_{secrets.token_hex(8)}"
+    ak_secret = secrets.token_hex(16)
+    state.koko_verifier.register_access_key(ak_id, ak_secret)
     entry = {
         "id": terminal_id,
         "name": payload.name,
@@ -118,12 +121,15 @@ async def register_koko_terminal(
         "type": payload.type,
         "service_account": {
             "id": f"svc-{terminal_id[:8]}",
-            "access_key": {"id": f"ak_{secrets.token_hex(8)}", "secret": secrets.token_hex(16)},
+            "access_key": {"id": ak_id, "secret": ak_secret},
         },
     }
 
 
-@router.get("/api/v1/terminal/terminals/config/")
+@router.get(
+    "/api/v1/terminal/terminals/config/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def get_koko_config(state: StateDep) -> dict[str, object]:
     """Return runtime KoKo terminal configuration."""
     host_key = _default_koko_host_key()
@@ -145,13 +151,19 @@ async def get_koko_config(state: StateDep) -> dict[str, object]:
     }
 
 
-@router.post("/api/v1/terminal/terminals/status/")
+@router.post(
+    "/api/v1/terminal/terminals/status/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def post_koko_heartbeat(payload: dict[str, Any]) -> dict[str, object]:
     """Receive KoKo heartbeat telemetry."""
     return {"status": "ok", "received_at": datetime.now(UTC).isoformat(), "stats": payload}
 
 
-@router.post("/api/v1/authentication/super-connection-token/")
+@router.post(
+    "/api/v1/authentication/super-connection-token/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def issue_super_connection_token(
     payload: SuperTokenIssueIn,
     state: StateDep,
@@ -177,7 +189,10 @@ async def issue_super_connection_token(
     }
 
 
-@router.post("/api/v1/authentication/super-connection-token/secret/")
+@router.post(
+    "/api/v1/authentication/super-connection-token/secret/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def consume_super_connection_token_secret(
     payload: SuperTokenSecretIn,
     state: StateDep,
@@ -205,13 +220,19 @@ async def consume_super_connection_token_secret(
     }
 
 
-@router.get("/api/v1/authentication/super-connection-token/{token_id}/check/")
+@router.get(
+    "/api/v1/authentication/super-connection-token/{token_id}/check/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def check_super_connection_token(token_id: str, state: StateDep) -> dict[str, Any]:
     """Verify whether a single-use token remains active and unconsumed."""
     return state.single_use.check_token(token_id)
 
 
-@router.get("/api/v1/perms/users/{user_id}/assets/")
+@router.get(
+    "/api/v1/perms/users/{user_id}/assets/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def list_koko_user_assets(user_id: str, state: StateDep) -> list[dict[str, Any]]:
     """Return authorized assets for KoKo's searchable TUI browser."""
     assets = state.asset_store.list_assets()
@@ -229,7 +250,10 @@ async def list_koko_user_assets(user_id: str, state: StateDep) -> list[dict[str,
     ]
 
 
-@router.post("/api/v1/terminal/sessions/")
+@router.post(
+    "/api/v1/terminal/sessions/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def create_koko_session(payload: KoKoSessionCreateIn) -> dict[str, object]:
     """Record session start notification from KoKo."""
     session_id = payload.id or str(uuid.uuid4())
@@ -243,27 +267,73 @@ async def create_koko_session(payload: KoKoSessionCreateIn) -> dict[str, object]
     }
 
 
-@router.post("/api/v1/terminal/commands/insecure-command/")
+@router.post(
+    "/api/v1/terminal/commands/insecure-command/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def inspect_koko_live_command(
     payload: KoKoCommandIn,
     state: StateDep,
 ) -> dict[str, object]:
-    """Stream live KoKo commands into Active AI Sentinel and queue AUTO_KILL when critical."""
-    assessment = evaluate_command_risk(payload.input, zone=payload.zone)
+    """Stream live KoKo commands into Tier-1A/1B Sentinel and queue AUTO_KILL when critical."""
+    break_glass_mode = payload.zone == "ot-scada"
+    try:
+        assessment, normalized, transforms = evaluate_tier1a(
+            payload.input,
+            zone=payload.zone,
+            break_glass_safe_mode=break_glass_mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    risk_score = assessment.risk_score
+    action = assessment.recommended_action
+    mitres = list(assessment.mitre_tactics)
+
+    vec_match = state.sequence_monitor.vector_guard.match_command(normalized)
+    if vec_match.get("matched"):
+        v_mitre = str(vec_match["mitre"])
+        if v_mitre not in mitres:
+            mitres.append(v_mitre)
+        risk_score = max(risk_score, int(vec_match["severity_floor"]))
+        if risk_score >= 90 and action != "AUTO_KILL":
+            action = "STEP_UP" if break_glass_mode else "AUTO_KILL"
+
     kill_queued = False
-    if assessment.recommended_action == "AUTO_KILL":
+    if action == "AUTO_KILL":
         state.koko_kill_queue.add(payload.session)
         kill_queued = True
+
+    if action in {"WARN", "STEP_UP", "AUTO_KILL"}:
+        await state.audit_service.record_event(
+            event_category="sentinel",
+            actor="koko-gateway",
+            zone=payload.zone,
+            action=action,
+            target=payload.session,
+            payload={
+                "command": payload.input[:200],
+                "normalized": normalized[:200],
+                "transforms": transforms,
+                "risk_score": risk_score,
+                "mitre": mitres,
+            },
+        )
+
     return {
         "session": payload.session,
-        "risk_score": assessment.risk_score,
-        "recommended_action": assessment.recommended_action,
+        "risk_score": risk_score,
+        "recommended_action": action,
         "kill_queued": kill_queued,
-        "mitre_tactics": assessment.mitre_tactics,
+        "mitre_tactics": mitres,
+        "transforms": transforms,
     }
 
 
-@router.post("/api/v1/terminal/tasks/kill-session/")
+@router.post(
+    "/api/v1/terminal/tasks/kill-session/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def queue_koko_kill_session(
     payload: KoKoKillTaskIn,
     state: StateDep,
@@ -278,7 +348,10 @@ async def queue_koko_kill_session(
     }
 
 
-@router.get("/api/v1/terminal/tasks/pending/")
+@router.get(
+    "/api/v1/terminal/tasks/pending/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def pop_koko_pending_kills(state: StateDep) -> dict[str, list[str]]:
     """Return and acknowledge pending session kill tasks for the active KoKo gateway."""
     kills = sorted(state.koko_kill_queue)
@@ -286,7 +359,10 @@ async def pop_koko_pending_kills(state: StateDep) -> dict[str, list[str]]:
     return {"kill_sessions": kills}
 
 
-@router.post("/api/v1/terminal/sessions/{session_id}/replay/")
+@router.post(
+    "/api/v1/terminal/sessions/{session_id}/replay/",
+    dependencies=[Depends(require_koko_component_auth)],
+)
 async def upload_koko_session_replay(
     session_id: str,
     payload: KoKoReplayUploadIn,

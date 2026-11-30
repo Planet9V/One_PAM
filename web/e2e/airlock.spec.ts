@@ -104,4 +104,15 @@ test.describe("Eigenia Airlock E2E", () => {
     await page.getByRole("button", { name: "Sign Out" }).click();
     await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
   });
+
+  test("renders dedicated full-page Eigenia login screen at /login", async ({ page }) => {
+    await page.goto("/login");
+    await expect(page.getByText("Eigenia Airlock Operator Sign-In")).toBeVisible();
+    await expect(
+      page.getByText("Local Sovereign Control Plane for Critical Infrastructure")
+    ).toBeVisible();
+    await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
+  });
 });

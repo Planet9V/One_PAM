@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Activity, Database, Lock, LogIn, LogOut, Moon, Server, Sun, UserCheck } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
+import { AirlockLoginPage } from "@/components/AirlockLoginPage";
 import { AuthGateModal } from "@/components/AuthGateModal";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
@@ -30,6 +31,21 @@ import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 
 export function AirlockShell() {
+  const { loading, requiresSignIn } = useAuth();
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted">
+        Eigenia Airlock...
+      </div>
+    );
+  }
+  if (requiresSignIn) {
+    return <AirlockLoginPage />;
+  }
+  return <AirlockDashboardShell />;
+}
+
+function AirlockDashboardShell() {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const { principal, openLoginModal, signOut } = useAuth();

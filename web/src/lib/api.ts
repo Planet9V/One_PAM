@@ -22,6 +22,7 @@ export interface MetaResponse {
   tenant_mode: string;
   organization: string;
   locales: string[];
+  auth_enforced?: boolean;
   version: string;
 }
 

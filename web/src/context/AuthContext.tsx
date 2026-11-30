@@ -1,11 +1,20 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { AuthPrincipal, LoginResponse, fetchMe, loginLocal, logoutAirlock } from "@/lib/api";
+import {
+  AuthPrincipal,
+  LoginResponse,
+  fetchMe,
+  fetchMeta,
+  loginLocal,
+  logoutAirlock,
+} from "@/lib/api";
 
 interface AuthContextValue {
   principal: AuthPrincipal | null;
   loading: boolean;
+  authEnforced: boolean;
+  requiresSignIn: boolean;
   loginModalOpen: boolean;
   mfaStepUpRequired: boolean;
   openLoginModal: () => void;
@@ -19,16 +28,22 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [principal, setPrincipal] = useState<AuthPrincipal | null>(null);
+  const [authEnforced, setAuthEnforced] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [mfaStepUpRequired, setMfaStepUpRequired] = useState(false);
 
   const refreshPrincipal = useCallback(async () => {
     try {
-      const me = await fetchMe();
-      setPrincipal(me);
-    } catch {
-      setPrincipal(null);
+      const [metaRes, meRes] = await Promise.allSettled([fetchMeta(), fetchMe()]);
+      if (metaRes.status === "fulfilled") {
+        setAuthEnforced(Boolean(metaRes.value.auth_enforced));
+      }
+      if (meRes.status === "fulfilled") {
+        setPrincipal(meRes.value);
+      } else {
+        setPrincipal(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -66,11 +81,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const requiresSignIn = authEnforced && !principal?.authenticated;
+
   return (
     <AuthContext.Provider
       value={{
         principal,
         loading,
+        authEnforced,
+        requiresSignIn,
         loginModalOpen,
         mfaStepUpRequired,
         openLoginModal: () => setLoginModalOpen(true),

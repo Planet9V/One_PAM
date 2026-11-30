@@ -38,5 +38,6 @@ async def get_metadata(state: StateDep) -> dict[str, object]:
         "tenant_mode": cfg.tenant_mode,
         "organization": cfg.organization_name,
         "locales": list(cfg.supported_locales),
+        "auth_enforced": cfg.auth_enforced,
         "version": __version__,
     }
