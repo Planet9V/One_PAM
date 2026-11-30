@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   Select,
   SelectContent,
@@ -28,6 +29,7 @@ import {
 import type { SingleUseMode } from "@/lib/api";
 
 export function WorkspacePanel() {
+  const { t } = useLanguage();
   const treeQuery = useAssetTreeQuery();
   const assetsQuery = useAssetsQuery();
   const accountsQuery = useVaultAccountsQuery();
@@ -165,7 +167,7 @@ export function WorkspacePanel() {
                   }
                 >
                   <Terminal className="size-3.5" data-icon="inline-start" />
-                  Launch Live Terminal
+                  {t("launchTerminal")}
                 </Button>
               </div>
               {issueSingleUse.data.ephemeral_cert && (
@@ -198,10 +200,10 @@ export function WorkspacePanel() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-subtle p-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Badge variant={pendingRotations > 0 ? "warning" : "success"}>
-            Pending Break-Glass Rotations: {pendingRotations}
+            {t("pendingRotations")}: {pendingRotations}
           </Badge>
           <span className="text-muted">
-            Completed Jobs Logged: {recentJobs.length}
+            {t("completedJobs")}: {recentJobs.length}
           </span>
         </div>
         <Button
@@ -215,7 +217,7 @@ export function WorkspacePanel() {
             className={`size-3.5 ${drainRotations.isPending ? "animate-spin" : ""}`}
             data-icon="inline-start"
           />
-          {drainRotations.isPending ? "Rotating..." : "Drain Pending Rotations"}
+          {drainRotations.isPending ? t("rotatingBtn") : t("drainRotations")}
         </Button>
       </div>
 
@@ -243,7 +245,7 @@ export function WorkspacePanel() {
             onClick={() => setLiveSessionId(`ws-${Date.now().toString(36)}`)}
           >
             <Terminal className="size-3.5" data-icon="inline-start" />
-            Launch Live Terminal
+            {t("launchTerminal")}
           </Button>
         </div>
       )}

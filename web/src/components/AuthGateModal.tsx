@@ -15,8 +15,10 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function AuthGateModal() {
+  const { t } = useLanguage();
   const { loginModalOpen, closeLoginModal, signIn, mfaStepUpRequired } = useAuth();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
@@ -43,11 +45,9 @@ export function AuthGateModal() {
         <DialogHeader>
           <div className="flex items-center gap-2">
             <ShieldCheck className="size-5 text-accent" />
-            <DialogTitle>Eigenia Airlock Operator Sign-In</DialogTitle>
+            <DialogTitle>{t("authModalTitle")}</DialogTitle>
           </div>
-          <DialogDescription>
-            Authenticate with local Argon2id credentials and your 6-digit phone TOTP when MFA is enrolled.
-          </DialogDescription>
+          <DialogDescription>{t("authModalDesc")}</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -68,7 +68,7 @@ export function AuthGateModal() {
 
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="airlock-auth-user">Operator Username</FieldLabel>
+              <FieldLabel htmlFor="airlock-auth-user">{t("authUsername")}</FieldLabel>
               <Input
                 id="airlock-auth-user"
                 value={username}
@@ -79,7 +79,7 @@ export function AuthGateModal() {
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="airlock-auth-pass">Password</FieldLabel>
+              <FieldLabel htmlFor="airlock-auth-pass">{t("authPassword")}</FieldLabel>
               <Input
                 id="airlock-auth-pass"
                 type="password"
@@ -92,8 +92,8 @@ export function AuthGateModal() {
 
             <Field>
               <div className="flex items-center justify-between">
-                <FieldLabel htmlFor="airlock-auth-totp">6-Digit Authenticator Code</FieldLabel>
-                <Badge variant="default">Optional unless MFA enrolled</Badge>
+                <FieldLabel htmlFor="airlock-auth-totp">{t("authTotp")}</FieldLabel>
+                <Badge variant="default">{t("authTotpOptional")}</Badge>
               </div>
               <Input
                 id="airlock-auth-totp"
@@ -109,11 +109,11 @@ export function AuthGateModal() {
 
           <div className="flex items-center justify-end gap-2">
             <Button type="button" variant="outline" onClick={closeLoginModal}>
-              Cancel
+              {t("cancel")}
             </Button>
             <Button type="submit" disabled={submitting}>
               <KeyRound className="size-4" data-icon="inline-start" />
-              {submitting ? "Verifying..." : mfaStepUpRequired ? "Verify 6-Digit MFA" : "Sign In"}
+              {submitting ? t("authVerifying") : mfaStepUpRequired ? t("authVerifyMfa") : t("signIn")}
             </Button>
           </div>
         </form>

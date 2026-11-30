@@ -568,10 +568,11 @@ export function askOperatorCopilot(question: string, zone: string): Promise<Copi
 }
 
 export interface AuthPrincipal {
-  subject: string;
+  username: string;
   role: string;
   zones: string[];
   mfa_verified: boolean;
+  authenticated: boolean;
 }
 
 export interface LoginResponse {

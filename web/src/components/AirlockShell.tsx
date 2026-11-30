@@ -116,21 +116,21 @@ export function AirlockShell() {
               )}
               {theme === "dark" ? t("themeLight") : t("themeDark")}
             </Button>
-            {principal && principal.subject !== "local-dev-operator" ? (
+            {principal?.authenticated ? (
               <div className="flex items-center gap-1.5">
                 <Badge variant="success">
                   <UserCheck className="mr-1 size-3" />
-                  {principal.subject} ({principal.role})
+                  {principal.username} ({principal.role})
                 </Badge>
                 <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>
                   <LogOut className="size-3.5" data-icon="inline-start" />
-                  Sign Out
+                  {t("signOut")}
                 </Button>
               </div>
             ) : (
               <Button type="button" variant="outline" size="sm" onClick={openLoginModal}>
                 <LogIn className="size-3.5" data-icon="inline-start" />
-                Sign In
+                {t("signIn")}
               </Button>
             )}
           </div>
