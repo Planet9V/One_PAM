@@ -667,3 +667,150 @@ export function importClientBlueprint(
     body: JSON.stringify(bundle),
   });
 }
+
+export interface PolicyBundlesResponse {
+  asset_permissions: Array<{
+    id: string;
+    subject: string;
+    ltree_prefix: string;
+    asset_id: string;
+    actions: string[];
+    enabled: boolean;
+  }>;
+  login_acls: Array<{
+    id: string;
+    name: string;
+    zone: string;
+    allow_cidrs: string[];
+    deny_cidrs: string[];
+    utc_hour_start: number;
+    utc_hour_end: number;
+    enabled: boolean;
+  }>;
+  access_acls: Array<{
+    id: string;
+    name: string;
+    zone: string;
+    require_ticket: boolean;
+    require_step_up_mfa: boolean;
+    require_dual_approval: boolean;
+    auto_rotate_after_close: boolean;
+    enabled: boolean;
+  }>;
+  command_acls: Array<{
+    id: string;
+    name: string;
+    zone: string;
+    pattern: string;
+    decision: "allow" | "deny" | "require_approval";
+    priority: number;
+    enabled: boolean;
+  }>;
+  clipboard_acls: Array<{
+    id: string;
+    name: string;
+    zone: string;
+    allow_copy: boolean;
+    allow_paste: boolean;
+    max_chars: number;
+    enabled: boolean;
+  }>;
+  file_acls: Array<{
+    id: string;
+    name: string;
+    zone: string;
+    allow_upload: boolean;
+    allow_download: boolean;
+    max_file_mb: number;
+    enabled: boolean;
+  }>;
+}
+
+export function fetchAllPolicies(): Promise<PolicyBundlesResponse> {
+  return fetchWithRetry<PolicyBundlesResponse>("/api/backend/api/v1/policies");
+}
+
+export function upsertCommandAcl(payload: {
+  id: string;
+  name: string;
+  zone: string;
+  pattern: string;
+  decision: "allow" | "deny" | "require_approval";
+  priority?: number;
+  enabled?: boolean;
+}): Promise<Record<string, unknown>> {
+  return fetchWithRetry("/api/backend/api/v1/policies/command-acls", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function upsertLoginAcl(payload: {
+  id: string;
+  name: string;
+  zone: string;
+  allow_cidrs: string[];
+  deny_cidrs: string[];
+  utc_hour_start: number;
+  utc_hour_end: number;
+  enabled?: boolean;
+}): Promise<Record<string, unknown>> {
+  return fetchWithRetry("/api/backend/api/v1/policies/login-acls", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function upsertClipboardAcl(payload: {
+  id: string;
+  name: string;
+  zone: string;
+  allow_copy: boolean;
+  allow_paste: boolean;
+  max_chars: number;
+  enabled?: boolean;
+}): Promise<Record<string, unknown>> {
+  return fetchWithRetry("/api/backend/api/v1/policies/clipboard-acls", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface GuestShareStatus {
+  share_id: string;
+  session_id: string;
+  host_username: string;
+  vendor_email: string;
+  verification_code?: string;
+  expires_at: number;
+  consumed: boolean;
+  revoked: boolean;
+}
+
+export function createGuestShare(payload: {
+  session_id: string;
+  host_username?: string;
+  vendor_email: string;
+  ttl_seconds?: number;
+}): Promise<GuestShareStatus> {
+  return fetchWithRetry<GuestShareStatus>("/api/backend/api/v1/single-use/shares", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchGuestShare(shareId: string): Promise<GuestShareStatus> {
+  return fetchWithRetry<GuestShareStatus>(
+    `/api/backend/api/v1/single-use/shares/${encodeURIComponent(shareId)}`
+  );
+}
+
+export function joinGuestShare(payload: {
+  share_id: string;
+  verification_code: string;
+}): Promise<GuestShareStatus> {
+  return fetchWithRetry<GuestShareStatus>("/api/backend/api/v1/single-use/shares/join", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

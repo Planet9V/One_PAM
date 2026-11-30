@@ -67,11 +67,16 @@ class AuditChainService:
     def __init__(self, *, signing_key: str) -> None:
         self._signing_key = signing_key.encode("utf-8")
         self._pool: asyncpg.Pool | None = None
+        self._siem: Any | None = None
         self._events: list[AuditEventRecord] = []
 
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach shared PostgreSQL pool."""
         self._pool = pool
+
+    def attach_siem(self, siem: Any | None) -> None:
+        """Attach optional SIEM forwarder for outbound event shipping."""
+        self._siem = siem
 
     async def ensure_loaded_or_seed(self) -> None:
         """Hydrate hash-chained audit events from PostgreSQL or seed initial genesis links."""
@@ -246,6 +251,8 @@ class AuditChainService:
                     record.prev_hash,
                     record.event_hash,
                 )
+        if self._siem is not None:
+            await self._siem.forward_event(record.model_dump())
         return record
 
     def verify_chain(self) -> dict[str, object]:

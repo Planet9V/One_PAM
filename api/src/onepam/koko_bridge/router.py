@@ -106,7 +106,7 @@ async def register_koko_terminal(
     terminal_id = str(uuid.uuid4())
     ak_id = f"ak_{secrets.token_hex(8)}"
     ak_secret = secrets.token_hex(16)
-    state.koko_verifier.register_access_key(ak_id, ak_secret)
+    await state.koko_verifier.register_access_key_async(ak_id, ak_secret)
     entry = {
         "id": terminal_id,
         "name": payload.name,

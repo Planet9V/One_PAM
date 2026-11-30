@@ -212,6 +212,15 @@ services:
     networks:
       - airlock_net
 
+  guacd:
+    image: guacamole/guacd:1.5.5
+    container_name: onepam-guacd
+    hostname: guacd
+    profiles: [ "rdp" ]
+    restart: unless-stopped
+    networks:
+      - airlock_net
+
   caddy:
     image: caddy:2-alpine
     container_name: onepam-caddy

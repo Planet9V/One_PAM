@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from fastapi import APIRouter, Depends
 
 from onepam.auth.rbac import require_permission
@@ -21,7 +23,19 @@ async def search_records(
     state: StateDep,
 ) -> SearchResponseOut:
     """Search all sessions, event transcripts, and catalog docs using Qwen3 + RRF."""
-    return await state.search_store.search(payload)
+    try:
+        return await state.search_store.search(payload)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] Search query degraded (PG offline): {exc}", file=sys.stderr)
+        return SearchResponseOut(
+            query=payload.query,
+            scope=payload.scope,
+            provider="offline",
+            model=state.settings.embed_model,
+            dimensions=state.settings.embed_dimensions,
+            total_hits=0,
+            hits=[],
+        )
 
 
 @router.post(
@@ -40,4 +54,17 @@ async def reindex_records(state: StateDep) -> dict[str, int | str]:
 )
 async def get_search_status(state: StateDep) -> SearchStatusOut:
     """Report Qwen3 pgvector index counts and active embedding configuration."""
-    return await state.search_store.status()
+    try:
+        return await state.search_store.status()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] Search status degraded (PG offline): {exc}", file=sys.stderr)
+        return SearchStatusOut(
+            model=state.settings.embed_model,
+            dimensions=state.settings.embed_dimensions,
+            base_url=state.settings.embed_base_url,
+            sessions_indexed=0,
+            events_indexed=0,
+            catalog_docs_indexed=0,
+            qwen3_vectors=0,
+            fallback_vectors=0,
+        )

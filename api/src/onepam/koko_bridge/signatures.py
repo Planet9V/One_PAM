@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import re
 import time
+from typing import Any
 
 from fastapi import Depends, HTTPException, Request, WebSocket
 
@@ -28,15 +29,62 @@ class KoKoSignatureVerifier:
         self._signing_key = signing_key.encode("utf-8")
         self._seen_nonces: dict[str, int] = {}
         self._access_keys: dict[str, str] = {}
+        self._pool: Any | None = None
+
+    def attach_pool(self, pool: Any | None) -> None:
+        """Attach shared PostgreSQL pool for persistent KoKo AccessKeys."""
+        self._pool = pool
+
+    async def ensure_schema_and_load(self) -> None:
+        """Create ``koko_access_keys`` if missing and load persisted keys across restarts."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS koko_access_keys (
+                    key_id TEXT PRIMARY KEY,
+                    secret TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                """
+            )
+            rows = await conn.fetch("SELECT key_id, secret FROM koko_access_keys")
+        for row in rows:
+            self._access_keys[str(row["key_id"])] = str(row["secret"])
 
     def verify_bootstrap_token(self, presented: str) -> bool:
         """Verify initial KoKo registration token using constant-time comparison."""
         return bool(presented) and hmac.compare_digest(presented, self._bootstrap_token)
 
     def register_access_key(self, key_id: str, secret: str) -> None:
-        """Persist a registered KoKo component AccessKey ID/secret pair."""
+        """Persist a registered KoKo component AccessKey ID/secret pair in memory."""
         if key_id and secret:
             self._access_keys[key_id] = secret
+
+    async def register_access_key_async(self, key_id: str, secret: str) -> None:
+        """Register AccessKey in memory and flush durably to PostgreSQL."""
+        self.register_access_key(key_id, secret)
+        if self._pool is not None and key_id and secret:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS koko_access_keys (
+                        key_id TEXT PRIMARY KEY,
+                        secret TEXT NOT NULL,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    );
+                    """
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO koko_access_keys (key_id, secret)
+                    VALUES ($1, $2)
+                    ON CONFLICT (key_id) DO UPDATE SET secret = EXCLUDED.secret
+                    """,
+                    key_id,
+                    secret,
+                )
 
     def sign_payload(self, *, nonce: str, timestamp: int, body: bytes) -> str:
         """Compute expected HMAC-SHA256 signature for KoKo/service-account requests."""

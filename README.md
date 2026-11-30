@@ -18,16 +18,18 @@
 
 ### Backend (`api/`)
 - Python `>=3.14`, `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`
-- `sqlalchemy[asyncio]`, `asyncpg` (lifespan-managed pool + SQL CTE RRF + monthly audit partitions), `alembic`, `pgvector`, `redis`
-- `cryptography` (AES-256-GCM envelope encryption + Ed25519 SSH CA), `argon2-cffi`, `pyotp` (replay-guarded 6-digit phone TOTP), `defusedxml` (hardened SAML 2.0 & CAS XML parsing), `asyncssh` (Sentinel-gated SSH target proxy)
-- `networkx` (access paths, `minimum_node_cut`, What-If diff, shadow import), `httpx` (persistent pooled Qwen3 batch embedder & fail-closed OpenBao)
-- Modular domain packages & routers under `src/onepam/` (`auth`, `assets`, `accounts`, `koko_bridge`, `storage`, `graph`, `board`, `workflows`, `sentinel`, `mcp`, `audits`, `search`)
+- `sqlalchemy[asyncio]`, `asyncpg` (lifespan-managed pool + SQL CTE RRF + monthly audit partitions + Alembic `0006` pgvector HNSW tables), `alembic`, `pgvector`, `redis` (Pub/Sub graph sync + `airlock:embeddings:jobs` Streams worker)
+- `cryptography` (AES-256-GCM envelope encryption + binary OpenSSH `ssh-ed25519-cert-v01@openssh.com` CA), `argon2-cffi`, `pyotp` (replay-guarded 6-digit phone TOTP), `fido2` (WebAuthn COSE CBOR Passkeys with monotonic `sign_count`), `asyncssh` (Sentinel-gated SSH target proxy)
+- Enterprise Identity Connectors: `ldap3` (LDAP/Active Directory), `pyrad` (RADIUS Access-Request/Challenge), `authlib` (OIDC S256 PKCE + JWKS), `signxml` + `defusedxml` (hardened SAML 2.0 XMLDSig & CAS XML parsing)
+- `networkx` (PG18-materialized access paths, `minimum_node_cut`, What-If diff, shadow import), `httpx` (pooled Qwen3 embedder, AWS SigV4 MinIO S3 client, fail-closed OpenBao KV/dynamic DB, signed ChatOps & SIEM forwarding)
+- Observability: `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp-proto-http`
+- Modular domain packages & routers under `src/onepam/` (`auth`, `policies`, `assets`, `accounts`, `koko_bridge`, `storage`, `graph`, `board`, `workflows`, `sentinel`, `mcp`, `audits`, `search`)
 - Tooling: `uv`, `pytest`, `pytest-asyncio`, `ruff`, `bandit`
 
 ### Frontend (`web/`)
-- `next` (v16, App Router, standalone output), `react` / `react-dom` (v19), `typescript` (v5)
+- `next` (v16, App Router, standalone output, persistent Left-Rail multi-page layout: `/`, `/login`, `/graph`, `/onboarding`, `/workspace`, `/identity`, `/workflows`, `/policies`, `/sessions`, `/sentinel`, `/share/[shareId]`), `react` / `react-dom` (v19), `typescript` (v5)
 - `tailwindcss` v3.4, `shadcn/ui` (`components.json`, `@radix-ui/react-dialog`, `@radix-ui/react-select`, `@radix-ui/react-collapsible`, `@radix-ui/react-tabs`, `@radix-ui/react-tooltip`, `@radix-ui/react-separator`, `@radix-ui/react-slot`)
-- `@tanstack/react-query` v5, `@xyflow/react` v12, `@dagrejs/dagre` (hierarchical graph/workflow layout), `@xterm/xterm` & `@xterm/addon-fit` (interactive Live Active-Sentinel WebSocket terminal + Asciinema `.cast` replay), `qrcode` (SVG QR for Google/Microsoft Authenticator), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
+- `@tanstack/react-query` v5, `@xyflow/react` v12, `@dagrejs/dagre` (hierarchical graph/workflow layout), `@xterm/xterm` & `@xterm/addon-fit` (Live Active-Sentinel WebSocket terminal + read-only Operator Copilot drawer + Asciinema `.cast` replay), `guacamole-common-js` (HTML5 RDP/VNC canvas over `/ws/rdp/{session_id}`), `@simplewebauthn/browser` (WebAuthn FIDO2 browser ceremonies), `qrcode` (SVG QR for Authenticator), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
 - Tooling: `vitest` v4.1+, `@playwright/test` (headless Chromium E2E suite, `0` npm audit advisories)
 
 ## Quick Start (Docker Compose)
@@ -42,7 +44,9 @@
    ```
 3. Optional production & demo profiles:
    - `--profile gateway`: Starts pinned `jumpserver/koko:v5.2.1-ce` (`@sha256:44d2582...`) SSH/Web gateway bridge.
-   - `--profile ops`: Starts automated Break-Glass `CredentialRotator` worker (`python -m onepam.accounts.rotator`) with PostgreSQL role, OpenBao KV v2, SSH CA, and local vault drivers.
+   - `--profile ops`: Starts automated Break-Glass `CredentialRotator` (`python -m onepam.accounts.rotator`) and async Redis Streams `EmbeddingStreamWorker` (`python -m onepam.search.worker`).
+   - `--profile rdp`: Starts `guacamole/guacd:1.5.5` enabling zero-client HTML5 RDP/VNC sessions over `WS /ws/rdp/{session_id}`.
+   - `--profile storage`: Starts MinIO S3 storage (`AWS4-HMAC-SHA256` signed uploads from `StorageService`).
    - `--profile tls`: Starts Caddy TLS/WSS ingress reverse proxy on `:8443` (`docker/Caddyfile`).
    - `--profile demo-targets`: Starts isolated internal OpenSSH target (`onepam-target-ssh`) on `airlock_net` for end-to-end target brokering tests.
 4. Client Onboarding & Disaster Recovery:

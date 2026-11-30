@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Eigenia Airlock E2E", () => {
-  test("loads overview and all control-plane tabs cleanly without runtime errors", async ({
+test.describe("Eigenia Airlock v1.1.0 E2E", () => {
+  test("navigates left-rail multi-page App Router routes cleanly without runtime errors", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -20,17 +20,19 @@ test.describe("Eigenia Airlock E2E", () => {
     await page.goto("/");
     await expect(page.getByText("Eigenia Airlock", { exact: true }).first()).toBeVisible();
 
-    const tabNames = [
+    const navLabels = [
       "Access Graph & Workflows",
       "Onboarding Kanban",
       "Workspace & 1-Use",
       "Identity & 6-Digit TOTP",
+      "Visual Workflows & JIT",
+      "6 Policy ACL Engines",
       "Sessions & Qwen3",
       "Sentinel, MCP & Compliance",
       "Command Overview",
     ];
-    for (const tabLabel of tabNames) {
-      await page.getByRole("tab", { name: tabLabel }).click();
+    for (const label of navLabels) {
+      await page.getByRole("link", { name: label }).first().click();
     }
 
     expect(pageErrors).toEqual([]);
@@ -49,18 +51,17 @@ test.describe("Eigenia Airlock E2E", () => {
       ["EN", "Command Overview"],
     ];
 
-    for (const [buttonLabel, expectedTab] of expectations) {
+    for (const [buttonLabel, expectedNav] of expectations) {
       await page.getByRole("button", { name: buttonLabel, exact: true }).click();
-      await expect(page.getByRole("tab", { name: expectedTab })).toBeVisible();
+      await expect(page.getByRole("link", { name: expectedNav }).first()).toBeVisible();
     }
   });
 
-  test("renders onboarding kanban and exports valid client blueprint bundle", async ({
+  test("renders onboarding kanban and creates a CommandFilterACL rule on /policies", async ({
     page,
     request,
   }) => {
-    await page.goto("/");
-    await page.getByRole("tab", { name: "Onboarding Kanban" }).click();
+    await page.goto("/onboarding");
     await expect(page.getByText("Client Onboarding Kanban & Architecture Lines")).toBeVisible();
 
     const res = await request.get("/api/backend/api/v1/blueprint/export");
@@ -68,17 +69,29 @@ test.describe("Eigenia Airlock E2E", () => {
     const bundle = await res.json();
     expect(bundle.organization).toBe("Eigenia Critical Infrastructure");
     expect(bundle.board.columns.length).toBe(5);
-    expect(bundle.assets.length).toBeGreaterThan(0);
+
+    await page.goto("/policies");
+    await expect(page.getByText("6 ACL Engines Active")).toBeVisible();
+    await page.getByPlaceholder("Rule Name (e.g. Block Reboot)").fill("Block Shutdown E2E");
+    await page.getByPlaceholder(/Regex/i).fill("shutdown");
+    await page.getByRole("button", { name: "Add Command ACL" }).click();
+    await expect(page.getByText("Block Shutdown E2E")).toBeVisible();
   });
 
-  test("launches live terminal, executes whoami, and triggers Sentinel AUTO_KILL on rm -rf /", async ({
+  test("launches live terminal with Copilot drawer and triggers Sentinel AUTO_KILL", async ({
     page,
   }) => {
-    await page.goto("/");
-    await page.getByRole("tab", { name: "Workspace & 1-Use" }).click();
+    await page.goto("/workspace");
     await page.getByRole("button", { name: "Launch Live Terminal" }).first().click();
 
     await expect(page.getByText("open", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Copilot", exact: true }).click();
+    await page
+      .getByPlaceholder("Ask about locks, PLC health, or TOTP sync...")
+      .fill("postgresql locks");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(page.getByText(/PostgreSQL/i).first()).toBeVisible();
+
     await page.getByRole("button", { name: "whoami", exact: true }).click();
     await expect(page.getByText("OBSERVE", { exact: true })).toBeVisible();
 

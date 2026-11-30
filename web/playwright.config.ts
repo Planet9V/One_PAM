@@ -11,7 +11,7 @@ export default defineConfig({
     timeout: 10_000,
   },
   use: {
-    baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:4600",
+    baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:4610",
     headless: true,
     trace: "on-first-retry",
   },
@@ -25,10 +25,10 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: "uv run uvicorn app:app --host 127.0.0.1 --port 8600",
+          command: "uv run uvicorn app:app --host 127.0.0.1 --port 8610",
           cwd: "../api",
-          url: "http://127.0.0.1:8600/api/v1/meta",
-          reuseExistingServer: !process.env.CI,
+          url: "http://127.0.0.1:8610/api/v1/meta",
+          reuseExistingServer: false,
           timeout: 60_000,
           env: {
             ...process.env,
@@ -36,13 +36,13 @@ export default defineConfig({
           },
         },
         {
-          command: "npm run start -- -H 127.0.0.1 -p 4600",
-          url: "http://127.0.0.1:4600",
-          reuseExistingServer: !process.env.CI,
+          command: "npm run start -- -H 127.0.0.1 -p 4610",
+          url: "http://127.0.0.1:4610",
+          reuseExistingServer: false,
           timeout: 60_000,
           env: {
             ...process.env,
-            AIRLOCK_API_INTERNAL_URL: "http://127.0.0.1:8600",
+            AIRLOCK_API_INTERNAL_URL: "http://127.0.0.1:8610",
           },
         },
       ],

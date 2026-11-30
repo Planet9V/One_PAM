@@ -21,14 +21,33 @@ def upgrade() -> None:
     op.execute(
         """
         CREATE TABLE IF NOT EXISTS stored_files (
-            object_key TEXT PRIMARY KEY,
+            id UUID PRIMARY KEY,
+            object_key TEXT UNIQUE NOT NULL,
+            storage_uri TEXT NOT NULL DEFAULT '',
             content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
-            size_bytes INT NOT NULL DEFAULT 0,
+            size_bytes BIGINT NOT NULL DEFAULT 0,
             sha256 TEXT NOT NULL,
             encrypted BOOLEAN NOT NULL DEFAULT TRUE,
             storage_backend TEXT NOT NULL DEFAULT 'local',
             blob_b64 TEXT NOT NULL DEFAULT '',
-            created_at BIGINT NOT NULL DEFAULT EXTRACT(EPOCH FROM now())::BIGINT
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        """
+    )
+    op.execute(
+        """
+        ALTER TABLE stored_files
+            ADD COLUMN IF NOT EXISTS encrypted BOOLEAN NOT NULL DEFAULT TRUE,
+            ADD COLUMN IF NOT EXISTS storage_backend TEXT NOT NULL DEFAULT 'local',
+            ADD COLUMN IF NOT EXISTS blob_b64 TEXT NOT NULL DEFAULT '';
+        """
+    )
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS koko_access_keys (
+            key_id TEXT PRIMARY KEY,
+            secret TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         """
     )

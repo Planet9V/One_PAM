@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from onepam.auth.rbac import require_permission
@@ -24,12 +26,16 @@ async def list_sessions(
     limit: int = Query(default=25, ge=1, le=100),
 ) -> list[SessionSummaryOut]:
     """List stored PAM sessions ordered chronologically descending."""
-    return await state.search_store.list_sessions(
-        zone=zone,
-        protocol=protocol,
-        min_risk=min_risk,
-        limit=limit,
-    )
+    try:
+        return await state.search_store.list_sessions(
+            zone=zone,
+            protocol=protocol,
+            min_risk=min_risk,
+            limit=limit,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[onepam-api] Sessions query degraded (PG offline): {exc}", file=sys.stderr)
+        return []
 
 
 @router.post(

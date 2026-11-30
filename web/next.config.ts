@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-const apiInternalUrl = process.env.AIRLOCK_API_INTERNAL_URL || "http://127.0.0.1:8600";
-
 const nextConfig: NextConfig = {
   output: "standalone",
   images: {
@@ -12,10 +10,6 @@ const nextConfig: NextConfig = {
       {
         source: "/favicon.ico",
         destination: "/icon.svg",
-      },
-      {
-        source: "/api/backend/:path*",
-        destination: `${apiInternalUrl}/:path*`,
       },
     ];
   },

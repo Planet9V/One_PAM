@@ -26,6 +26,7 @@ from onepam.board.store import BoardStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
+from onepam.core.telemetry import SIEMForwarder, configure_opentelemetry
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
@@ -42,6 +43,7 @@ from onepam.routes import (
     koko_router,
     mcp_router,
     policies_router,
+    rdp_ws_router,
     search_router,
     sentinel_router,
     sessions_router,
@@ -151,6 +153,14 @@ def create_app(
     mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
     policy_store = PolicyStore()
     audit_service = AuditChainService(signing_key=cfg.master_key)
+    if cfg.siem_webhook_url:
+        audit_service.attach_siem(
+            SIEMForwarder(
+                webhook_url=cfg.siem_webhook_url,
+                signing_secret=cfg.master_key,
+                verify_ssl=cfg.verify_ssl,
+            )
+        )
     audit_service.seed_defaults()
     rotator = CredentialRotator(
         vault_store=vault_store,
@@ -188,30 +198,39 @@ def create_app(
             policy_store.attach_pool(pool)
             audit_service.attach_pool(pool)
             rotator.attach_pool(pool)
+            koko_verifier.attach_pool(pool)
             sequence_monitor.vector_guard.attach_pool(pool)
             operator_copilot.attach_pool(pool)
 
-        try:
-            await auth_store.ensure_schema_and_seed(
-                bootstrap_username=cfg.bootstrap_admin_username,
-                bootstrap_password=cfg.bootstrap_admin_password,
-            )
-            await asset_store.ensure_schema_and_seed()
-            await vault_store.ensure_schema_and_load()
-            await single_use.ensure_schema_and_load()
-            await storage_service.ensure_schema_and_load()
-            await board_store.ensure_schema_and_seed()
-            await workflow_store.ensure_schema_and_seed()
-            await policy_store.ensure_schema_and_load()
-            await audit_service.ensure_loaded_or_seed()
-            await rotator.ensure_schema()
-            await sequence_monitor.vector_guard.ensure_seeded_pgvector()
-            await operator_copilot.ensure_seeded_pgvector()
-        except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-api] Startup domain schema/seed skipped: {exc}",
-                file=sys.stderr,
-            )
+        startup_steps = (
+            (
+                "auth_store",
+                auth_store.ensure_schema_and_seed(
+                    bootstrap_username=cfg.bootstrap_admin_username,
+                    bootstrap_password=cfg.bootstrap_admin_password,
+                ),
+            ),
+            ("asset_store", asset_store.ensure_schema_and_seed()),
+            ("vault_store", vault_store.ensure_schema_and_load()),
+            ("single_use", single_use.ensure_schema_and_load()),
+            ("storage_service", storage_service.ensure_schema_and_load()),
+            ("board_store", board_store.ensure_schema_and_seed()),
+            ("workflow_store", workflow_store.ensure_schema_and_seed()),
+            ("policy_store", policy_store.ensure_schema_and_load()),
+            ("audit_service", audit_service.ensure_loaded_or_seed()),
+            ("rotator", rotator.ensure_schema()),
+            ("koko_verifier", koko_verifier.ensure_schema_and_load()),
+            ("vector_guard", sequence_monitor.vector_guard.ensure_seeded_pgvector()),
+            ("operator_copilot", operator_copilot.ensure_seeded_pgvector()),
+        )
+        for step_name, coro in startup_steps:
+            try:
+                await coro
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[onepam-api] Startup {step_name} skipped: {exc}",
+                    file=sys.stderr,
+                )
 
         graph_engine.materialize_from_stores(
             asset_store=asset_store,
@@ -319,5 +338,7 @@ def create_app(
     app.include_router(sessions_router)
     app.include_router(search_router)
     app.include_router(terminal_ws_router)
+    app.include_router(rdp_ws_router)
+    configure_opentelemetry(app, cfg)
 
     return app

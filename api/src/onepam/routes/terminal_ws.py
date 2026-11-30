@@ -14,6 +14,7 @@ from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
 from onepam.core.state import AirlockState
 from onepam.koko_bridge.signatures import verify_koko_ws_auth
 from onepam.koko_bridge.ssh_proxy import SSHTargetProxy, resolve_ssh_target
+from onepam.routes.board import spawn_sentinel_incident_card
 from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.sequence_monitor import SequenceEventInput
@@ -348,6 +349,13 @@ async def interactive_terminal_ws(
                     action="AUTO_KILL",
                     target=session_id,
                     payload={"command": cmd[:200], "risk_score": risk_score, "mitre": mitres},
+                )
+                await spawn_sentinel_incident_card(
+                    state.board_store,
+                    session_id=session_id,
+                    command=cmd,
+                    zone=zone,
+                    risk_score=risk_score,
                 )
                 await websocket.send_json(
                     {

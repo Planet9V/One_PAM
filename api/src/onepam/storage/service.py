@@ -198,27 +198,37 @@ class StorageService:
         self._pool = pool
 
     async def ensure_schema_and_load(self) -> None:
-        """Ensure ``stored_files`` table exists and hydrate in-memory metadata index."""
+        """Ensure ``stored_files`` columns exist and hydrate in-memory metadata index."""
         if self._pool is None:
             return
         async with self._pool.acquire() as conn:
             await conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS stored_files (
-                    object_key TEXT PRIMARY KEY,
+                    id UUID PRIMARY KEY,
+                    object_key TEXT UNIQUE NOT NULL,
+                    storage_uri TEXT NOT NULL DEFAULT '',
                     content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
-                    size_bytes INT NOT NULL DEFAULT 0,
+                    size_bytes BIGINT NOT NULL DEFAULT 0,
                     sha256 TEXT NOT NULL,
                     encrypted BOOLEAN NOT NULL DEFAULT TRUE,
                     storage_backend TEXT NOT NULL DEFAULT 'local',
                     blob_b64 TEXT NOT NULL DEFAULT '',
-                    created_at BIGINT NOT NULL DEFAULT EXTRACT(EPOCH FROM now())::BIGINT
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
+                """
+            )
+            await conn.execute(
+                """
+                ALTER TABLE stored_files
+                    ADD COLUMN IF NOT EXISTS encrypted BOOLEAN NOT NULL DEFAULT TRUE,
+                    ADD COLUMN IF NOT EXISTS storage_backend TEXT NOT NULL DEFAULT 'local',
+                    ADD COLUMN IF NOT EXISTS blob_b64 TEXT NOT NULL DEFAULT '';
                 """
             )
             rows = await conn.fetch(
                 """
-                SELECT object_key, content_type, size_bytes, sha256,
+                SELECT id, object_key, storage_uri, content_type, size_bytes, sha256,
                        encrypted, storage_backend, blob_b64, created_at
                 FROM stored_files
                 ORDER BY created_at DESC
@@ -226,16 +236,20 @@ class StorageService:
             )
         for row in rows:
             key = str(row["object_key"])
-            backend = str(row["storage_backend"])
-            uri = (
+            backend = str(row.get("storage_backend") or "local")
+            uri = str(row.get("storage_uri") or "") or (
                 f"s3://{self.minio_client.bucket}/{key.lstrip('/')}"
                 if backend == "minio" and self.minio_client
                 else f"airlock-enc://{key.lstrip('/')}"
             )
-            created_epoch = int(row["created_at"])
-            created_iso = datetime.fromtimestamp(created_epoch, tz=UTC).isoformat()
+            raw_ts = row["created_at"]
+            created_iso = (
+                raw_ts.isoformat()
+                if isinstance(raw_ts, datetime)
+                else datetime.fromtimestamp(int(raw_ts), tz=UTC).isoformat()
+            )
             self._index[key] = StoredFileOut(
-                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"airlock:{key}")),
+                id=str(row["id"]),
                 object_key=key,
                 storage_uri=uri,
                 sha256=str(row["sha256"]),
@@ -313,15 +327,16 @@ class StorageService:
 
         if self._pool is not None:
             blob_b64 = base64.b64encode(envelope.encode("utf-8")).decode("ascii")
-            created_epoch = int(datetime.fromisoformat(meta.created_at).timestamp())
+            created_dt = datetime.fromisoformat(meta.created_at)
             async with self._pool.acquire() as conn:
                 await conn.execute(
                     """
                     INSERT INTO stored_files (
-                        object_key, content_type, size_bytes, sha256,
+                        id, object_key, storage_uri, content_type, size_bytes, sha256,
                         encrypted, storage_backend, blob_b64, created_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                     ON CONFLICT (object_key) DO UPDATE SET
+                        storage_uri = EXCLUDED.storage_uri,
                         content_type = EXCLUDED.content_type,
                         size_bytes = EXCLUDED.size_bytes,
                         sha256 = EXCLUDED.sha256,
@@ -330,14 +345,16 @@ class StorageService:
                         blob_b64 = EXCLUDED.blob_b64,
                         created_at = EXCLUDED.created_at
                     """,
+                    uuid.UUID(meta.id),
                     object_key,
+                    meta.storage_uri,
                     meta.content_type,
                     meta.size_bytes,
                     meta.sha256,
                     meta.encrypted,
                     backend,
                     blob_b64,
-                    created_epoch,
+                    created_dt,
                 )
         return meta
 
@@ -365,18 +382,24 @@ class StorageService:
             async with self._pool.acquire() as conn:
                 row = await conn.fetchrow(
                     """
-                    SELECT object_key, content_type, size_bytes, sha256,
+                    SELECT id, object_key, storage_uri, content_type, size_bytes, sha256,
                            encrypted, storage_backend, blob_b64, created_at
                     FROM stored_files WHERE object_key = $1
                     """,
                     object_key,
                 )
             if row is not None:
-                created_iso = datetime.fromtimestamp(int(row["created_at"]), tz=UTC).isoformat()
+                raw_ts = row["created_at"]
+                created_iso = (
+                    raw_ts.isoformat()
+                    if isinstance(raw_ts, datetime)
+                    else datetime.fromtimestamp(int(raw_ts), tz=UTC).isoformat()
+                )
                 self._index[object_key] = StoredFileOut(
-                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"airlock:{object_key}")),
+                    id=str(row["id"]),
                     object_key=object_key,
-                    storage_uri=f"airlock-enc://{object_key.lstrip('/')}",
+                    storage_uri=str(row.get("storage_uri") or "")
+                    or f"airlock-enc://{object_key.lstrip('/')}",
                     sha256=str(row["sha256"]),
                     size_bytes=int(row["size_bytes"]),
                     content_type=str(row["content_type"]),

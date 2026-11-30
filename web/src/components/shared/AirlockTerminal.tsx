@@ -39,11 +39,12 @@ export type AirlockTerminalProps = LiveTerminalProps | ReplayTerminalProps;
 
 function buildWebSocketUrl(props: LiveTerminalProps): string {
   const configured = process.env.NEXT_PUBLIC_API_WS_URL;
+  const apiPort = window.location.port === "4610" ? "8610" : "8600";
   const originBase =
     configured ||
     (window.location.protocol === "https:"
       ? `wss://${window.location.host}`
-      : `ws://${window.location.hostname}:8600`);
+      : `ws://${window.location.hostname}:${apiPort}`);
   const params = new URLSearchParams({
     zone: props.zone,
     asset_id: props.assetId,
