@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
     from onepam.core.telemetry import TelemetryShipper
+    from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
     from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
     from onepam.gateways.ssh_server import NativeSSHGateway
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
@@ -74,6 +75,7 @@ class AirlockState:
     sentinel_profile: SentinelPolicyProfile | None = None
     https_ot_proxy: HTTPSOTPortalProxy | None = None
     native_ssh_gateway: NativeSSHGateway | None = None
+    historian_proxy: HistorianQueryProxy | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

@@ -15,6 +15,11 @@ from fastapi import (
 
 from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket, require_permission
 from onepam.core.state import AirlockState, StateDep
+from onepam.gateways.historian_sql_proxy import (
+    HistorianQueryIn,
+    HistorianQueryOut,
+    HistorianSQLBlockedError,
+)
 from onepam.gateways.https_ot_proxy import HTTPSProxyBlockedError
 from onepam.gateways.serial_bridge import SerialConsoleBridge
 
@@ -98,6 +103,32 @@ async def proxy_ot_web_console(
         media_type=result.content_type,
         headers=result.headers,
     )
+
+
+@router.post(
+    "/api/v1/proxy/historian/{asset_id}/query",
+    response_model=HistorianQueryOut,
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def query_historian_readonly(
+    asset_id: str,
+    payload: HistorianQueryIn,
+    state: StateDep,
+) -> HistorianQueryOut:
+    """Execute a read-only, column-masked SELECT query against a registered historian."""
+    if state.historian_proxy is None:
+        raise HTTPException(status_code=503, detail="Historian proxy is not initialized.")
+    try:
+        return await state.historian_proxy.execute(
+            asset_id=asset_id,
+            sql=payload.sql,
+            max_rows=payload.max_rows,
+            pg_pool=state.search_store._pool,
+            audit_service=state.audit_service,
+            actor="operator",
+        )
+    except HistorianSQLBlockedError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.websocket("/ws/serial/{session_id}")

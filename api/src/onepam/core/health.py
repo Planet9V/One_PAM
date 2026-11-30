@@ -51,10 +51,25 @@ async def check_postgres_health(database_url: str, timeout: float = 2.0) -> dict
                 "SELECT extname FROM pg_extension WHERE extname IN ('vector', 'ltree')"
             )
             extensions = {row["extname"] for row in rows}
+            in_recovery = False
+            lag_bytes = 0
+            try:
+                in_recovery = bool(await conn.fetchval("SELECT pg_is_in_recovery()"))
+                if in_recovery:
+                    lag_val = await conn.fetchval(
+                        "SELECT COALESCE(pg_wal_lsn_diff("
+                        "pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn()), 0)"
+                    )
+                    lag_bytes = int(lag_val or 0)
+            except Exception:  # noqa: BLE001
+                in_recovery = False
+                lag_bytes = 0
             return {
                 "healthy": True,
                 "pgvector": "vector" in extensions,
                 "ltree": "ltree" in extensions,
+                "ha_role": "standby" if in_recovery else "primary",
+                "replication_lag_bytes": lag_bytes,
                 "latency_ms": round((time.perf_counter() - start) * 1000, 2),
             }
         finally:
@@ -68,6 +83,8 @@ async def check_postgres_health(database_url: str, timeout: float = 2.0) -> dict
             "healthy": False,
             "pgvector": False,
             "ltree": False,
+            "ha_role": "unknown",
+            "replication_lag_bytes": 0,
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),
             "error": str(exc),
         }

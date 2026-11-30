@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 
 from onepam.audits.compliance import AuditEventRecord, ComplianceFramework
 from onepam.auth.rbac import require_permission
+from onepam.core.health import check_postgres_health
 from onepam.core.state import StateDep
 
 router = APIRouter(tags=["audits-telemetry"])
@@ -97,6 +98,9 @@ async def prometheus_metrics(state: StateDep) -> str:
     shipper = state.telemetry_shipper
     shipped_total = shipper.shipped_total if shipper is not None else 0
     dropped_total = shipper.dropped_total if shipper is not None else 0
+    pg_health = await check_postgres_health(state.settings.database_url, timeout=0.5)
+    ha_is_primary = 1 if pg_health.get("ha_role", "primary") == "primary" else 0
+    ha_lag_bytes = int(pg_health.get("replication_lag_bytes", 0))
     lines = [
         "# HELP airlock_assets_total Number of managed critical infrastructure assets.",
         "# TYPE airlock_assets_total gauge",
@@ -119,5 +123,11 @@ async def prometheus_metrics(state: StateDep) -> str:
         "# HELP airlock_siem_dropped_total Total failed or dropped SIEM/CDT telemetry events.",
         "# TYPE airlock_siem_dropped_total counter",
         f"airlock_siem_dropped_total {dropped_total}",
+        "# HELP airlock_ha_is_primary 1 when active PG18 primary, 0 when standby.",
+        "# TYPE airlock_ha_is_primary gauge",
+        f"airlock_ha_is_primary {ha_is_primary}",
+        "# HELP airlock_ha_replication_lag_bytes PG18 WAL replay lag in bytes.",
+        "# TYPE airlock_ha_replication_lag_bytes gauge",
+        f"airlock_ha_replication_lag_bytes {ha_lag_bytes}",
     ]
     return "\n".join(lines) + "\n"

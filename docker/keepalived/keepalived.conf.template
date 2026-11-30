@@ -1,0 +1,36 @@
+! Eigenia Airlock — Unicast Keepalived VRRP Template (<30s RTO Active-Passive HA)
+! Copy to /etc/keepalived/keepalived.conf and fill NODE_A_IP, NODE_B_IP, VIP_CIDR, IFACE, AUTH_PASS.
+
+vrrp_script chk_airlock_api {
+    script "/usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8600/api/health"
+    interval 3
+    weight -20
+    fall 3
+    rise 2
+}
+
+vrrp_instance AIRLOCK_VIP {
+    state __STATE__                 # MASTER on Node A, BACKUP on Node B
+    interface __IFACE__             # e.g. eth0 or bond0
+    virtual_router_id 51
+    priority __PRIORITY__           # 110 on Node A, 90 on Node B
+    advert_int 1
+
+    unicast_src_ip __LOCAL_IP__
+    unicast_peer {
+        __PEER_IP__
+    }
+
+    authentication {
+        auth_type PASS
+        auth_pass __VRRP_SECRET__   # 8-char shared VRRP secret
+    }
+
+    virtual_ipaddress {
+        __VIP_CIDR__                # e.g. 10.10.50.10/24
+    }
+
+    track_script {
+        chk_airlock_api
+    }
+}

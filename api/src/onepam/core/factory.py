@@ -27,6 +27,7 @@ from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
+from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
 from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
 from onepam.gateways.ssh_server import NativeSSHGateway
 from onepam.graph.engine import build_demo_critical_infra_graph
@@ -142,6 +143,7 @@ def create_app(
         allowed_hosts=tuple(cfg.https_proxy_allowed_hosts),
         verify_ssl=cfg.verify_ssl,
     )
+    historian_proxy = HistorianQueryProxy(asset_store=asset_store)
     vault_store = VaultAccountStore(backend=build_vault_backend(cfg, crypto))
     ssh_ca = SSHCAIssuer()
     single_use = SingleUseAccessManager(
@@ -361,6 +363,7 @@ def create_app(
         sentinel_profile=sentinel_profile,
         https_ot_proxy=https_ot_proxy,
         native_ssh_gateway=native_ssh_gateway,
+        historian_proxy=historian_proxy,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)

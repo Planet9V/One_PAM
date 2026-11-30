@@ -30,6 +30,14 @@ jobs:
       - run: uv run bandit -r src -ll
       - run: uv run pytest -v
 
+  sbom-license-gate:
+    name: CycloneDX 1.6 SBOM & License Policy Gate
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted", "macOS", "ARM64", "onepam-mac"]') }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: python3 scripts/generate_sbom_and_check_licenses.py --check --output /tmp/sbom-cyclonedx-1.6.json
+
   web-test:
     name: Web Typecheck & Build
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

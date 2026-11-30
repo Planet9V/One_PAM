@@ -1,0 +1,46 @@
+# Eigenia Airlock — 2-Node Active-Passive HA Override Compose (Zero Kubernetes)
+# Usage on Primary Node A:
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.ha.yml up -d
+# Usage on Standby Node B (PostgreSQL 18 streaming standby only; write services remain stopped until promotion):
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.ha.yml --profile standby up -d db-standby
+
+services:
+  db:
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - wal_log_hints=on
+      - -c
+      - max_wal_senders=4
+      - -c
+      - hot_standby=on
+      - -c
+      - synchronous_commit=on
+    ports:
+      - "${PG_REPLICATION_PORT:-5432}:5432"
+
+  db-standby:
+    image: pgvector/pgvector:pg18
+    container_name: onepam-db-standby
+    hostname: db-standby
+    profiles: [ "standby" ]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-airlock}
+      POSTGRES_DB: ${POSTGRES_DB:-airlock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PRIMARY_HOST: ${AIRLOCK_HA_PRIMARY_IP:?AIRLOCK_HA_PRIMARY_IP is required}
+    volumes:
+      - airlock_pg_standby_data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -q -U ${POSTGRES_USER:-airlock} -d ${POSTGRES_DB:-airlock}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - airlock_net
+
+volumes:
+  airlock_pg_standby_data:
