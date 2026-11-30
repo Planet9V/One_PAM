@@ -11,21 +11,25 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   useAuditVerifyQuery,
+  useCdtPublicKeyQuery,
   useCopilotMutation,
+  useFlushCdtMutation,
   useMcpClientsQuery,
 } from "@/hooks/useAirlockQueries";
-import { exportComplianceBundle } from "@/lib/api";
+import { ComplianceFramework, exportComplianceBundle } from "@/lib/api";
 
 export function ComplianceMcpPanel() {
   const mcpQuery = useMcpClientsQuery();
   const auditVerifyQuery = useAuditVerifyQuery();
+  const cdtKeyQuery = useCdtPublicKeyQuery();
+  const flushCdtMutation = useFlushCdtMutation();
   const copilotMutation = useCopilotMutation();
 
   const [question, setQuestion] = useState("Postgres locks blocking queries");
   const [zone, setZone] = useState("eu-prod");
   const [exportedBundle, setExportedBundle] = useState<Record<string, unknown> | null>(null);
 
-  const runExport = async (framework: "NIS2" | "ISO27001" | "SOC2") => {
+  const runExport = async (framework: ComplianceFramework) => {
     const bundle = await exportComplianceBundle(framework);
     setExportedBundle(bundle);
   };
@@ -33,8 +37,8 @@ export function ComplianceMcpPanel() {
   return (
     <AirlockPanel
       icon={<FileCheck2 className="size-4 text-dutchOrange" />}
-      title="Operator Copilot, /koko/mcp OAuth 2.1 & Tamper-Evident Compliance"
-      description="Runbook RAG assistant (zero raw secrets), governed AI agents under OAuth 2.1 S256 PKCE, SHA-256 hash-chained ledger verification, and NIS2/ISO27001/SOC2 exports."
+      title="Operator Copilot, MCP OAuth 2.1, Eigenia CDT Provenance & Compliance"
+      description="Runbook RAG assistant (zero raw secrets), governed AI agents under OAuth 2.1 S256 PKCE, Ed25519 Merkle CDT provenance, and signed regulatory exports."
       badges={
         auditVerifyQuery.data && (
           <Badge variant={auditVerifyQuery.data.valid ? "success" : "danger"}>
@@ -122,7 +126,7 @@ export function ComplianceMcpPanel() {
         <div className="flex flex-col gap-3 lg:col-span-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-primary">
             <Bot className="size-3.5 text-dutchOrange" />
-            /koko/mcp AI Agent Governance (OAuth 2.1 PKCE)
+            MCP OAuth 2.1 AI Agent Governance (S256 PKCE)
           </div>
           <DataState isLoading={mcpQuery.isLoading} error={mcpQuery.error}>
             <div className="flex flex-col gap-2">
@@ -162,7 +166,7 @@ export function ComplianceMcpPanel() {
             </Alert>
           )}
           <div className="flex flex-wrap gap-1.5">
-            {(["NIS2", "ISO27001", "SOC2"] as const).map((fw) => (
+            {(["NERC_CIP", "IEC62443", "AWIA_EPA", "NIS2", "ISO27001", "SOC2"] as const).map((fw) => (
               <Button
                 key={fw}
                 type="button"
@@ -170,16 +174,42 @@ export function ComplianceMcpPanel() {
                 variant="outline"
                 onClick={() => runExport(fw)}
               >
-                Export {fw}
+                {fw}
               </Button>
             ))}
           </div>
           {exportedBundle && (
             <div className="rounded border border-hairline bg-surface p-2.5 font-mono text-[10px] text-secondary">
               <div>framework={String(exportedBundle.framework)}</div>
+              {Array.isArray(exportedBundle.control_coverage) && (
+                <div>controls={exportedBundle.control_coverage.length}</div>
+              )}
               <div className="truncate">sig={String(exportedBundle.bundle_hmac_sha256)}</div>
             </div>
           )}
+          <div className="mt-1 flex flex-col gap-1.5 border-t border-hairline pt-2.5 text-[10px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-primary">Eigenia CDT Provenance</span>
+              <Badge variant={cdtKeyQuery.data?.enabled ? "success" : "info"}>
+                {cdtKeyQuery.data?.algorithm ?? "Ed25519"}
+              </Badge>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={flushCdtMutation.isPending}
+              onClick={() => flushCdtMutation.mutate()}
+            >
+              {flushCdtMutation.isPending ? "Signing Batch..." : "Flush Signed Merkle Batch"}
+            </Button>
+            {flushCdtMutation.data?.batch && (
+              <div className="rounded border border-hairline bg-surface p-2 font-mono text-[10px] text-secondary">
+                <div className="truncate">merkle={flushCdtMutation.data.batch.merkle_root}</div>
+                <div>events={flushCdtMutation.data.batch.event_count}</div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </AirlockPanel>

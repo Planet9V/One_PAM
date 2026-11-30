@@ -9,12 +9,14 @@ import {
   GitBranch,
   KeyRound,
   Kanban,
+  Layers,
   LayoutDashboard,
   Lock,
   LogIn,
   LogOut,
   Monitor,
   Moon,
+  Network,
   Search,
   Server,
   Share2,
@@ -29,7 +31,9 @@ import { AirlockLoginPage } from "@/components/AirlockLoginPage";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
+import { OtGatewaysPanel } from "@/components/OtGatewaysPanel";
 import { PolicyAclsPanel } from "@/components/PolicyAclsPanel";
+import { SectorPacksPanel } from "@/components/SectorPacksPanel";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
 import { AirlockRdpCanvas } from "@/components/shared/AirlockRdpCanvas";
@@ -47,6 +51,7 @@ import {
   useBoardBlueprintQuery,
   useHealthQuery,
   useMetaQuery,
+  useSectorPacksQuery,
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
 import { createGuestShare, GuestShareStatus } from "@/lib/api";
@@ -56,7 +61,9 @@ export type AirlockSection =
   | "overview"
   | "graph"
   | "onboarding"
+  | "packs"
   | "workspace"
+  | "gateways"
   | "identity"
   | "workflows"
   | "policies"
@@ -72,7 +79,9 @@ interface NavItem {
     | "tabOverview"
     | "tabGraph"
     | "tabOnboarding"
+    | "tabPacks"
     | "tabWorkspace"
+    | "tabGateways"
     | "tabIdentity"
     | "tabWorkflows"
     | "tabPolicies"
@@ -85,7 +94,9 @@ const NAV_ITEMS: NavItem[] = [
   { id: "overview", href: "/", labelKey: "tabOverview", Icon: LayoutDashboard },
   { id: "graph", href: "/graph", labelKey: "tabGraph", Icon: GitBranch },
   { id: "onboarding", href: "/onboarding", labelKey: "tabOnboarding", Icon: Kanban },
+  { id: "packs", href: "/packs", labelKey: "tabPacks", Icon: Layers },
   { id: "workspace", href: "/workspace", labelKey: "tabWorkspace", Icon: Terminal },
+  { id: "gateways", href: "/gateways", labelKey: "tabGateways", Icon: Network },
   { id: "identity", href: "/identity", labelKey: "tabIdentity", Icon: KeyRound },
   { id: "workflows", href: "/workflows", labelKey: "tabWorkflows", Icon: SlidersHorizontal },
   { id: "policies", href: "/policies", labelKey: "tabPolicies", Icon: ShieldCheck },
@@ -240,6 +251,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
 
   const healthQuery = useHealthQuery();
   const metaQuery = useMetaQuery();
+  const packsQuery = useSectorPacksQuery();
   const topologyQuery = useTopologyQuery();
   const boardQuery = useBoardBlueprintQuery();
 
@@ -286,8 +298,12 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         );
       case "onboarding":
         return renderBoard();
+      case "packs":
+        return <SectorPacksPanel />;
       case "workspace":
         return <WorkspacePanel />;
+      case "gateways":
+        return <OtGatewaysPanel />;
       case "identity":
         return <IdentityAuthPanel />;
       case "workflows":
@@ -330,7 +346,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             <div className="flex flex-col">
               <span className="text-sm font-semibold tracking-tight">{t("brand")}</span>
               <span className="text-[11px] text-muted">
-                {meta ? `v${meta.version}` : "v1.1.0"} · {t("singleTenantBadge")}
+                {meta ? `v${meta.version}` : "v2.0.0"} · {t("singleTenantBadge")}
               </span>
             </div>
           </div>
@@ -452,7 +468,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                   </Badge>
                 </div>
                 <p className="font-mono text-xs text-muted">
-                  tenant_mode={meta?.tenant_mode || "single"}
+                  tenant_mode={meta?.tenant_mode || "single"} · pack=
+                  {packsQuery.data?.active_pack_id || "default_ci"}
                 </p>
               </CardContent>
             </Card>
@@ -465,11 +482,14 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                     {t("pgLabel")}
                   </div>
                   <Badge variant={health?.postgres.healthy ? "success" : "default"}>
-                    {health?.postgres.pgvector ? "pgvector + ltree" : "pending"}
+                    {health?.postgres.pgvector
+                      ? `${health.postgres.ha_role ?? "primary"} · pgvector`
+                      : "pending"}
                   </Badge>
                 </div>
                 <p className="font-mono text-xs text-muted">
-                  latency={health?.postgres.latency_ms ?? "-"} ms
+                  latency={health?.postgres.latency_ms ?? "-"} ms · wal_lag=
+                  {health?.postgres.replication_lag_bytes ?? 0}B
                 </p>
               </CardContent>
             </Card>

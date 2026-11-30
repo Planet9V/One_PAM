@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  activateSectorPack,
   askOperatorCopilot,
   BoardCard,
   consumeSingleUseAccess,
@@ -11,21 +12,28 @@ import {
   drainRotationJobs,
   enrollPhoneTotp,
   evaluateCommand,
+  fetchActiveSectorPack,
   fetchAssets,
   fetchAssetTree,
   fetchAuthProviders,
   fetchBoardBlueprint,
+  fetchCdtPublicKey,
+  fetchGatewayStatus,
+  fetchHaStatus,
   fetchHealth,
   fetchJitRequests,
   fetchMcpClients,
   fetchMeta,
   fetchRotationJobs,
   fetchSearchStatus,
+  fetchSectorPacks,
   fetchSessions,
   fetchTopology,
   fetchVaultAccounts,
   fetchWorkflows,
+  flushCdtProvenance,
   issueSingleUseAccess,
+  queryHistorianSql,
   reindexSearch,
   resetBoardDefaultsApi,
   searchAirlock,
@@ -56,6 +64,11 @@ export const AIRLOCK_QUERY_KEYS = {
   jitRequests: ["airlock", "jit-requests"] as const,
   mcpClients: ["airlock", "mcp-clients"] as const,
   auditVerify: ["airlock", "audit-verify"] as const,
+  sectorPacks: ["airlock", "sector-packs"] as const,
+  activePack: ["airlock", "active-pack"] as const,
+  gatewayStatus: ["airlock", "gateway-status"] as const,
+  haStatus: ["airlock", "ha-status"] as const,
+  cdtPublicKey: ["airlock", "cdt-public-key"] as const,
 };
 
 export function useHealthQuery() {
@@ -289,6 +302,69 @@ export function useDrainRotationsMutation() {
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts }),
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify }),
       ]);
+    },
+  });
+}
+
+export function useSectorPacksQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.sectorPacks, queryFn: fetchSectorPacks });
+}
+
+export function useActivePackQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.activePack, queryFn: fetchActiveSectorPack });
+}
+
+export function useActivatePackMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (packId: string) => activateSectorPack(packId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.sectorPacks }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activePack }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.board }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.gatewayStatus }),
+      ]);
+    },
+  });
+}
+
+export function useGatewayStatusQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.gatewayStatus, queryFn: fetchGatewayStatus });
+}
+
+export function useHaStatusQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.haStatus,
+    queryFn: fetchHaStatus,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useCdtPublicKeyQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.cdtPublicKey, queryFn: fetchCdtPublicKey });
+}
+
+export function useFlushCdtMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: flushCdtProvenance,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify });
+    },
+  });
+}
+
+export function useHistorianQueryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ assetId, sql, maxRows }: { assetId: string; sql: string; maxRows?: number }) =>
+      queryHistorianSql(assetId, sql, maxRows),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify });
     },
   });
 }

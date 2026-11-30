@@ -6,6 +6,8 @@ export interface HealthResponse {
     healthy: boolean;
     pgvector: boolean;
     ltree: boolean;
+    ha_role?: string;
+    replication_lag_bytes?: number;
     latency_ms?: number;
     error?: string;
   };
@@ -563,7 +565,17 @@ export function verifyAuditChain(): Promise<AuditChainStatus> {
   return fetchWithRetry<AuditChainStatus>("/api/backend/api/v1/audits/verify");
 }
 
-export function exportComplianceBundle(framework: "NIS2" | "ISO27001" | "SOC2"): Promise<Record<string, unknown>> {
+export type ComplianceFramework =
+  | "NIS2"
+  | "ISO27001"
+  | "SOC2"
+  | "NERC_CIP"
+  | "IEC62443"
+  | "AWIA_EPA";
+
+export function exportComplianceBundle(
+  framework: ComplianceFramework
+): Promise<Record<string, unknown>> {
   return fetchWithRetry<Record<string, unknown>>(
     `/api/backend/api/v1/audits/export?framework=${framework}`
   );
@@ -813,4 +825,188 @@ export function joinGuestShare(payload: {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+// --- v2.0.0 Sector Packs, Native OT Gateways, Historian SQL, CDT Provenance & HA ---
+
+export interface SectorPackSummary {
+  id: string;
+  name: string;
+  sector: string;
+  description: string;
+  asset_count: number;
+  rule_count: number;
+}
+
+export interface SectorPacksListResponse {
+  active_pack_id: string;
+  packs: SectorPackSummary[];
+}
+
+export interface SectorRuleSpec {
+  name: string;
+  pattern: string;
+  base_score: number;
+  mitre: string;
+  reason: string;
+}
+
+export interface SectorComplianceControl {
+  framework: string;
+  control_id: string;
+  title: string;
+  evidence_source: string;
+}
+
+export interface SectorProtocolGap {
+  subsystem: string;
+  oem_examples: string;
+  protocols: string[];
+  support_level: "supported" | "partial" | "gateway_bridged";
+  notes: string;
+}
+
+export interface SectorPack {
+  id: string;
+  name: string;
+  sector: string;
+  description: string;
+  nodes: Array<{ id: string; name: string; path: string; zone: string }>;
+  assets: Array<AssetItem & { read_only?: boolean; http_url?: string; serial_host?: string; serial_port?: number }>;
+  high_risk_zones: string[];
+  safe_mode_zones: string[];
+  approval_zone_prefixes: string[];
+  extra_rules: SectorRuleSpec[];
+  compliance_controls: SectorComplianceControl[];
+  protocol_gaps: SectorProtocolGap[];
+}
+
+export function fetchSectorPacks(): Promise<SectorPacksListResponse> {
+  return fetchWithRetry<SectorPacksListResponse>("/api/backend/api/v1/packs");
+}
+
+export function fetchActiveSectorPack(): Promise<SectorPack> {
+  return fetchWithRetry<SectorPack>("/api/backend/api/v1/packs/active");
+}
+
+export function activateSectorPack(packId: string): Promise<SectorPack> {
+  return fetchWithRetry<SectorPack>("/api/backend/api/v1/packs/activate", {
+    method: "POST",
+    body: JSON.stringify({ pack_id: packId }),
+  });
+}
+
+export interface GatewayStatusResponse {
+  koko_retired: boolean;
+  license_posture: string;
+  active_sector_pack: string;
+  gateways: {
+    native_ssh_sftp: {
+      engine: string;
+      enabled: boolean;
+      running: boolean;
+      port: number;
+      sftp_sha256_quarantine: boolean;
+    };
+    serial_telnet_rfc2217: {
+      engine: string;
+      websocket_path: string;
+      ot_soft_exit: boolean;
+    };
+    rdp_vnc: {
+      engine: string;
+      host: string;
+      port: number;
+    };
+    https_ot_proxy: {
+      engine: string;
+      path: string;
+      ssrf_guard: boolean;
+      read_only_sis_enforced: boolean;
+    };
+  };
+}
+
+export function fetchGatewayStatus(): Promise<GatewayStatusResponse> {
+  return fetchWithRetry<GatewayStatusResponse>("/api/backend/api/v1/gateways/status");
+}
+
+export interface HistorianQueryOut {
+  asset_id: string;
+  mode: string;
+  query_sha256: string;
+  columns: string[];
+  rows: Array<Record<string, unknown>>;
+  row_count: number;
+  masked_columns: string[];
+}
+
+export function queryHistorianSql(
+  assetId: string,
+  sql: string,
+  maxRows = 100
+): Promise<HistorianQueryOut> {
+  return fetchWithRetry<HistorianQueryOut>(
+    `/api/backend/api/v1/proxy/historian/${encodeURIComponent(assetId)}/query`,
+    {
+      method: "POST",
+      body: JSON.stringify({ sql, max_rows: maxRows }),
+    }
+  );
+}
+
+export interface HaStatusResponse {
+  architecture: string;
+  ha_role: string;
+  postgres_healthy: boolean;
+  replication_lag_bytes: number;
+  target_rto_seconds: number;
+  dual_writer_protection: string;
+}
+
+export function fetchHaStatus(): Promise<HaStatusResponse> {
+  return fetchWithRetry<HaStatusResponse>("/api/backend/api/v1/ha/status");
+}
+
+export interface CdtPublicKeyResponse {
+  enabled: boolean;
+  algorithm: string;
+  schema?: string;
+  public_key_pem: string;
+}
+
+export interface CdtFlushResponse {
+  flushed: boolean;
+  batches_sent?: number;
+  event_count?: number;
+  batch?: {
+    schema?: string;
+    merkle_root?: string;
+    event_count?: number;
+    signature_b64?: string;
+  } | null;
+}
+
+export function fetchCdtPublicKey(): Promise<CdtPublicKeyResponse> {
+  return fetchWithRetry<CdtPublicKeyResponse>("/api/backend/api/v1/audits/cdt-public-key");
+}
+
+export function flushCdtProvenance(): Promise<CdtFlushResponse> {
+  return fetchWithRetry<CdtFlushResponse>("/api/backend/api/v1/audits/cdt-flush", {
+    method: "POST",
+  });
+}
+
+export function buildOtPortalProxyUrl(assetId: string, subpath = ""): string {
+  const cleanSubpath = subpath.replace(/^\/+/, "");
+  return cleanSubpath
+    ? `/api/backend/api/v1/proxy/ot/${encodeURIComponent(assetId)}/${cleanSubpath}`
+    : `/api/backend/api/v1/proxy/ot/${encodeURIComponent(assetId)}/`;
+}
+
+export function buildSerialWsUrl(sessionId: string, assetId: string, zone: string): string {
+  const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss" : "ws";
+  const host = typeof window !== "undefined" ? window.location.host : "localhost:4600";
+  const qs = new URLSearchParams({ asset_id: assetId, zone }).toString();
+  return `${proto}://${host}/ws/serial/${encodeURIComponent(sessionId)}?${qs}`;
 }
