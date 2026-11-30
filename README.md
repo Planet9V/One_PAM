@@ -40,11 +40,16 @@
    ```bash
    docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
    ```
-3. Optional production profiles:
+3. Optional production & demo profiles:
    - `--profile gateway`: Starts pinned `jumpserver/koko:v5.2.1-ce` (`@sha256:44d2582...`) SSH/Web gateway bridge.
-   - `--profile ops`: Starts automated Break-Glass `CredentialRotator` worker (`python -m onepam.accounts.rotator`).
+   - `--profile ops`: Starts automated Break-Glass `CredentialRotator` worker (`python -m onepam.accounts.rotator`) with PostgreSQL role, OpenBao KV v2, SSH CA, and local vault drivers.
    - `--profile tls`: Starts Caddy TLS/WSS ingress reverse proxy on `:8443` (`docker/Caddyfile`).
-4. Open the Eigenia Airlock Command Center:
+   - `--profile demo-targets`: Starts isolated internal OpenSSH target (`onepam-target-ssh`) on `airlock_net` for end-to-end target brokering tests.
+4. Client Onboarding & Disaster Recovery:
+   - Export/Import portable `ClientBlueprintBundle` JSON via `/api/v1/blueprint/export` and `/api/v1/blueprint/import` (or directly in the Onboarding Kanban toolbar).
+   - Run encrypted PG18 + storage backups with `AIRLOCK_BACKUP_PASSPHRASE=... ./scripts/backup_airlock.sh` and verified restores with `./scripts/restore_airlock.sh`.
+   - Enable live Tier-2 LLM sequence inspection via `AIRLOCK_LLM_BASE_URL=http://host.docker.internal:11434/v1` and `AIRLOCK_LLM_MODEL=qwen3:1.7b`.
+5. Open the Eigenia Airlock Command Center:
    - **Web UI:** `http://localhost:4600`
    - **API Health:** `http://localhost:8600/api/health/`
    - **Live Terminal WebSocket:** `ws://localhost:8600/ws/terminal/{session_id}`

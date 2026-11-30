@@ -186,6 +186,23 @@ services:
     networks:
       - airlock_net
 
+  target-ssh:
+    image: lscr.io/linuxserver/openssh-server:latest
+    container_name: onepam-target-ssh
+    hostname: target-ssh
+    profiles: [ "demo-targets" ]
+    restart: unless-stopped
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: Europe/Amsterdam
+      USER_NAME: airlock-ops
+      USER_PASSWORD: ${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}
+      PASSWORD_ACCESS: "true"
+      SUDO_ACCESS: "false"
+    networks:
+      - airlock_net
+
 volumes:
   airlock_pg_data:
   airlock_redis_data:

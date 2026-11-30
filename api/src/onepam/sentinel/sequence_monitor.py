@@ -224,7 +224,13 @@ class BoundedSequenceMonitor:
                 )
                 resp.raise_for_status()
                 body = resp.json()
-            raw_content = body["choices"][0]["message"]["content"]
+            raw_content = str(body["choices"][0]["message"]["content"]).strip()
+            if "</think>" in raw_content:
+                raw_content = raw_content.split("</think>", 1)[1].strip()
+            if "{" in raw_content and "}" in raw_content:
+                raw_content = raw_content[
+                    raw_content.find("{") : raw_content.rfind("}") + 1
+                ]
             parsed = json.loads(raw_content)
             llm_risk = max(0, min(100, int(parsed.get("risk_score", 0))))
             llm_action = str(parsed.get("recommended_action", "OBSERVE")).upper()
