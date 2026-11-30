@@ -27,5 +27,5 @@ docker/.env
 # Local Data & OS
 .DS_Store
 Thumbs.db
-data/
-storage/
+/data/
+/storage/
