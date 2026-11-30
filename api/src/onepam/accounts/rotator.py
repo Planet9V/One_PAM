@@ -12,7 +12,7 @@ import asyncpg
 from pydantic import BaseModel
 
 from onepam.accounts.drivers import select_rotation_driver
-from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountStore
+from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore, build_vault_backend
 from onepam.audits.compliance import AuditChainService
 from onepam.core.config import get_settings
 from onepam.core.crypto import EnvelopeCrypto
@@ -213,11 +213,17 @@ async def run_worker_loop() -> None:
     dsn = cfg.database_url.replace("postgresql+asyncpg://", "postgresql://")
     pool = await asyncpg.create_pool(dsn=dsn, min_size=1, max_size=3, timeout=10.0)
     crypto = EnvelopeCrypto(cfg.master_key)
-    vault_store = VaultAccountStore(backend=LocalEnvelopeVault(crypto))
+    vault_store = VaultAccountStore(backend=build_vault_backend(cfg, crypto))
     vault_store.attach_pool(pool)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.attach_pool(pool)
-    rotator = CredentialRotator(vault_store=vault_store, audit_service=audit_service)
+    ssh_ca = SSHCAIssuer()
+    rotator = CredentialRotator(
+        vault_store=vault_store,
+        audit_service=audit_service,
+        ssh_ca=ssh_ca,
+        postgres_target_dsn=cfg.postgres_target_dsn,
+    )
     rotator.attach_pool(pool)
 
     try:

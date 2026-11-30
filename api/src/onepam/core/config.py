@@ -93,6 +93,10 @@ class AirlockSettings(BaseSettings):
     public_url: str = "http://localhost:4600"
     login_max_attempts: int = Field(default=5, ge=1, le=50)
     login_window_seconds: int = Field(default=300, ge=30, le=3600)
+    openbao_url: str = ""
+    openbao_token: str = ""
+    openbao_mount: str = "secret"
+    postgres_target_dsn: str = ""
 
     @field_validator("supported_locales")
     @classmethod

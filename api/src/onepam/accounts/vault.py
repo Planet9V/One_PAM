@@ -8,7 +8,7 @@ import json
 import sys
 import time
 import uuid
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import asyncpg
 import httpx
@@ -17,6 +17,9 @@ from pydantic import BaseModel, Field
 
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.retry import async_retry
+
+if TYPE_CHECKING:
+    from onepam.core.config import AirlockSettings
 
 
 class VaultUnavailableError(Exception):
@@ -51,14 +54,22 @@ class LocalEnvelopeVault:
 class OpenBaoVault:
     """External OpenBao / Vault KVv2 backend strictly enforcing fail-closed behavior."""
 
-    def __init__(self, *, base_url: str, token: str, verify_ssl: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        token: str,
+        mount: str = "secret",
+        verify_ssl: bool = True,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
+        self.mount = mount.strip("/") or "secret"
         self.verify_ssl = verify_ssl
 
     async def write_secret(self, path: str, secret: str) -> str:
         """Write secret to OpenBao KVv2; never silently falls back to local storage."""
-        url = f"{self.base_url}/v1/secret/data/{path.lstrip('/')}"
+        url = f"{self.base_url}/v1/{self.mount}/data/{path.lstrip('/')}"
         headers = {"X-Vault-Token": self._token}
 
         async def _call() -> str:
@@ -75,7 +86,7 @@ class OpenBaoVault:
 
     async def read_secret(self, path: str, ref: str) -> str:
         """Read secret from OpenBao KVv2; fails closed on any HTTP/TLS/connectivity error."""
-        url = f"{self.base_url}/v1/secret/data/{path.lstrip('/')}"
+        url = f"{self.base_url}/v1/{self.mount}/data/{path.lstrip('/')}"
         headers = {"X-Vault-Token": self._token}
 
         async def _call() -> str:
@@ -89,6 +100,22 @@ class OpenBaoVault:
         except Exception as exc:  # noqa: BLE001
             print(f"[onepam-api] OpenBao fail-closed read error: {exc}", file=sys.stderr)
             raise VaultUnavailableError(f"OpenBao unavailable (fail-closed): {exc}") from exc
+
+
+def build_vault_backend(cfg: AirlockSettings, crypto: EnvelopeCrypto) -> VaultBackend:
+    """Select OpenBao KVv2 when configured (fail-closed) or LocalEnvelopeVault otherwise."""
+    if cfg.openbao_url.strip():
+        if not cfg.openbao_token.strip():
+            raise ValueError(
+                "AIRLOCK_OPENBAO_TOKEN is required when AIRLOCK_OPENBAO_URL is set"
+            )
+        return OpenBaoVault(
+            base_url=cfg.openbao_url,
+            token=cfg.openbao_token,
+            mount=cfg.openbao_mount,
+            verify_ssl=cfg.verify_ssl,
+        )
+    return LocalEnvelopeVault(crypto)
 
 
 class SSHCAIssuer:
@@ -284,7 +311,9 @@ class VaultAccountStore:
             username=payload.username,
             privileged=payload.privileged,
             auto_rotate_after_use=payload.auto_rotate_after_use,
-            vault_backend="openbao" if isinstance(self.backend, OpenBaoVault) else "local_aes_gcm",
+            vault_backend=(
+                "openbao_kv2" if isinstance(self.backend, OpenBaoVault) else "local_aes_gcm"
+            ),
         )
         self._accounts[acc_id] = (record, ref)
         await self._persist_account(record, ref)

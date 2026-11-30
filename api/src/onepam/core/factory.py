@@ -14,7 +14,7 @@ from starlette.responses import Response
 from onepam import __version__
 from onepam.accounts.rotator import CredentialRotator
 from onepam.accounts.single_use import SingleUseAccessManager
-from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountStore
+from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore, build_vault_backend
 from onepam.assets.store import AssetStore
 from onepam.audits.compliance import AuditChainService
 from onepam.auth.passkey import PasskeyManager
@@ -113,7 +113,7 @@ def create_app(
     totp_manager = ReplayGuardedTOTP()
     passkey_manager = PasskeyManager(allowed_origins=cfg.cors_origins)
     asset_store = AssetStore()
-    vault_store = VaultAccountStore(backend=LocalEnvelopeVault(crypto))
+    vault_store = VaultAccountStore(backend=build_vault_backend(cfg, crypto))
     ssh_ca = SSHCAIssuer()
     single_use = SingleUseAccessManager(
         vault_store=vault_store,
@@ -136,6 +136,7 @@ def create_app(
         vault_store=vault_store,
         audit_service=audit_service,
         ssh_ca=ssh_ca,
+        postgres_target_dsn=cfg.postgres_target_dsn,
     )
     login_limiter = LoginRateLimiter(
         redis_url=cfg.redis_url,
