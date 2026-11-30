@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from onepam.auth.connectors import AuthProviderConfig, OIDCConnector, SAML2Connector
@@ -81,15 +81,56 @@ class PasskeyChallengeRequest(BaseModel):
     username: str = Field(default="admin", min_length=1, max_length=64)
 
 
+async def _handle_failed_login(
+    *,
+    state: StateDep,
+    username: str,
+    client_ip: str,
+    reason: str,
+) -> None:
+    """Record failed authentication attempt and write a tamper-evident lockout event."""
+    attempts, newly_locked = await state.login_limiter.record_failure(username, client_ip)
+    if newly_locked:
+        await state.audit_service.record_event(
+            event_category="auth",
+            actor=username,
+            zone="corp",
+            action="auth_lockout",
+            target=username,
+            payload={
+                "client_ip": client_ip,
+                "attempts": attempts,
+                "window_seconds": state.settings.login_window_seconds,
+                "reason": reason,
+            },
+        )
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login_local(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     state: StateDep,
 ) -> LoginResponse:
     """Authenticate local Argon2id credentials and optional built-in 6-digit TOTP."""
+    client_ip = request.client.host if request.client else "unknown"
+    allowed, retry_after = await state.login_limiter.check_allowed(payload.username, client_ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed login attempts",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = await state.auth_store.verify_local_credentials(payload.username, payload.password)
     if user is None:
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="invalid_credentials",
+        )
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
     if user.totp_enabled:
@@ -116,11 +157,18 @@ async def login_local(
             code=payload.totp_code,
             crypto=state.crypto,
         ):
+            await _handle_failed_login(
+                state=state,
+                username=payload.username,
+                client_ip=client_ip,
+                reason="invalid_totp",
+            )
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or already consumed 6-digit TOTP code",
             )
 
+    await state.login_limiter.reset(payload.username, client_ip)
     token = issue_token(
         subject=user.username,
         role=user.role,
@@ -129,10 +177,12 @@ async def login_local(
         token_type="access",
         mfa_verified=True,
     )
+    cookie_secure = state.settings.hsts_enabled or request.url.scheme == "https"
     response.set_cookie(
         key="airlock_session",
         value=token,
         httponly=True,
+        secure=cookie_secure,
         samesite="lax",
         max_age=3600,
     )
@@ -152,9 +202,19 @@ async def get_me(principal: PrincipalDep) -> Principal:
 
 
 @router.post("/logout")
-async def logout_local(response: Response) -> dict[str, str]:
+async def logout_local(
+    request: Request,
+    response: Response,
+    state: StateDep,
+) -> dict[str, str]:
     """Clear the HttpOnly Airlock operator session cookie."""
-    response.delete_cookie(key="airlock_session", samesite="lax")
+    cookie_secure = state.settings.hsts_enabled or request.url.scheme == "https"
+    response.delete_cookie(
+        key="airlock_session",
+        httponly=True,
+        secure=cookie_secure,
+        samesite="lax",
+    )
     return {"status": "logged_out"}
 
 
@@ -284,7 +344,8 @@ async def generate_oidc_pkce_authorize_url(
     cfg = providers.get(provider_id)
     if cfg is None or cfg.kind != "oidc":
         raise HTTPException(status_code=404, detail="OIDC provider not found")
-    connector = OIDCConnector(cfg, redirect_uri="http://localhost:4600/auth/callback")
+    public_base = state.settings.public_url.rstrip("/")
+    connector = OIDCConnector(cfg, redirect_uri=f"{public_base}/auth/callback")
     verifier, challenge = connector.generate_pkce_pair()
     auth_url = connector.build_authorize_url(
         auth_endpoint=f"{cfg.endpoint.rstrip('/')}/authorize",
@@ -295,11 +356,12 @@ async def generate_oidc_pkce_authorize_url(
 
 
 @router.get("/saml/metadata")
-async def get_saml_sp_metadata() -> dict[str, str]:
+async def get_saml_sp_metadata(state: StateDep) -> dict[str, str]:
     """Return SAML 2.0 Service Provider metadata XML."""
+    public_base = state.settings.public_url.rstrip("/")
     connector = SAML2Connector(
         entity_id="urn:eigenia:airlock:sp",
-        acs_url="http://localhost:8600/api/v1/auth/saml/acs",
+        acs_url=f"{public_base}/api/v1/auth/saml/acs",
         expected_issuer="https://sso.eigenia.internal/idp/saml2",
     )
     return {"entity_id": connector.entity_id, "metadata_xml": connector.build_sp_metadata()}

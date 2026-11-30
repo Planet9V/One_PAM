@@ -18,6 +18,7 @@ from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountS
 from onepam.assets.store import AssetStore
 from onepam.audits.compliance import AuditChainService
 from onepam.auth.passkey import PasskeyManager
+from onepam.auth.ratelimit import LoginRateLimiter
 from onepam.auth.store import AuthStore
 from onepam.auth.totp import ReplayGuardedTOTP
 from onepam.board.store import BoardStore
@@ -136,6 +137,11 @@ def create_app(
         audit_service=audit_service,
         ssh_ca=ssh_ca,
     )
+    login_limiter = LoginRateLimiter(
+        redis_url=cfg.redis_url,
+        max_attempts=cfg.login_max_attempts,
+        window_seconds=cfg.login_window_seconds,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -215,6 +221,7 @@ def create_app(
         mcp_oauth=mcp_oauth,
         audit_service=audit_service,
         rotator=rotator,
+        login_limiter=login_limiter,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)

@@ -90,6 +90,9 @@ class AirlockSettings(BaseSettings):
     llm_timeout_seconds: float = Field(default=8.0, ge=1.0, le=60.0)
     rotator_interval_seconds: int = Field(default=30, ge=5, le=3600)
     hsts_enabled: bool = False
+    public_url: str = "http://localhost:4600"
+    login_max_attempts: int = Field(default=5, ge=1, le=50)
+    login_window_seconds: int = Field(default=300, ge=30, le=3600)
 
     @field_validator("supported_locales")
     @classmethod
