@@ -10,12 +10,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from onepam import __version__
+from onepam.accounts.single_use import SingleUseAccessManager
+from onepam.accounts.vault import LocalEnvelopeVault, SSHCAIssuer, VaultAccountStore
+from onepam.assets.store import AssetStore
+from onepam.auth.passkey import PasskeyManager
+from onepam.auth.store import AuthStore
+from onepam.auth.totp import ReplayGuardedTOTP
 from onepam.core.config import AirlockSettings, get_settings
+from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
 from onepam.graph.engine import build_demo_critical_infra_graph
+from onepam.koko_bridge.signatures import KoKoSignatureVerifier
 from onepam.routes import (
+    assets_router,
+    auth_router,
     board_router,
     graph_router,
+    koko_router,
     search_router,
     sentinel_router,
     sessions_router,
@@ -23,6 +34,7 @@ from onepam.routes import (
 )
 from onepam.search.embedder import Qwen3Embedder
 from onepam.search.store import SessionSearchStore
+from onepam.storage.service import StorageService
 
 
 def create_app(
@@ -40,6 +52,7 @@ def create_app(
         FastAPI: Configured ASGI application with modular domain routers.
     """
     cfg = settings or get_settings()
+    crypto = EnvelopeCrypto(cfg.master_key)
     embedder = Qwen3Embedder(
         base_url=cfg.embed_base_url,
         model=cfg.embed_model,
@@ -51,6 +64,23 @@ def create_app(
     )
     store = search_store or SessionSearchStore(database_url=cfg.database_url, embedder=embedder)
     graph_engine = build_demo_critical_infra_graph()
+    auth_store = AuthStore(crypto=crypto)
+    totp_manager = ReplayGuardedTOTP()
+    passkey_manager = PasskeyManager(allowed_origins=cfg.cors_origins)
+    asset_store = AssetStore()
+    vault_backend = LocalEnvelopeVault(crypto)
+    vault_store = VaultAccountStore(backend=vault_backend)
+    ssh_ca = SSHCAIssuer()
+    single_use = SingleUseAccessManager(
+        vault_store=vault_store,
+        ssh_ca=ssh_ca,
+        redis_url="",
+    )
+    storage_service = StorageService(root_dir=cfg.storage_dir, crypto=crypto)
+    koko_verifier = KoKoSignatureVerifier(
+        bootstrap_token=cfg.bootstrap_token,
+        signing_key=cfg.master_key,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -63,6 +93,26 @@ def create_app(
                 f"[onepam-api] Startup search schema/seed skipped: {exc}",
                 file=sys.stderr,
             )
+
+        pool = getattr(store, "_pool", None)
+        if pool is not None and not hasattr(pool, "assert_awaited_once"):
+            auth_store.attach_pool(pool)
+            asset_store.attach_pool(pool)
+            vault_store.attach_pool(pool)
+
+        try:
+            await auth_store.ensure_schema_and_seed(
+                bootstrap_username=cfg.bootstrap_admin_username,
+                bootstrap_password=cfg.bootstrap_admin_password,
+            )
+            await asset_store.ensure_schema_and_seed()
+            await vault_store.seed_defaults()
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"[onepam-api] Startup identity/assets seed skipped: {exc}",
+                file=sys.stderr,
+            )
+
         try:
             yield
         finally:
@@ -82,8 +132,17 @@ def create_app(
     )
     app.state.airlock = AirlockState(
         settings=cfg,
+        crypto=crypto,
         search_store=store,
         graph_engine=graph_engine,
+        auth_store=auth_store,
+        totp_manager=totp_manager,
+        passkey_manager=passkey_manager,
+        asset_store=asset_store,
+        vault_store=vault_store,
+        single_use=single_use,
+        storage_service=storage_service,
+        koko_verifier=koko_verifier,
     )
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg.allowed_hosts)
@@ -96,6 +155,9 @@ def create_app(
     )
 
     app.include_router(system_router)
+    app.include_router(auth_router)
+    app.include_router(assets_router)
+    app.include_router(koko_router)
     app.include_router(graph_router)
     app.include_router(sentinel_router)
     app.include_router(board_router)

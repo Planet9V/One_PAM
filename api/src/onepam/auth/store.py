@@ -1,0 +1,433 @@
+"""Identity, IdP provider, built-in TOTP, and Passkey store backed by PostgreSQL 18."""
+
+from __future__ import annotations
+
+import json
+import sys
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+import asyncpg
+from pydantic import BaseModel
+
+from onepam.auth.connectors import AuthProviderConfig
+from onepam.auth.passkey import PasskeyCredentialOut
+from onepam.core.crypto import EnvelopeCrypto, hash_password, verify_password
+
+AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS pam_users (
+        id UUID PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        display_name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        zones JSONB NOT NULL DEFAULT '["*"]'::jsonb,
+        password_hash TEXT NOT NULL,
+        totp_encrypted_secret TEXT NOT NULL DEFAULT '',
+        totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        recovery_hashes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS pam_auth_providers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        verify_ssl BOOLEAN NOT NULL DEFAULT TRUE,
+        endpoint TEXT NOT NULL,
+        failover_endpoint TEXT NOT NULL DEFAULT '',
+        client_id TEXT NOT NULL DEFAULT '',
+        group_role_map JSONB NOT NULL DEFAULT '{}'::jsonb,
+        mfa_challenge_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS pam_passkeys (
+        id UUID PRIMARY KEY,
+        username TEXT NOT NULL REFERENCES pam_users(username) ON DELETE CASCADE,
+        credential_id TEXT UNIQUE NOT NULL,
+        public_key_pem TEXT NOT NULL,
+        device_label TEXT NOT NULL,
+        sign_count INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    """,
+)
+
+
+class StoredUser(BaseModel):
+    """Internal user account record."""
+
+    id: str
+    username: str
+    display_name: str
+    role: str
+    zones: list[str]
+    password_hash: str
+    totp_encrypted_secret: str = ""
+    totp_enabled: bool = False
+    recovery_hashes: list[str] = []
+
+
+def _default_providers() -> list[AuthProviderConfig]:
+    """Return representative enterprise IdP connector presets for EU critical infrastructure."""
+    return [
+        AuthProviderConfig(
+            id="idp-entra-oidc",
+            name="Microsoft Entra ID (EU OIDC + PKCE)",
+            kind="oidc",
+            verify_ssl=True,
+            endpoint="https://login.microsoftonline.com/eigenia-tenant/v2.0",
+            client_id="eigenia-airlock-sp",
+            group_role_map={"Airlock-Admins": "SystemAdmin", "OT-Leads": "Approver"},
+        ),
+        AuthProviderConfig(
+            id="idp-corp-ldap",
+            name="Corp Active Directory (LDAPS)",
+            kind="ldap",
+            verify_ssl=True,
+            endpoint="ldaps://dc01.corp.eigenia.internal:636",
+            failover_endpoint="ldaps://dc02.corp.eigenia.internal:636",
+            group_role_map={"CN=PAM-Admins": "SystemAdmin", "CN=SRE-Ops": "Operator"},
+        ),
+        AuthProviderConfig(
+            id="idp-ot-radius",
+            name="OT-SCADA RADIUS Challenge MFA",
+            kind="radius",
+            verify_ssl=True,
+            endpoint="radius01.ot.eigenia.internal:1812",
+            failover_endpoint="radius02.ot.eigenia.internal:1812",
+            mfa_challenge_enabled=True,
+        ),
+        AuthProviderConfig(
+            id="idp-eu-saml",
+            name="Enterprise Okta / ADFS (SAML 2.0)",
+            kind="saml",
+            verify_ssl=True,
+            endpoint="https://sso.eigenia.internal/idp/saml2",
+            client_id="urn:eigenia:airlock:sp",
+        ),
+        AuthProviderConfig(
+            id="idp-legacy-cas",
+            name="Campus / Utility CAS 3.0",
+            kind="cas",
+            verify_ssl=True,
+            endpoint="https://cas.utility.eigenia.internal/cas",
+        ),
+    ]
+
+
+class AuthStore:
+    """Pooled PostgreSQL 18 identity store with seamless test-mode memory backing."""
+
+    def __init__(self, *, crypto: EnvelopeCrypto) -> None:
+        """Initialize the identity store."""
+        self.crypto = crypto
+        self._pool: asyncpg.Pool | None = None
+        self._users: dict[str, StoredUser] = {}
+        self._providers: dict[str, AuthProviderConfig] = {
+            p.id: p for p in _default_providers()
+        }
+        self._passkeys: list[PasskeyCredentialOut] = []
+
+    def attach_pool(self, pool: asyncpg.Pool | None) -> None:
+        """Attach a shared lifespan-managed ``asyncpg.Pool``."""
+        self._pool = pool
+
+    async def ensure_schema_and_seed(
+        self,
+        *,
+        bootstrap_username: str,
+        bootstrap_password: str,
+    ) -> None:
+        """Ensure PostgreSQL tables exist and seed initial users and IdP connectors."""
+        if bootstrap_username not in self._users:
+            self._users[bootstrap_username] = StoredUser(
+                id=str(uuid.uuid4()),
+                username=bootstrap_username,
+                display_name="Airlock System Administrator",
+                role="SystemAdmin",
+                zones=["*"],
+                password_hash=hash_password(bootstrap_password),
+            )
+        if "elena" not in self._users:
+            self._users["elena"] = StoredUser(
+                id=str(uuid.uuid4()),
+                username="elena",
+                display_name="Elena (OT-SCADA Lead)",
+                role="Approver",
+                zones=["ot-scada", "eu-prod"],
+                password_hash=hash_password("OTLead!2026"),
+            )
+
+        if self._pool is None:
+            return
+
+        async with self._pool.acquire() as conn:
+            for stmt in AUTH_SCHEMA_STATEMENTS:
+                await conn.execute(stmt)
+            for user in self._users.values():
+                await conn.execute(
+                    """
+                    INSERT INTO pam_users (
+                        id, username, display_name, role, zones, password_hash,
+                        totp_encrypted_secret, totp_enabled, recovery_hashes
+                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb)
+                    ON CONFLICT (username) DO NOTHING
+                    """,
+                    uuid.UUID(user.id),
+                    user.username,
+                    user.display_name,
+                    user.role,
+                    json.dumps(user.zones),
+                    user.password_hash,
+                    user.totp_encrypted_secret,
+                    user.totp_enabled,
+                    json.dumps(user.recovery_hashes),
+                )
+            for prov in self._providers.values():
+                await conn.execute(
+                    """
+                    INSERT INTO pam_auth_providers (
+                        id, name, kind, enabled, verify_ssl, endpoint,
+                        failover_endpoint, client_id, group_role_map, mfa_challenge_enabled
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    prov.id,
+                    prov.name,
+                    prov.kind,
+                    prov.enabled,
+                    prov.verify_ssl,
+                    prov.endpoint,
+                    prov.failover_endpoint,
+                    prov.client_id,
+                    json.dumps(prov.group_role_map),
+                    prov.mfa_challenge_enabled,
+                )
+
+    async def get_user(self, username: str) -> StoredUser | None:
+        """Fetch a user account by username."""
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        "SELECT * FROM pam_users WHERE username = $1", username
+                    )
+                if row is not None:
+                    zones_raw = row["zones"]
+                    rec_raw = row["recovery_hashes"]
+                    return StoredUser(
+                        id=str(row["id"]),
+                        username=row["username"],
+                        display_name=row["display_name"],
+                        role=row["role"],
+                        zones=list(
+                            json.loads(zones_raw) if isinstance(zones_raw, str) else zones_raw
+                        ),
+                        password_hash=row["password_hash"],
+                        totp_encrypted_secret=row["totp_encrypted_secret"],
+                        totp_enabled=row["totp_enabled"],
+                        recovery_hashes=list(
+                            json.loads(rec_raw) if isinstance(rec_raw, str) else rec_raw
+                        ),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore get_user DB fallback: {exc}", file=sys.stderr)
+        return self._users.get(username)
+
+    async def verify_local_credentials(self, username: str, password: str) -> StoredUser | None:
+        """Verify Argon2id password for a local user account."""
+        user = await self.get_user(username)
+        if user is None or not verify_password(password, user.password_hash):
+            return None
+        return user
+
+    async def save_totp_enrollment(
+        self,
+        *,
+        username: str,
+        encrypted_secret: str,
+        recovery_hashes: list[str],
+        enabled: bool,
+    ) -> None:
+        """Persist encrypted TOTP secret and recovery hashes for an account."""
+        if username not in self._users:
+            self._users[username] = StoredUser(
+                id=str(uuid.uuid4()),
+                username=username,
+                display_name=username,
+                role="Operator",
+                zones=["eu-prod"],
+                password_hash=hash_password("TempRotate!2026"),
+            )
+        self._users[username].totp_encrypted_secret = encrypted_secret
+        self._users[username].recovery_hashes = list(recovery_hashes)
+        self._users[username].totp_enabled = enabled
+
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE pam_users
+                    SET totp_encrypted_secret = $2,
+                        recovery_hashes = $3::jsonb,
+                        totp_enabled = $4
+                    WHERE username = $1
+                    """,
+                    username,
+                    encrypted_secret,
+                    json.dumps(recovery_hashes),
+                    enabled,
+                )
+
+    async def activate_totp(self, username: str) -> None:
+        """Mark TOTP second factor active once the operator confirms a live 6-digit code."""
+        if username in self._users:
+            self._users[username].totp_enabled = True
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    "UPDATE pam_users SET totp_enabled = TRUE WHERE username = $1",
+                    username,
+                )
+
+    async def list_providers(self) -> list[AuthProviderConfig]:
+        """List all configured enterprise identity connectors."""
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch("SELECT * FROM pam_auth_providers ORDER BY kind, name")
+                if rows:
+                    results: list[AuthProviderConfig] = []
+                    for r in rows:
+                        gmap = r["group_role_map"]
+                        results.append(
+                            AuthProviderConfig(
+                                id=r["id"],
+                                name=r["name"],
+                                kind=r["kind"],
+                                enabled=r["enabled"],
+                                verify_ssl=r["verify_ssl"],
+                                endpoint=r["endpoint"],
+                                failover_endpoint=r["failover_endpoint"],
+                                client_id=r["client_id"],
+                                group_role_map=dict(
+                                    json.loads(gmap) if isinstance(gmap, str) else gmap
+                                ),
+                                mfa_challenge_enabled=r["mfa_challenge_enabled"],
+                            )
+                        )
+                    return results
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore list_providers DB fallback: {exc}", file=sys.stderr)
+        return list(self._providers.values())
+
+    async def upsert_provider(self, config: AuthProviderConfig) -> AuthProviderConfig:
+        """Create or update an enterprise authentication connector."""
+        self._providers[config.id] = config
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_auth_providers (
+                        id, name, kind, enabled, verify_ssl, endpoint,
+                        failover_endpoint, client_id, group_role_map, mfa_challenge_enabled
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+                    ON CONFLICT (id) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        kind = EXCLUDED.kind,
+                        enabled = EXCLUDED.enabled,
+                        verify_ssl = EXCLUDED.verify_ssl,
+                        endpoint = EXCLUDED.endpoint,
+                        failover_endpoint = EXCLUDED.failover_endpoint,
+                        client_id = EXCLUDED.client_id,
+                        group_role_map = EXCLUDED.group_role_map,
+                        mfa_challenge_enabled = EXCLUDED.mfa_challenge_enabled
+                    """,
+                    config.id,
+                    config.name,
+                    config.kind,
+                    config.enabled,
+                    config.verify_ssl,
+                    config.endpoint,
+                    config.failover_endpoint,
+                    config.client_id,
+                    json.dumps(config.group_role_map),
+                    config.mfa_challenge_enabled,
+                )
+        return config
+
+    async def add_passkey(
+        self,
+        *,
+        username: str,
+        credential_id: str,
+        public_key_pem: str,
+        device_label: str,
+    ) -> PasskeyCredentialOut:
+        """Persist a verified WebAuthn Passkey credential for a user."""
+        pk_id = uuid.uuid4()
+        now_iso = datetime.now(UTC).isoformat()
+        cred = PasskeyCredentialOut(
+            id=str(pk_id),
+            username=username,
+            credential_id=credential_id,
+            device_label=device_label,
+            sign_count=0,
+            created_at=now_iso,
+        )
+        self._passkeys.append(cred)
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_passkeys (
+                        id, username, credential_id, public_key_pem, device_label, sign_count
+                    ) VALUES ($1, $2, $3, $4, $5, 0)
+                    ON CONFLICT (credential_id) DO NOTHING
+                    """,
+                    pk_id,
+                    username,
+                    credential_id,
+                    public_key_pem,
+                    device_label,
+                )
+        return cred
+
+    async def list_passkeys(self, username: str) -> list[PasskeyCredentialOut]:
+        """List registered WebAuthn Passkeys for a user."""
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch(
+                        "SELECT * FROM pam_passkeys WHERE username = $1 ORDER BY created_at DESC",
+                        username,
+                    )
+                if rows:
+                    return [
+                        PasskeyCredentialOut(
+                            id=str(r["id"]),
+                            username=r["username"],
+                            credential_id=r["credential_id"],
+                            device_label=r["device_label"],
+                            sign_count=r["sign_count"],
+                            created_at=r["created_at"].isoformat(),
+                        )
+                        for r in rows
+                    ]
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore list_passkeys DB fallback: {exc}", file=sys.stderr)
+        return [p for p in self._passkeys if p.username == username]
+
+    def summary(self) -> dict[str, Any]:
+        """Return compact identity status counts."""
+        return {
+            "users_count": len(self._users),
+            "providers_count": len(self._providers),
+            "passkeys_count": len(self._passkeys),
+        }

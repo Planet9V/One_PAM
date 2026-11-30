@@ -2,40 +2,48 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Annotated
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends, Request
 
 from onepam.core.config import AirlockSettings
+from onepam.core.crypto import EnvelopeCrypto
 from onepam.graph.engine import AccessGraphEngine
 from onepam.search.store import SessionSearchStore
+
+if TYPE_CHECKING:
+    from onepam.accounts.single_use import SingleUseAccessManager
+    from onepam.accounts.vault import VaultAccountStore
+    from onepam.assets.store import AssetStore
+    from onepam.auth.passkey import PasskeyManager
+    from onepam.auth.store import AuthStore
+    from onepam.auth.totp import ReplayGuardedTOTP
+    from onepam.koko_bridge.signatures import KoKoSignatureVerifier
+    from onepam.storage.service import StorageService
 
 
 @dataclass
 class AirlockState:
-    """Shared application state wired during ``create_app`` and lifespan.
-
-    Attributes:
-        settings: Validated runtime settings.
-        search_store: Pooled PostgreSQL 18 + pgvector session/search store.
-        graph_engine: NetworkX privilege access-path engine.
-    """
+    """Shared application state wired during ``create_app`` and lifespan."""
 
     settings: AirlockSettings
+    crypto: EnvelopeCrypto
     search_store: SessionSearchStore
     graph_engine: AccessGraphEngine
+    auth_store: AuthStore
+    totp_manager: ReplayGuardedTOTP
+    passkey_manager: PasskeyManager
+    asset_store: AssetStore
+    vault_store: VaultAccountStore
+    single_use: SingleUseAccessManager
+    storage_service: StorageService
+    koko_verifier: KoKoSignatureVerifier
+    koko_kill_queue: set[str] = field(default_factory=set)
 
 
 def get_airlock_state(request: Request) -> AirlockState:
-    """Retrieve the shared ``AirlockState`` from FastAPI application state.
-
-    Args:
-        request: Incoming FastAPI HTTP request.
-
-    Returns:
-        AirlockState: Shared control-plane state instance.
-    """
+    """Retrieve the shared ``AirlockState`` from FastAPI application state."""
     state: AirlockState = request.app.state.airlock
     return state
 

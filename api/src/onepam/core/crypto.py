@@ -174,13 +174,19 @@ def generate_totp_uri(username: str, secret: str, issuer: str = "Eigenia Airlock
     return pyotp.TOTP(secret).provisioning_uri(name=username, issuer_name=issuer)
 
 
-def verify_totp_code(secret: str, code: str, valid_window: int = 1) -> bool:
+def verify_totp_code(
+    secret: str,
+    code: str,
+    valid_window: int = 1,
+    for_time: int | None = None,
+) -> bool:
     """Validate a 6-digit TOTP code against the shared base32 secret.
 
     Args:
         secret: Base32 TOTP shared secret.
         code: Six-digit code entered by the user.
         valid_window: Allowed 30-second step drift tolerance.
+        for_time: Optional UNIX timestamp override for deterministic verification.
 
     Returns:
         bool: ``True`` when the 6-digit code is valid.
@@ -188,4 +194,4 @@ def verify_totp_code(secret: str, code: str, valid_window: int = 1) -> bool:
     cleaned = code.strip().replace(" ", "")
     if not cleaned.isdigit() or len(cleaned) != 6:
         return False
-    return bool(pyotp.TOTP(secret).verify(cleaned, valid_window=valid_window))
+    return bool(pyotp.TOTP(secret).verify(cleaned, for_time=for_time, valid_window=valid_window))

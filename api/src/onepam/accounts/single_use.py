@@ -1,0 +1,221 @@
+"""Four single-use / zero-standing-privilege credential & session brokering modes."""
+
+from __future__ import annotations
+
+import secrets
+import sys
+import time
+from typing import Any, Literal
+
+import redis.asyncio as aioredis
+from pydantic import BaseModel, Field
+
+from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore
+
+SingleUseMode = Literal[
+    "connection_token",
+    "break_glass_rotate",
+    "ephemeral_ssh_ca",
+    "guest_share_link",
+]
+
+
+class SingleUseIssueIn(BaseModel):
+    """Request payload issuing one of the 4 Airlock single-use mechanisms."""
+
+    username: str = Field(default="admin", min_length=1, max_length=64)
+    asset_id: str
+    account_id: str
+    protocol: str = "SSH/SFTP"
+    mode: SingleUseMode = "connection_token"
+    ttl_seconds: int = Field(default=120, ge=30, le=3600)
+
+
+class SingleUseTokenOut(BaseModel):
+    """Issued ephemeral connection token, SSH one-time password, or SSH CA payload."""
+
+    token_id: str
+    one_time_ssh_password: str
+    mode: SingleUseMode
+    username: str
+    asset_id: str
+    account_id: str
+    protocol: str
+    expires_at: int
+    consumed: bool = False
+    ephemeral_cert: dict[str, object] | None = None
+
+
+class GuestShareOut(BaseModel):
+    """Single-use audited guest / vendor support share link."""
+
+    share_id: str
+    session_id: str
+    host_username: str
+    vendor_email: str
+    verification_code: str
+    expires_at: int
+    consumed: bool = False
+    revoked: bool = False
+
+
+class SingleUseAccessManager:
+    """Manages atomic 1-use ConnectionTokens, Break-Glass rotation, SSH CA, and Vendor links."""
+
+    def __init__(
+        self,
+        *,
+        vault_store: VaultAccountStore,
+        ssh_ca: SSHCAIssuer,
+        redis_url: str = "",
+    ) -> None:
+        self.vault_store = vault_store
+        self.ssh_ca = ssh_ca
+        self.redis_url = redis_url
+        self._tokens: dict[str, SingleUseTokenOut] = {}
+        self._shares: dict[str, GuestShareOut] = {}
+
+    async def issue_token(self, payload: SingleUseIssueIn) -> SingleUseTokenOut:
+        """Issue an atomic single-use ConnectionToken or ephemeral SSH CA grant."""
+        token_id = f"tok_{secrets.token_urlsafe(12)}"
+        expires_at = int(time.time()) + payload.ttl_seconds
+        cert = None
+        if payload.mode == "ephemeral_ssh_ca":
+            cert = self.ssh_ca.sign_ephemeral_certificate(
+                username=payload.username,
+                asset_id=payload.asset_id,
+                ttl_seconds=payload.ttl_seconds,
+            )
+
+        record = SingleUseTokenOut(
+            token_id=token_id,
+            one_time_ssh_password=f"JMS-{token_id}",
+            mode=payload.mode,
+            username=payload.username,
+            asset_id=payload.asset_id,
+            account_id=payload.account_id,
+            protocol=payload.protocol,
+            expires_at=expires_at,
+            consumed=False,
+            ephemeral_cert=cert,
+        )
+        self._tokens[token_id] = record
+
+        if self.redis_url:
+            try:
+                client = aioredis.from_url(self.redis_url, socket_timeout=1.5)
+                await client.setex(f"onepam:sut:{token_id}", payload.ttl_seconds, "1")
+                await client.aclose()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] Redis single-use setex skipped: {exc}", file=sys.stderr)
+
+        return record
+
+    async def consume_token(self, token_id: str) -> dict[str, Any]:
+        """Atomically consume a single-use token (blocks any second connection attempt).
+
+        Returns:
+            dict[str, Any]: Target asset/secret/ephemeral-cert metadata for KoKo handshake.
+
+        Raises:
+            KeyError: If token does not exist.
+            ValueError: If token is expired or already consumed.
+        """
+        cleaned = token_id.removeprefix("JMS-")
+        record = self._tokens.get(cleaned)
+        if record is None:
+            raise KeyError("Single-use token not found")
+        if record.consumed:
+            raise ValueError("Single-use token already consumed (replay rejected)")
+        if record.expires_at < int(time.time()):
+            raise ValueError("Single-use token expired")
+
+        if self.redis_url:
+            try:
+                client = aioredis.from_url(self.redis_url, socket_timeout=1.5)
+                val = await client.getdel(f"onepam:sut:{cleaned}")
+                await client.aclose()
+                if val is None and record.consumed:
+                    raise ValueError("Single-use token already consumed in Redis")
+            except ValueError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] Redis GETDEL skipped: {exc}", file=sys.stderr)
+
+        self._tokens[cleaned] = record.model_copy(update={"consumed": True})
+        secret = await self.vault_store.reveal_secret(record.account_id)
+        if record.mode == "break_glass_rotate":
+            # Mark immediate rotation pending after break-glass checkout
+            await self.vault_store.mark_rotated(
+                record.account_id, f"AutoRot!{secrets.token_urlsafe(12)}"
+            )
+
+        return {
+            "token_id": record.token_id,
+            "mode": record.mode,
+            "username": record.username,
+            "asset_id": record.asset_id,
+            "account_id": record.account_id,
+            "protocol": record.protocol,
+            "secret": secret,
+            "ephemeral_cert": record.ephemeral_cert,
+            "consumed": True,
+        }
+
+    def check_token(self, token_id: str) -> dict[str, Any]:
+        """Inspect single-use token status without consuming it."""
+        cleaned = token_id.removeprefix("JMS-")
+        record = self._tokens.get(cleaned)
+        if record is None:
+            return {"valid": False, "reason": "not_found"}
+        expired = record.expires_at < int(time.time())
+        return {
+            "valid": (not record.consumed) and (not expired),
+            "consumed": record.consumed,
+            "expired": expired,
+            "expires_at": record.expires_at,
+        }
+
+    def issue_guest_share(
+        self,
+        *,
+        session_id: str,
+        host_username: str,
+        vendor_email: str,
+        ttl_seconds: int = 1800,
+    ) -> GuestShareOut:
+        """Issue a single-use audited guest/vendor session share link."""
+        share_id = f"shr_{secrets.token_urlsafe(10)}"
+        code = f"{secrets.randbelow(900000) + 100000}"
+        share = GuestShareOut(
+            share_id=share_id,
+            session_id=session_id,
+            host_username=host_username,
+            vendor_email=vendor_email,
+            verification_code=code,
+            expires_at=int(time.time()) + ttl_seconds,
+        )
+        self._shares[share_id] = share
+        return share
+
+    def join_guest_share(self, *, share_id: str, verification_code: str) -> GuestShareOut:
+        """Consume a single-use guest share link after verifying the host code."""
+        share = self._shares.get(share_id)
+        if share is None:
+            raise KeyError("Guest share link not found")
+        if share.revoked or share.consumed or share.expires_at < int(time.time()):
+            raise ValueError("Guest share link already consumed, revoked, or expired")
+        if share.verification_code != verification_code.strip():
+            raise ValueError("Invalid guest verification code")
+        consumed = share.model_copy(update={"consumed": True})
+        self._shares[share_id] = consumed
+        return consumed
+
+    def revoke_guest_share(self, share_id: str) -> GuestShareOut:
+        """Immediately revoke an active vendor share link."""
+        share = self._shares.get(share_id)
+        if share is None:
+            raise KeyError("Guest share link not found")
+        revoked = share.model_copy(update={"revoked": True})
+        self._shares[share_id] = revoked
+        return revoked

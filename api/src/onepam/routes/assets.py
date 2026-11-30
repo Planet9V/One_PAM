@@ -1,0 +1,133 @@
+"""Single-tenant ltree assets, vaulted accounts, single-use tokens, and encrypted storage API."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
+
+from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUseTokenOut
+from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
+from onepam.assets.store import AssetOut, AssetTreeNode
+from onepam.core.state import StateDep
+from onepam.storage.service import StoredFileOut
+
+router = APIRouter(prefix="/api/v1", tags=["assets-vault"])
+
+
+class SingleUseConsumeIn(BaseModel):
+    """Payload consuming a single-use connection token or one-time SSH password."""
+
+    token_id: str
+
+
+class GuestShareCreateIn(BaseModel):
+    """Payload issuing a single-use audited guest/vendor session link."""
+
+    session_id: str
+    host_username: str = "admin"
+    vendor_email: str
+    ttl_seconds: int = 1800
+
+
+class GuestShareJoinIn(BaseModel):
+    """Vendor validation payload using host verification code."""
+
+    share_id: str
+    verification_code: str
+
+
+@router.get("/assets/tree", response_model=list[AssetTreeNode])
+async def get_asset_tree(state: StateDep) -> list[AssetTreeNode]:
+    """Return PostgreSQL ``ltree`` organizational asset hierarchy nodes."""
+    return state.asset_store.list_tree()
+
+
+@router.get("/assets", response_model=list[AssetOut])
+async def list_assets(
+    state: StateDep,
+    zone: str | None = Query(default=None),
+    node_id: str | None = Query(default=None),
+) -> list[AssetOut]:
+    """List protected critical infrastructure assets."""
+    return state.asset_store.list_assets(zone=zone, node_id=node_id)
+
+
+@router.post("/assets", response_model=AssetOut)
+async def create_asset(payload: AssetOut, state: StateDep) -> AssetOut:
+    """Create or update a protected asset."""
+    return await state.asset_store.create_asset(payload)
+
+
+@router.get("/vault/accounts", response_model=list[AccountRecordOut])
+async def list_vault_accounts(
+    state: StateDep,
+    asset_id: str | None = Query(default=None),
+) -> list[AccountRecordOut]:
+    """List vaulted account metadata (plaintext secrets are never returned here)."""
+    return state.vault_store.list_accounts(asset_id=asset_id)
+
+
+@router.post("/vault/accounts", response_model=AccountRecordOut)
+async def upsert_vault_account(
+    payload: AccountRecordIn,
+    state: StateDep,
+) -> AccountRecordOut:
+    """Encrypt and store a privileged target credential (fail-closed if external vault down)."""
+    try:
+        return await state.vault_store.upsert_account(payload)
+    except VaultUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/single-use/issue", response_model=SingleUseTokenOut)
+async def issue_single_use_access(
+    payload: SingleUseIssueIn,
+    state: StateDep,
+) -> SingleUseTokenOut:
+    """Issue a single-use token, Break-Glass auto-rotate grant, or ephemeral SSH CA cert."""
+    return await state.single_use.issue_token(payload)
+
+
+@router.post("/single-use/consume")
+async def consume_single_use_access(
+    payload: SingleUseConsumeIn,
+    state: StateDep,
+) -> dict[str, object]:
+    """Atomically consume a single-use grant; second attempt is strictly rejected."""
+    try:
+        return await state.single_use.consume_token(payload.token_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+
+
+@router.post("/single-use/shares", response_model=GuestShareOut)
+async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> GuestShareOut:
+    """Create an audited single-use guest/vendor session share link."""
+    return state.single_use.issue_guest_share(
+        session_id=payload.session_id,
+        host_username=payload.host_username,
+        vendor_email=payload.vendor_email,
+        ttl_seconds=payload.ttl_seconds,
+    )
+
+
+@router.post("/single-use/shares/join", response_model=GuestShareOut)
+async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestShareOut:
+    """Consume a single-use guest vendor share link using its 6-digit verification code."""
+    try:
+        return state.single_use.join_guest_share(
+            share_id=payload.share_id,
+            verification_code=payload.verification_code,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+
+
+@router.get("/storage/files", response_model=list[StoredFileOut])
+async def list_stored_files(state: StateDep) -> list[StoredFileOut]:
+    """List encrypted session replay and file transfer artifacts."""
+    return state.storage_service.list_files()

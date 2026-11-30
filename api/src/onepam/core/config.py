@@ -79,6 +79,11 @@ class AirlockSettings(BaseSettings):
     )
     verify_ssl: bool = True
     log_level: str = "INFO"
+    auth_enforced: bool = False
+    bootstrap_admin_username: str = "admin"
+    bootstrap_admin_password: str = "AirlockAdmin!2026"
+    bootstrap_token: str = "airlock-bootstrap-token-dev"
+    storage_dir: str = "/var/lib/airlock/storage"
 
     @field_validator("supported_locales")
     @classmethod
