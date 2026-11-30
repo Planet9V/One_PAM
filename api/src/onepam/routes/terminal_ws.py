@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import time
@@ -350,3 +351,20 @@ async def interactive_terminal_ws(
             events_log=events_log,
             killed=killed,
         )
+
+
+@router.websocket("/ws/terminal-task/")
+async def koko_terminal_task_ws(websocket: WebSocket) -> None:
+    """Serve the KoKo gateway task WebSocket stream to push active kill-switch tasks."""
+    state: AirlockState = websocket.app.state.airlock
+    await websocket.accept()
+    try:
+        while True:
+            if state.koko_kill_queue:
+                for sid in list(state.koko_kill_queue):
+                    await websocket.send_json({"name": "kill_session", "args": sid})
+            await asyncio.sleep(2.0)
+    except WebSocketDisconnect:
+        return
+    except Exception:  # noqa: BLE001
+        return

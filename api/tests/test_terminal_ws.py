@@ -21,17 +21,24 @@ def test_koko_extended_handshake_and_registration_tracking() -> None:
     """Verify KoKo startup encrypted-config, platforms, profile, lifecycle, and listing."""
     client, settings = _make_client()
     with client:
-        cfg = client.get("/api/v1/terminal/encrypted-config/")
+        cfg = client.get("/api/v1/terminal/terminals/config/")
         assert cfg.status_code == 200
+        assert "HOST_KEY" in cfg.json()
         assert cfg.json()["SECURITY_COMMAND_EXECUTION"] is True
+
+        profile = client.get("/api/v1/users/profile/")
+        assert profile.status_code == 200
+        assert profile.json()["role"] == "Component"
+
+        enc_cfg = client.get("/api/v1/terminal/encrypted-config/")
+        assert enc_cfg.status_code == 200
+        assert "HOST_KEY" in enc_cfg.json()
 
         platforms = client.get("/api/v1/assets/platforms/")
         assert platforms.status_code == 200
         assert any(p["name"] == "PostgreSQL" for p in platforms.json())
 
-        profile = client.get("/api/v1/users/users/profile/")
-        assert profile.status_code == 200
-        assert profile.json()["role"] == "Component"
+        assert client.get("/api/v1/users/users/profile/").status_code == 200
 
         lifecycle = client.post(
             "/api/v1/terminal/lifecycle_log/",

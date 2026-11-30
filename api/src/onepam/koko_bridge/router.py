@@ -11,6 +11,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from onepam.core.state import StateDep
+from onepam.koko_bridge.handshake import _default_koko_host_key
 from onepam.koko_bridge.signatures import SignatureError
 from onepam.sentinel.rules import evaluate_command_risk
 
@@ -125,9 +126,20 @@ async def register_koko_terminal(
 @router.get("/api/v1/terminal/terminals/config/")
 async def get_koko_config(state: StateDep) -> dict[str, object]:
     """Return runtime KoKo terminal configuration."""
+    host_key = _default_koko_host_key()
     return {
+        "HOST_KEY": host_key,
+        "TERMINAL_HOST_KEY": host_key,
+        "TERMINAL_ASSET_LIST_SORT_BY": "name",
+        "TERMINAL_ASSET_LIST_PAGE_SIZE": "auto",
+        "TERMINAL_SESSION_KEEP_DURATION": 9999,
+        "TERMINAL_TELNET_REGEX": "",
+        "TERMINAL_COMMAND_STORAGE": {"TYPE": "server"},
+        "TERMINAL_REPLAY_STORAGE": {"TYPE": "server"},
         "SECURITY_COMMAND_EXECUTION": True,
         "SECURITY_MAX_IDLE_TIME": 30,
+        "SECURITY_WATERMARK_ENABLED": True,
+        "SECURITY_SESSION_SHARE": True,
         "ASSET_LOAD_POLICY": "all",
         "ORGANIZATION": state.settings.organization_name,
     }

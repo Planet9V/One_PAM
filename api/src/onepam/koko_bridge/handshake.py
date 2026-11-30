@@ -3,14 +3,28 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import APIRouter
 from pydantic import BaseModel
 
 from onepam.core.state import StateDep
 
 router = APIRouter(prefix="/api/v1", tags=["koko-handshake"])
+
+
+@lru_cache(maxsize=1)
+def _default_koko_host_key() -> str:
+    """Generate an OpenSSH Ed25519 private key PEM for KoKo terminal startup."""
+    key = Ed25519PrivateKey.generate()
+    return key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.OpenSSH,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
 
 
 class LifecycleLogIn(BaseModel):
@@ -26,7 +40,10 @@ class LifecycleLogIn(BaseModel):
 @router.get("/terminal/encrypted-config/")
 async def get_koko_encrypted_config() -> dict[str, Any]:
     """Return runtime terminal configuration expected during KoKo boot."""
+    host_key = _default_koko_host_key()
     return {
+        "HOST_KEY": host_key,
+        "TERMINAL_HOST_KEY": host_key,
         "TERMINAL_ASSET_LIST_SORT_BY": "name",
         "TERMINAL_ASSET_LIST_PAGE_SIZE": "auto",
         "TERMINAL_SESSION_KEEP_DURATION": 9999,
@@ -85,6 +102,7 @@ async def record_koko_lifecycle_log(
     return {"status": "recorded"}
 
 
+@router.get("/users/profile/")
 @router.get("/users/users/profile/")
 async def get_koko_service_profile(state: StateDep) -> dict[str, Any]:
     """Return service-account identity metadata for registered KoKo gateway instances."""
