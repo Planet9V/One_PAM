@@ -282,3 +282,283 @@ export function reindexSearch(): Promise<Record<string, unknown>> {
     method: "POST",
   });
 }
+
+// --- Phase 1B Identity, Built-in 6-Digit Phone TOTP, Passkeys & Enterprise IdPs ---
+
+export interface AuthProviderConfig {
+  id: string;
+  name: string;
+  kind: "ldap" | "radius" | "oidc" | "saml" | "cas";
+  enabled: boolean;
+  verify_ssl: boolean;
+  endpoint: string;
+  failover_endpoint: string;
+  client_id: string;
+  group_role_map: Record<string, string>;
+  mfa_challenge_enabled: boolean;
+}
+
+export interface TOTPEnrollOut {
+  username: string;
+  issuer: string;
+  otpauth_uri: string;
+  secret_masked: string;
+  recovery_codes: string[];
+}
+
+export interface AssetTreeNode {
+  id: string;
+  name: string;
+  path: string;
+  zone: string;
+}
+
+export interface AssetItem {
+  id: string;
+  node_id: string;
+  name: string;
+  address: string;
+  zone: string;
+  gateway: string;
+  protocols: string[];
+  platform: string;
+  criticality: number;
+}
+
+export interface AccountItem {
+  id: string;
+  asset_id: string;
+  username: string;
+  privileged: boolean;
+  auto_rotate_after_use: boolean;
+  rotation_pending: boolean;
+  vault_backend: string;
+}
+
+export type SingleUseMode =
+  | "connection_token"
+  | "break_glass_rotate"
+  | "ephemeral_ssh_ca"
+  | "guest_share_link";
+
+export interface SingleUseTokenOut {
+  token_id: string;
+  one_time_ssh_password: string;
+  mode: SingleUseMode;
+  username: string;
+  asset_id: string;
+  account_id: string;
+  protocol: string;
+  expires_at: number;
+  consumed: boolean;
+  ephemeral_cert?: Record<string, unknown> | null;
+}
+
+export interface WorkflowDefinition {
+  id: string;
+  name: string;
+  zone: string;
+  ttl_minutes: number;
+  require_dual_approval: boolean;
+  break_glass_auto_rotate: boolean;
+  chatops_channel: string;
+  nodes: Array<{ id: string; type?: string; position: { x: number; y: number }; data: Record<string, unknown> }>;
+  edges: Array<{ id: string; source: string; target: string; label?: string }>;
+}
+
+export interface JITRequestOut {
+  id: string;
+  requester: string;
+  asset_id: string;
+  zone: string;
+  workflow_id: string;
+  ticket_ref: string;
+  reason: string;
+  status: "pending" | "approved" | "denied" | "expired" | "revoked";
+  approvals_required: number;
+  approvers: string[];
+  break_glass_auto_rotate: boolean;
+  created_at: string;
+  expires_at?: number | null;
+}
+
+export interface WhatIfDiffOut {
+  before_standing_edges: number;
+  after_standing_edges: number;
+  standing_delta: number;
+  before_edge_count: number;
+  after_edge_count: number;
+}
+
+export interface MCPClientItem {
+  client_id: string;
+  name: string;
+  agent_type: string;
+  allowed_zones: string[];
+  scopes: string[];
+  require_pkce: boolean;
+}
+
+export interface AuditChainStatus {
+  total_events: number;
+  valid: boolean;
+  head_hash: string;
+}
+
+export interface CopilotAdvice {
+  question: string;
+  zone: string;
+  runbook_title: string;
+  diagnostic_commands: string[];
+  guidance: string;
+}
+
+export function fetchAuthProviders(): Promise<AuthProviderConfig[]> {
+  return fetchWithRetry<AuthProviderConfig[]>("/api/backend/api/v1/auth/providers");
+}
+
+export function enrollPhoneTotp(username = "admin"): Promise<TOTPEnrollOut> {
+  return fetchWithRetry<TOTPEnrollOut>("/api/backend/api/v1/auth/totp/enroll", {
+    method: "POST",
+    body: JSON.stringify({ username }),
+  });
+}
+
+export function verifyPhoneTotp(
+  username: string,
+  code: string
+): Promise<{ verified: boolean; username: string; mfa_method: string }> {
+  return fetchWithRetry("/api/backend/api/v1/auth/totp/verify", {
+    method: "POST",
+    body: JSON.stringify({ username, code }),
+  });
+}
+
+export function fetchAssetTree(): Promise<AssetTreeNode[]> {
+  return fetchWithRetry<AssetTreeNode[]>("/api/backend/api/v1/assets/tree");
+}
+
+export function fetchAssets(): Promise<AssetItem[]> {
+  return fetchWithRetry<AssetItem[]>("/api/backend/api/v1/assets");
+}
+
+export function fetchVaultAccounts(): Promise<AccountItem[]> {
+  return fetchWithRetry<AccountItem[]>("/api/backend/api/v1/vault/accounts");
+}
+
+export function issueSingleUseAccess(payload: {
+  username: string;
+  asset_id: string;
+  account_id: string;
+  protocol: string;
+  mode: SingleUseMode;
+}): Promise<SingleUseTokenOut> {
+  return fetchWithRetry<SingleUseTokenOut>("/api/backend/api/v1/single-use/issue", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function consumeSingleUseAccess(token_id: string): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>("/api/backend/api/v1/single-use/consume", {
+    method: "POST",
+    body: JSON.stringify({ token_id }),
+  });
+}
+
+export function upsertBoardCardApi(card: BoardCard): Promise<BoardBlueprint> {
+  return fetchWithRetry<BoardBlueprint>("/api/backend/api/v1/board/cards", {
+    method: "POST",
+    body: JSON.stringify(card),
+  });
+}
+
+export function deleteBoardCardApi(cardId: string): Promise<BoardBlueprint> {
+  return fetchWithRetry<BoardBlueprint>(
+    `/api/backend/api/v1/board/cards/${encodeURIComponent(cardId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function resetBoardDefaultsApi(): Promise<BoardBlueprint> {
+  return fetchWithRetry<BoardBlueprint>("/api/backend/api/v1/board/reset", { method: "POST" });
+}
+
+export function simulateWhatIfApi(payload: {
+  add_edges?: Array<[string, string, string]>;
+  remove_edges?: Array<[string, string]>;
+}): Promise<WhatIfDiffOut> {
+  return fetchWithRetry<WhatIfDiffOut>("/api/backend/api/v1/graph/what-if", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function convertEdgeToJitApi(source: string, target: string): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>("/api/backend/api/v1/graph/convert-jit", {
+    method: "POST",
+    body: JSON.stringify({ source, target }),
+  });
+}
+
+export function fetchWorkflows(): Promise<WorkflowDefinition[]> {
+  return fetchWithRetry<WorkflowDefinition[]>("/api/backend/api/v1/workflows");
+}
+
+export function upsertWorkflowApi(workflow: WorkflowDefinition): Promise<WorkflowDefinition> {
+  return fetchWithRetry<WorkflowDefinition>("/api/backend/api/v1/workflows", {
+    method: "PUT",
+    body: JSON.stringify(workflow),
+  });
+}
+
+export function fetchJitRequests(): Promise<JITRequestOut[]> {
+  return fetchWithRetry<JITRequestOut[]>("/api/backend/api/v1/jit/requests");
+}
+
+export function submitJitRequestApi(payload: {
+  requester: string;
+  asset_id: string;
+  zone: string;
+  workflow_id: string;
+  reason: string;
+}): Promise<JITRequestOut> {
+  return fetchWithRetry<JITRequestOut>("/api/backend/api/v1/jit/requests", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function decideJitRequestApi(
+  requestId: string,
+  payload: { approver: string; decision: "approve" | "deny" | "revoke" }
+): Promise<JITRequestOut> {
+  return fetchWithRetry<JITRequestOut>(
+    `/api/backend/api/v1/jit/requests/${encodeURIComponent(requestId)}/decide`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function fetchMcpClients(): Promise<MCPClientItem[]> {
+  return fetchWithRetry<MCPClientItem[]>("/api/backend/api/v1/mcp/clients");
+}
+
+export function verifyAuditChain(): Promise<AuditChainStatus> {
+  return fetchWithRetry<AuditChainStatus>("/api/backend/api/v1/audits/verify");
+}
+
+export function exportComplianceBundle(framework: "NIS2" | "ISO27001" | "SOC2"): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>(
+    `/api/backend/api/v1/audits/export?framework=${framework}`
+  );
+}
+
+export function askOperatorCopilot(question: string, zone: string): Promise<CopilotAdvice> {
+  return fetchWithRetry<CopilotAdvice>("/api/backend/api/v1/sentinel/copilot", {
+    method: "POST",
+    body: JSON.stringify({ question, zone }),
+  });
+}

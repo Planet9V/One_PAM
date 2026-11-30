@@ -1,14 +1,28 @@
 "use client";
 
-import React, { memo, useMemo } from "react";
+import React, { memo, useMemo, useState } from "react";
 import { Edge, Handle, Node, NodeProps, Position } from "@xyflow/react";
-import { Bot, Database, KeyRound, Network, Server, ShieldAlert, User, X } from "lucide-react";
+import {
+  Bot,
+  Database,
+  GitCompareArrows,
+  KeyRound,
+  LayoutGrid,
+  Network,
+  Server,
+  ShieldAlert,
+  User,
+  X,
+} from "lucide-react";
 import { AirlockFlowCanvas } from "@/components/shared/AirlockFlowCanvas";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
+import { useWhatIfMutation } from "@/hooks/useAirlockQueries";
 import { TopologyResponse } from "@/lib/api";
+import { applyDagreLayout } from "@/lib/dagreLayout";
 
 interface AccessPathsPreviewProps {
   topology: TopologyResponse | null;
@@ -111,6 +125,8 @@ export function AccessPathsPreview({
   onSelectNode,
 }: AccessPathsPreviewProps) {
   const { t } = useLanguage();
+  const [useDagre, setUseDagre] = useState(true);
+  const whatIfMutation = useWhatIfMutation();
 
   const connectedSet = useMemo(() => {
     if (!topology || !selectedNodeId) return null;
@@ -142,20 +158,6 @@ export function AccessPathsPreview({
     return ids;
   }, [topology, selectedNodeId]);
 
-  const flowNodes: Node<AirlockNodeData>[] = useMemo(() => {
-    if (!topology) return [];
-    return topology.nodes.map((node) => ({
-      id: node.id,
-      type: "airlock",
-      position: node.position,
-      data: {
-        ...node.data,
-        highlighted: connectedSet ? connectedSet.has(node.id) : false,
-        dimmed: connectedSet ? !connectedSet.has(node.id) : false,
-      },
-    }));
-  }, [topology, connectedSet]);
-
   const flowEdges: Edge[] = useMemo(() => {
     if (!topology) return [];
     return topology.edges.map((edge) => {
@@ -183,6 +185,21 @@ export function AccessPathsPreview({
     });
   }, [topology, connectedSet]);
 
+  const flowNodes: Node<AirlockNodeData>[] = useMemo(() => {
+    if (!topology) return [];
+    const base = topology.nodes.map((node) => ({
+      id: node.id,
+      type: "airlock",
+      position: node.position,
+      data: {
+        ...node.data,
+        highlighted: connectedSet ? connectedSet.has(node.id) : false,
+        dimmed: connectedSet ? !connectedSet.has(node.id) : false,
+      },
+    }));
+    return useDagre ? applyDagreLayout(base, flowEdges, "LR") : base;
+  }, [topology, connectedSet, flowEdges, useDagre]);
+
   const handleNodeClick = (_: React.MouseEvent, node: Node) => {
     onSelectNode(node.id === selectedNodeId ? null : node.id);
   };
@@ -198,12 +215,39 @@ export function AccessPathsPreview({
     </>
   ) : null;
 
-  const clearAction = selectedNodeId ? (
-    <Button type="button" variant="outline" size="sm" onClick={() => onSelectNode(null)}>
-      <X className="size-3.5" data-icon="inline-start" />
-      {t("clearSelection")}
-    </Button>
-  ) : null;
+  const toolbarExtra = (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setUseDagre((prev) => !prev)}
+      >
+        <LayoutGrid className="size-3.5" data-icon="inline-start" />
+        {useDagre ? "Dagre LR" : "Tiered"}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={whatIfMutation.isPending}
+        onClick={() =>
+          whatIfMutation.mutate({
+            add_edges: [["usr:elena", "gw:eu-bastion", "whatif-jit-review"]],
+          })
+        }
+      >
+        <GitCompareArrows className="size-3.5" data-icon="inline-start" />
+        What-If Diff
+      </Button>
+      {selectedNodeId && (
+        <Button type="button" variant="outline" size="sm" onClick={() => onSelectNode(null)}>
+          <X className="size-3.5" data-icon="inline-start" />
+          {t("clearSelection")}
+        </Button>
+      )}
+    </>
+  );
 
   const minimizedPreview =
     topology && topology.choke_points.length > 0 ? (
@@ -291,10 +335,20 @@ export function AccessPathsPreview({
       title={t("graphTitle")}
       description={t("graphSubtitle")}
       badges={badges}
-      toolbarExtra={clearAction}
+      toolbarExtra={toolbarExtra}
       minimizedPreview={minimizedPreview}
       fullscreenContent={fullscreenContent}
     >
+      {whatIfMutation.data && (
+        <Alert variant="info">
+          <AlertDescription>
+            What-If Simulation: edges {whatIfMutation.data.before_edge_count} →{" "}
+            {whatIfMutation.data.after_edge_count} · standing delta{" "}
+            {whatIfMutation.data.standing_delta}
+          </AlertDescription>
+        </Alert>
+      )}
+
       <AirlockFlowCanvas
         nodes={flowNodes}
         edges={flowEdges}

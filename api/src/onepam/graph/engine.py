@@ -177,6 +177,77 @@ class AccessGraphEngine:
         """
         return sum(1 for _, _, attrs in self._graph.edges(data=True) if attrs.get("standing", True))
 
+    def compute_minimum_node_cut(self, source_id: str, target_id: str) -> list[str]:
+        """Compute minimum disconnecting node set between an identity and target asset."""
+        if source_id not in self._graph or target_id not in self._graph:
+            return []
+        if not nx.has_path(self._graph, source_id, target_id):
+            return []
+        if self._graph.has_edge(source_id, target_id):
+            return [source_id]
+        try:
+            cut = nx.minimum_node_cut(self._graph, source_id, target_id)
+            return sorted(str(n) for n in cut)
+        except Exception:
+            return []
+
+    def convert_edge_to_jit(self, source: str, target: str) -> bool:
+        """Convert a standing privilege edge into an ephemeral JIT / approval-gated edge."""
+        if not self._graph.has_edge(source, target):
+            return False
+        attrs = self._graph.edges[source, target]
+        attrs["standing"] = False
+        attrs["requires_mfa"] = True
+        attrs["requires_approval"] = True
+        return True
+
+    def import_shadow_paths(self, provider: str, records: list[dict[str, str]]) -> int:
+        """Ingest read-only AD/K8s/Cloud shadow privilege paths into the graph."""
+        added = 0
+        for rec in records:
+            src = rec.get("source_id", "").strip()
+            dst = rec.get("target_id", "").strip()
+            rel = rec.get("relation", f"{provider}:shadow").strip()
+            if not src or not dst:
+                continue
+            if src not in self._graph:
+                self.add_entity(src, "user", rec.get("source_label", src), zone=provider, risk=40)
+            if dst not in self._graph:
+                self.add_entity(dst, "asset", rec.get("target_label", dst), zone=provider, risk=80)
+            self.add_edge(src, dst, rel, standing=True, requires_mfa=False)
+            added += 1
+        return added
+
+    def simulate_policy_diff(
+        self,
+        *,
+        add_edges: list[tuple[str, str, str]] | None = None,
+        remove_edges: list[tuple[str, str]] | None = None,
+    ) -> dict[str, Any]:
+        """Run a non-mutating What-If simulation returning path and choke-point deltas."""
+        before_standing = self.standing_edge_count()
+        before_choke = {cp["id"]: cp["centrality"] for cp in self.compute_choke_points(top_k=5)}
+        sim = AccessGraphEngine()
+        sim._graph = self._graph.copy()
+
+        for src, dst in remove_edges or []:
+            if sim._graph.has_edge(src, dst):
+                sim._graph.remove_edge(src, dst)
+        for src, dst, rel in add_edges or []:
+            if src in sim._graph and dst in sim._graph:
+                sim.add_edge(src, dst, rel, standing=False, requires_mfa=True)
+
+        after_choke = sim.compute_choke_points(top_k=5)
+        return {
+            "before_standing_edges": before_standing,
+            "after_standing_edges": sim.standing_edge_count(),
+            "standing_delta": sim.standing_edge_count() - before_standing,
+            "before_edge_count": self._graph.number_of_edges(),
+            "after_edge_count": sim._graph.number_of_edges(),
+            "before_choke_scores": before_choke,
+            "after_choke_points": after_choke,
+        }
+
     def to_react_flow(self) -> dict[str, Any]:
         """Serialize the graph into deterministic ``@xyflow/react`` nodes and edges.
 

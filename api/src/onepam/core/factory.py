@@ -16,6 +16,7 @@ from onepam.assets.store import AssetStore
 from onepam.auth.passkey import PasskeyManager
 from onepam.auth.store import AuthStore
 from onepam.auth.totp import ReplayGuardedTOTP
+from onepam.board.store import BoardStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
@@ -31,10 +32,12 @@ from onepam.routes import (
     sentinel_router,
     sessions_router,
     system_router,
+    workflows_router,
 )
 from onepam.search.embedder import Qwen3Embedder
 from onepam.search.store import SessionSearchStore
 from onepam.storage.service import StorageService
+from onepam.workflows.store import WorkflowStore
 
 
 def create_app(
@@ -81,6 +84,8 @@ def create_app(
         bootstrap_token=cfg.bootstrap_token,
         signing_key=cfg.master_key,
     )
+    board_store = BoardStore(organization=cfg.organization_name)
+    workflow_store = WorkflowStore()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -99,6 +104,8 @@ def create_app(
             auth_store.attach_pool(pool)
             asset_store.attach_pool(pool)
             vault_store.attach_pool(pool)
+            board_store.attach_pool(pool)
+            workflow_store.attach_pool(pool)
 
         try:
             await auth_store.ensure_schema_and_seed(
@@ -107,9 +114,11 @@ def create_app(
             )
             await asset_store.ensure_schema_and_seed()
             await vault_store.seed_defaults()
+            await board_store.ensure_schema_and_seed()
+            await workflow_store.ensure_schema_and_seed()
         except Exception as exc:  # noqa: BLE001
             print(
-                f"[onepam-api] Startup identity/assets seed skipped: {exc}",
+                f"[onepam-api] Startup domain schema/seed skipped: {exc}",
                 file=sys.stderr,
             )
 
@@ -143,6 +152,8 @@ def create_app(
         single_use=single_use,
         storage_service=storage_service,
         koko_verifier=koko_verifier,
+        board_store=board_store,
+        workflow_store=workflow_store,
     )
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=cfg.allowed_hosts)
@@ -159,6 +170,7 @@ def create_app(
     app.include_router(assets_router)
     app.include_router(koko_router)
     app.include_router(graph_router)
+    app.include_router(workflows_router)
     app.include_router(sentinel_router)
     app.include_router(board_router)
     app.include_router(sessions_router)

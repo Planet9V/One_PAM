@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ArrowRight,
   ChevronDown,
@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Trash2,
   X,
 } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
@@ -36,9 +37,13 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  useDeleteBoardCardMutation,
+  useResetBoardMutation,
+  useUpsertBoardCardMutation,
+} from "@/hooks/useAirlockQueries";
+import {
   BoardBlueprint,
   BoardCard,
-  BoardColumn,
   CardStatus,
   ColumnId,
   SentinelPolicy,
@@ -56,17 +61,16 @@ export function OnboardingKanbanBoard({
   onSelectGraphNode,
 }: OnboardingKanbanBoardProps) {
   const { t } = useLanguage();
-  const [columns, setColumns] = useState<BoardColumn[]>([]);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<BoardCard | null>(null);
   const [isNewCard, setIsNewCard] = useState(false);
 
-  useEffect(() => {
-    if (blueprint) {
-      setColumns(blueprint.columns);
-    }
-  }, [blueprint]);
+  const upsertCard = useUpsertBoardCardMutation();
+  const deleteCard = useDeleteBoardCardMutation();
+  const resetBoard = useResetBoardMutation();
+
+  const columns = useMemo(() => blueprint?.columns ?? [], [blueprint]);
 
   const cardMap = useMemo(() => {
     const map = new Map<string, BoardCard>();
@@ -136,27 +140,18 @@ export function OnboardingKanbanBoard({
 
   const saveCard = () => {
     if (!editingCard || !editingCard.title.trim()) return;
-    setColumns((prev) =>
-      prev.map((col) => {
-        if (col.id !== editingCard.column) return col;
-        if (isNewCard) {
-          return { ...col, cards: [...col.cards, editingCard] };
-        }
-        return {
-          ...col,
-          cards: col.cards.map((c) => (c.id === editingCard.id ? editingCard : c)),
-        };
-      })
-    );
-    setEditingCard(null);
+    upsertCard.mutate(editingCard, {
+      onSuccess: () => setEditingCard(null),
+    });
   };
 
-  const resetDefaults = () => {
-    if (blueprint) {
-      setColumns(blueprint.columns);
-      setSelectedCardId(null);
-      onSelectGraphNode(null);
-    }
+  const handleReset = () => {
+    resetBoard.mutate(undefined, {
+      onSuccess: () => {
+        setSelectedCardId(null);
+        onSelectGraphNode(null);
+      },
+    });
   };
 
   const toolbarExtra = (
@@ -175,7 +170,13 @@ export function OnboardingKanbanBoard({
           {t("clearSelection")}
         </Button>
       )}
-      <Button type="button" variant="outline" size="sm" onClick={resetDefaults}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={resetBoard.isPending}
+        onClick={handleReset}
+      >
         <RotateCcw className="size-3.5" data-icon="inline-start" />
         {t("resetBoard")}
       </Button>
@@ -187,7 +188,11 @@ export function OnboardingKanbanBoard({
       icon={<Columns3 className="size-4 text-dutchOrange" />}
       title={t("boardTitle")}
       description={t("boardSubtitle")}
-      badges={<Badge variant="accent">{t("draftBadge")}</Badge>}
+      badges={
+        <Badge variant="success">
+          {blueprint?.editable_mode === "persisted" ? "PG18 Persisted" : t("draftBadge")}
+        </Badge>
+      }
       toolbarExtra={toolbarExtra}
     >
       {selectedCard && activeLinks.length > 0 && (
@@ -428,10 +433,25 @@ export function OnboardingKanbanBoard({
               </Field>
 
               <DialogFooter>
+                {!isNewCard && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={deleteCard.isPending}
+                    onClick={() =>
+                      deleteCard.mutate(editingCard.id, {
+                        onSuccess: () => setEditingCard(null),
+                      })
+                    }
+                  >
+                    <Trash2 className="size-3.5" data-icon="inline-start" />
+                    Delete
+                  </Button>
+                )}
                 <Button type="button" variant="outline" onClick={() => setEditingCard(null)}>
                   {t("cancel")}
                 </Button>
-                <Button type="button" onClick={saveCard}>
+                <Button type="button" disabled={upsertCard.isPending} onClick={saveCard}>
                   {t("saveCard")}
                 </Button>
               </DialogFooter>

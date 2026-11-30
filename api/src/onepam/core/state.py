@@ -19,8 +19,10 @@ if TYPE_CHECKING:
     from onepam.auth.passkey import PasskeyManager
     from onepam.auth.store import AuthStore
     from onepam.auth.totp import ReplayGuardedTOTP
+    from onepam.board.store import BoardStore
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.storage.service import StorageService
+    from onepam.workflows.store import WorkflowStore
 
 
 @dataclass
@@ -39,6 +41,8 @@ class AirlockState:
     single_use: SingleUseAccessManager
     storage_service: StorageService
     koko_verifier: KoKoSignatureVerifier
+    board_store: BoardStore
+    workflow_store: WorkflowStore
     koko_kill_queue: set[str] = field(default_factory=set)
 
 

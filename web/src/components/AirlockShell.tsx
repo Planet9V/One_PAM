@@ -3,9 +3,12 @@
 import React, { useState } from "react";
 import { Activity, Database, Lock, Moon, Server, Sun } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
+import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
+import { WorkflowBuilderPanel } from "@/components/WorkflowBuilderPanel";
+import { WorkspacePanel } from "@/components/WorkspacePanel";
 import { DataState } from "@/components/shared/DataState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -164,6 +167,12 @@ export function AirlockShell() {
             onSelectGraphNode={setSelectedGraphNodeId}
           />
         </DataState>
+
+        <WorkflowBuilderPanel />
+
+        <WorkspacePanel />
+
+        <IdentityAuthPanel />
 
         <SessionSearchPanel />
 

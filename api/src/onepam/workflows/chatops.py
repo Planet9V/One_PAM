@@ -1,0 +1,63 @@
+"""Signed Slack Block Kit / Microsoft Teams / Webhook ChatOps dispatcher."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import sys
+from typing import Any
+
+import httpx
+
+from onepam.core.retry import async_retry
+from onepam.workflows.models import JITRequestOut
+
+
+class ChatOpsDispatcher:
+    """Builds and sends signed 1-click approve/deny cards to Slack, Teams, or Webhooks."""
+
+    def __init__(self, *, signing_secret: str, verify_ssl: bool = True) -> None:
+        self._signing_secret = signing_secret.encode("utf-8")
+        self.verify_ssl = verify_ssl
+
+    def sign_body(self, body: bytes) -> str:
+        """Compute HMAC-SHA256 webhook signature header value."""
+        digest = hmac.new(self._signing_secret, body, hashlib.sha256).hexdigest()
+        return f"sha256={digest}"
+
+    def build_approval_card(self, request: JITRequestOut) -> dict[str, Any]:
+        """Generate structured 1-click Slack/Teams interactive approval payload."""
+        return {
+            "brand": "Eigenia Airlock",
+            "title": f"JIT Access Request · {request.asset_id} ({request.zone})",
+            "requester": request.requester,
+            "ticket": request.ticket_ref,
+            "reason": request.reason,
+            "approvals_progress": f"{len(request.approvers)}/{request.approvals_required}",
+            "actions": [
+                {"id": "approve", "style": "primary", "request_id": request.id},
+                {"id": "deny", "style": "danger", "request_id": request.id},
+            ],
+        }
+
+    async def dispatch_webhook(self, url: str, request: JITRequestOut) -> bool:
+        """POST signed approval card to external Slack/Teams/SIEM webhook with 3x retry."""
+        payload = self.build_approval_card(request)
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "X-Airlock-Signature": self.sign_body(raw),
+        }
+
+        async def _send() -> None:
+            async with httpx.AsyncClient(timeout=5.0, verify=self.verify_ssl) as client:
+                resp = await client.post(url, content=raw, headers=headers)
+                resp.raise_for_status()
+
+        try:
+            await async_retry(_send, max_attempts=3, operation_name="chatops_webhook")
+            return True
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-api] ChatOps webhook dispatch failed: {exc}", file=sys.stderr)
+            return False

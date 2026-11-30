@@ -9,6 +9,7 @@ from onepam.routes.search import router as search_router
 from onepam.routes.sentinel import router as sentinel_router
 from onepam.routes.sessions import router as sessions_router
 from onepam.routes.system import router as system_router
+from onepam.routes.workflows import router as workflows_router
 
 __all__ = [
     "assets_router",
@@ -20,4 +21,5 @@ __all__ = [
     "sentinel_router",
     "sessions_router",
     "system_router",
+    "workflows_router",
 ]
