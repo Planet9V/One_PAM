@@ -92,7 +92,7 @@ async def _finalize_terminal_session(
         start_ts=start_ts,
         frames=cast_frames,
     )
-    stored = state.storage_service.put_bytes(
+    stored = await state.storage_service.put_bytes_async(
         object_key=f"recordings/{session_id}.cast",
         data=cast_bytes,
         content_type="application/x-asciinema",

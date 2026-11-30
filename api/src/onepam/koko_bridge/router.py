@@ -260,9 +260,18 @@ async def list_koko_user_assets(user_id: str, state: StateDep) -> list[dict[str,
     "/api/v1/terminal/sessions/",
     dependencies=[Depends(require_koko_component_auth)],
 )
-async def create_koko_session(payload: KoKoSessionCreateIn) -> dict[str, object]:
+async def create_koko_session(
+    payload: KoKoSessionCreateIn,
+    state: StateDep,
+) -> dict[str, object]:
     """Record session start notification from KoKo."""
     session_id = payload.id or str(uuid.uuid4())
+    state.koko_active_sessions[session_id] = {
+        "user": payload.user,
+        "asset": payload.asset,
+        "account": payload.account,
+        "protocol": payload.protocol,
+    }
     return {
         "id": session_id,
         "user": payload.user,
@@ -386,7 +395,7 @@ async def upload_koko_session_replay(
     """Store uploaded KoKo `.cast.gz` / terminal replay encrypted in ``StorageService``."""
     text_payload = payload.raw_text or payload.content_b64
     raw = text_payload.encode("utf-8")
-    stored = state.storage_service.put_bytes(
+    stored = await state.storage_service.put_bytes_async(
         object_key=f"replays/{session_id}.cast.enc",
         data=raw,
         content_type="application/x-asciicast",

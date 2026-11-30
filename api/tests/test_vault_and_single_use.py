@@ -75,8 +75,10 @@ def test_ssh_ca_ephemeral_certificate_minting() -> None:
         principal="root",
         ttl_seconds=900,
     )
-    assert str(cert["certificate"]).startswith("ssh-ed25519-cert-airlock-v1 ")
+    assert str(cert["certificate"]).startswith("ssh-ed25519-cert-v01@openssh.com ")
     assert cert["ttl_seconds"] == 900
+    decoded = ca.verify_certificate(str(cert["certificate"]))
+    assert decoded["valid_principals"] == ["root"]
 
 
 def test_assets_vault_and_four_single_use_modes_end_to_end() -> None:

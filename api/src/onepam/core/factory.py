@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,6 +27,7 @@ from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.state import AirlockState
 from onepam.graph.engine import build_demo_critical_infra_graph
+from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
 from onepam.mcp.oauth import MCPOAuthManager
 from onepam.policies.store import PolicyStore
@@ -51,7 +53,7 @@ from onepam.search.embedder import Qwen3Embedder
 from onepam.search.store import SessionSearchStore
 from onepam.sentinel.copilot import OperatorCopilot
 from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
-from onepam.storage.service import StorageService
+from onepam.storage.service import MinIOS3Client, StorageService
 from onepam.workflows.store import WorkflowStore
 
 
@@ -122,7 +124,20 @@ def create_app(
         ssh_ca=ssh_ca,
         redis_url=cfg.redis_url,
     )
-    storage_service = StorageService(root_dir=cfg.storage_dir, crypto=crypto)
+    minio_client = (
+        MinIOS3Client(
+            endpoint=cfg.minio_endpoint,
+            access_key=cfg.minio_access_key,
+            secret_key=cfg.minio_secret_key,
+            bucket=cfg.minio_bucket,
+            region=cfg.minio_region,
+        )
+        if cfg.minio_endpoint and cfg.minio_access_key and cfg.minio_secret_key
+        else None
+    )
+    storage_service = StorageService(
+        root_dir=cfg.storage_dir, crypto=crypto, minio_client=minio_client
+    )
     koko_verifier = KoKoSignatureVerifier(
         bootstrap_token=cfg.bootstrap_token,
         signing_key=cfg.master_key,
@@ -165,6 +180,7 @@ def create_app(
             asset_store.attach_pool(pool)
             vault_store.attach_pool(pool)
             single_use.attach_pool(pool)
+            storage_service.attach_pool(pool)
             board_store.attach_pool(pool)
             workflow_store.attach_pool(pool)
             policy_store.attach_pool(pool)
@@ -179,6 +195,7 @@ def create_app(
             await asset_store.ensure_schema_and_seed()
             await vault_store.ensure_schema_and_load()
             await single_use.ensure_schema_and_load()
+            await storage_service.ensure_schema_and_load()
             await board_store.ensure_schema_and_seed()
             await workflow_store.ensure_schema_and_seed()
             await policy_store.ensure_schema_and_load()
@@ -190,9 +207,48 @@ def create_app(
                 file=sys.stderr,
             )
 
+        graph_engine.materialize_from_stores(
+            asset_store=asset_store,
+            vault_store=vault_store,
+            policy_store=policy_store,
+            workflow_store=workflow_store,
+        )
+
+        def _on_graph_invalidation(_reason: str) -> None:
+            graph_engine.materialize_from_stores(
+                asset_store=asset_store,
+                vault_store=vault_store,
+                policy_store=policy_store,
+                workflow_store=workflow_store,
+            )
+
+        graph_sub_task = start_graph_invalidation_subscriber(
+            cfg.redis_url, _on_graph_invalidation
+        )
+
+        async def _jit_expiry_loop() -> None:
+            while True:
+                await asyncio.sleep(30)
+                try:
+                    await workflow_store.reap_expired_grants(
+                        koko_active_sessions=_app.state.airlock.koko_active_sessions,
+                        koko_kill_queue=_app.state.airlock.koko_kill_queue,
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[onepam-jit] Reaper error: {exc}", file=sys.stderr)
+
+        jit_reaper_task = asyncio.create_task(_jit_expiry_loop(), name="onepam-jit-reaper")
+
         try:
             yield
         finally:
+            for bg_task in (graph_sub_task, jit_reaper_task):
+                if bg_task is not None and not bg_task.done():
+                    bg_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await bg_task
             try:
                 await store.close()
             except Exception as exc:  # noqa: BLE001

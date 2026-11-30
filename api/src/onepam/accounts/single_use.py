@@ -110,6 +110,42 @@ class SingleUseAccessManager:
                 LIMIT 500
                 """
             )
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pam_guest_shares (
+                    share_id TEXT PRIMARY KEY,
+                    session_id TEXT NOT NULL,
+                    host_username TEXT NOT NULL DEFAULT 'admin',
+                    vendor_email TEXT NOT NULL,
+                    verification_code TEXT NOT NULL,
+                    expires_at BIGINT NOT NULL,
+                    consumed BOOLEAN NOT NULL DEFAULT FALSE,
+                    revoked BOOLEAN NOT NULL DEFAULT FALSE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                """
+            )
+            share_rows = await conn.fetch(
+                """
+                SELECT share_id, session_id, host_username, vendor_email,
+                       verification_code, expires_at, consumed, revoked
+                FROM pam_guest_shares
+                ORDER BY created_at DESC
+                LIMIT 500
+                """
+            )
+        for srow in share_rows:
+            gshare = GuestShareOut(
+                share_id=str(srow["share_id"]),
+                session_id=str(srow["session_id"]),
+                host_username=str(srow["host_username"]),
+                vendor_email=str(srow["vendor_email"]),
+                verification_code=str(srow["verification_code"]),
+                expires_at=int(srow["expires_at"]),
+                consumed=bool(srow["consumed"]),
+                revoked=bool(srow["revoked"]),
+            )
+            self._shares[gshare.share_id] = gshare
         for row in rows:
             tok = SingleUseTokenOut(
                 token_id=row["token_id"],
@@ -302,4 +338,72 @@ class SingleUseAccessManager:
             raise KeyError("Guest share link not found")
         revoked = share.model_copy(update={"revoked": True})
         self._shares[share_id] = revoked
+        return revoked
+
+    def get_guest_share(self, share_id: str) -> GuestShareOut | None:
+        """Return a guest share record by ID if present."""
+        return self._shares.get(share_id)
+
+    async def _persist_share(self, share: GuestShareOut) -> None:
+        """Upsert a guest share record into PostgreSQL."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO pam_guest_shares (
+                    share_id, session_id, host_username, vendor_email,
+                    verification_code, expires_at, consumed, revoked
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                ON CONFLICT (share_id) DO UPDATE SET
+                    consumed = EXCLUDED.consumed,
+                    revoked = EXCLUDED.revoked,
+                    expires_at = EXCLUDED.expires_at
+                """,
+                share.share_id,
+                share.session_id,
+                share.host_username,
+                share.vendor_email,
+                share.verification_code,
+                share.expires_at,
+                share.consumed,
+                share.revoked,
+            )
+
+    async def issue_guest_share_async(
+        self,
+        *,
+        session_id: str,
+        host_username: str,
+        vendor_email: str,
+        ttl_seconds: int = 1800,
+    ) -> GuestShareOut:
+        """Create and durably persist a single-use guest share link."""
+        share = self.issue_guest_share(
+            session_id=session_id,
+            host_username=host_username,
+            vendor_email=vendor_email,
+            ttl_seconds=ttl_seconds,
+        )
+        await self._persist_share(share)
+        return share
+
+    async def join_guest_share_async(
+        self,
+        *,
+        share_id: str,
+        verification_code: str,
+    ) -> GuestShareOut:
+        """Consume a single-use guest share link and persist consumption state."""
+        consumed = self.join_guest_share(
+            share_id=share_id,
+            verification_code=verification_code,
+        )
+        await self._persist_share(consumed)
+        return consumed
+
+    async def revoke_guest_share_async(self, share_id: str) -> GuestShareOut:
+        """Revoke a guest share link and persist revocation state."""
+        revoked = self.revoke_guest_share(share_id)
+        await self._persist_share(revoked)
         return revoked

@@ -5,12 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from onepam.accounts.drivers import OpenBaoDynamicDBDriver
 from onepam.accounts.rotator import RotationJobOut
 from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUseTokenOut
 from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
 from onepam.assets.store import AssetOut, AssetTreeNode
 from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
+from onepam.graph.sync import publish_graph_invalidation
 from onepam.storage.service import StoredFileOut
 
 router = APIRouter(prefix="/api/v1", tags=["assets-vault"])
@@ -68,8 +70,18 @@ async def list_assets(
     dependencies=[Depends(require_permission("assets:write"))],
 )
 async def create_asset(payload: AssetOut, state: StateDep) -> AssetOut:
-    """Create or update a protected asset."""
-    return await state.asset_store.create_asset(payload)
+    """Create or update a protected asset and trigger privilege-graph re-materialization."""
+    created = await state.asset_store.create_asset(payload)
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_upsert:{created.id}"
+    )
+    return created
 
 
 @router.get(
@@ -138,12 +150,32 @@ async def consume_single_use_access(
 )
 async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> GuestShareOut:
     """Create an audited single-use guest/vendor session share link."""
-    return state.single_use.issue_guest_share(
+    return await state.single_use.issue_guest_share_async(
         session_id=payload.session_id,
         host_username=payload.host_username,
         vendor_email=payload.vendor_email,
         ttl_seconds=payload.ttl_seconds,
     )
+
+
+@router.get(
+    "/single-use/shares/{share_id}",
+    dependencies=[Depends(require_permission("sessions:read"))],
+)
+async def get_guest_share_status(share_id: str, state: StateDep) -> dict[str, object]:
+    """Return sanitized guest share metadata (never leaks verification code)."""
+    share = state.single_use.get_guest_share(share_id)
+    if share is None:
+        raise HTTPException(status_code=404, detail="Guest share link not found")
+    return {
+        "share_id": share.share_id,
+        "session_id": share.session_id,
+        "host_username": share.host_username,
+        "vendor_email": share.vendor_email,
+        "expires_at": share.expires_at,
+        "consumed": share.consumed,
+        "revoked": share.revoked,
+    }
 
 
 @router.post(
@@ -154,7 +186,7 @@ async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> Gue
 async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestShareOut:
     """Consume a single-use guest vendor share link using its 6-digit verification code."""
     try:
-        return state.single_use.join_guest_share(
+        return await state.single_use.join_guest_share_async(
             share_id=payload.share_id,
             verification_code=payload.verification_code,
         )
@@ -162,6 +194,40 @@ async def join_guest_share(payload: GuestShareJoinIn, state: StateDep) -> GuestS
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=410, detail=str(exc)) from exc
+
+
+@router.delete(
+    "/single-use/shares/{share_id}",
+    response_model=GuestShareOut,
+    dependencies=[Depends(require_permission("single_use:issue"))],
+)
+async def revoke_guest_share(share_id: str, state: StateDep) -> GuestShareOut:
+    """Immediately revoke an active guest share link."""
+    try:
+        return await state.single_use.revoke_guest_share_async(share_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post(
+    "/vault/dynamic-db/{role}",
+    dependencies=[Depends(require_permission("single_use:issue"))],
+)
+async def issue_dynamic_db_lease(
+    role: str,
+    state: StateDep,
+    ttl_seconds: int = Query(default=1800, ge=60, le=86400),
+) -> dict[str, object]:
+    """Mint an ephemeral database role credential lease from OpenBao."""
+    driver = OpenBaoDynamicDBDriver(
+        base_url=state.settings.openbao_url,
+        token=state.settings.openbao_token,
+        verify_ssl=state.settings.verify_ssl,
+    )
+    try:
+        return await driver.issue_dynamic_credentials(role=role, ttl_seconds=ttl_seconds)
+    except VaultUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get(

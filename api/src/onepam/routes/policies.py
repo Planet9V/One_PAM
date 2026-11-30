@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from onepam.auth.rbac import require_permission
 from onepam.core.state import StateDep
+from onepam.graph.sync import publish_graph_invalidation
 from onepam.policies.models import (
     AssetAccessACL,
     AssetPermissionRule,
@@ -42,8 +43,18 @@ async def list_all_policies(state: StateDep) -> dict[str, object]:
 async def upsert_asset_permission(
     payload: AssetPermissionRule, state: StateDep
 ) -> AssetPermissionRule:
-    """Create or update an AssetPermission ACL."""
-    return await state.policy_store.upsert_asset_permission(payload)
+    """Create or update an AssetPermission ACL and invalidate the privilege graph."""
+    rule = await state.policy_store.upsert_asset_permission(payload)
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_perm:{rule.id}"
+    )
+    return rule
 
 
 @router.post(

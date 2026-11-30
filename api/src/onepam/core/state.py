@@ -59,6 +59,7 @@ class AirlockState:
     policy_store: PolicyStore
     koko_kill_queue: set[str] = field(default_factory=set)
     koko_registrations: list[dict[str, object]] = field(default_factory=list)
+    koko_active_sessions: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def get_airlock_state(request: Request) -> AirlockState:

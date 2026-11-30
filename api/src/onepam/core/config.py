@@ -104,6 +104,20 @@ class AirlockSettings(BaseSettings):
     ssh_target_password: str = ""
     ssh_connect_timeout_seconds: float = Field(default=3.0, ge=0.5, le=30.0)
 
+    # MinIO / S3 encrypted object storage
+    minio_endpoint: str = ""
+    minio_access_key: str = ""
+    minio_secret_key: str = ""
+    minio_bucket: str = "airlock-replays"
+    minio_region: str = "eu-central-1"
+
+    # ChatOps, HTML5 RDP (guacd), OpenTelemetry & SIEM forwarding
+    chatops_webhook_url: str = ""
+    guacd_host: str = "guacd"
+    guacd_port: int = Field(default=4822, ge=1, le=65535)
+    otel_endpoint: str = ""
+    siem_webhook_url: str = ""
+
     @field_validator("supported_locales")
     @classmethod
     def validate_locales(cls, value: tuple[str, ...]) -> tuple[str, ...]:

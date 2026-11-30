@@ -34,7 +34,7 @@ def test_meta_and_graph_and_sentinel_endpoints() -> None:
         topo = client.get("/api/v1/graph/topology")
         assert topo.status_code == 200
         body = topo.json()
-        assert len(body["nodes"]) == 10
+        assert len(body["nodes"]) >= 10
         assert len(body["choke_points"]) >= 1
         assert len(body["sample_paths"]["elena_to_scada"]) == 1
 

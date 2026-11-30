@@ -146,3 +146,87 @@ def select_rotation_driver(
     except Exception as exc:  # noqa: BLE001
         print(f"[onepam-rotator] Driver selection fallback: {exc}", file=sys.stderr)
         return VaultOnlyRotationDriver(vault_store)
+
+
+class OpenBaoDynamicDBDriver:
+    """Dynamic PostgreSQL/database credential lease issuer via OpenBao database secrets engine."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        token: str,
+        mount: str = "database",
+        verify_ssl: bool = True,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.token = token
+        self.mount = mount.strip("/")
+        self.verify_ssl = verify_ssl
+
+    async def issue_dynamic_credentials(
+        self,
+        *,
+        role: str,
+        ttl_seconds: int = 1800,
+    ) -> dict[str, object]:
+        """Request ephemeral database credentials from OpenBao with 3x retry & fail-closed."""
+        import httpx
+
+        from onepam.accounts.vault import VaultUnavailableError
+        from onepam.core.retry import async_retry
+
+        if not self.base_url or not self.token:
+            raise VaultUnavailableError("OpenBao dynamic database engine not configured")
+
+        url = f"{self.base_url}/v1/{self.mount}/creds/{role}"
+        headers = {"X-Vault-Token": self.token}
+
+        async def _req() -> dict[str, object]:
+            async with httpx.AsyncClient(timeout=6.0, verify=self.verify_ssl) as client:
+                resp = await client.get(
+                    url, params={"ttl": f"{ttl_seconds}s"}, headers=headers
+                )
+                resp.raise_for_status()
+                body = resp.json()
+            data = body.get("data", {})
+            return {
+                "role": role,
+                "username": str(data.get("username", "")),
+                "password": str(data.get("password", "")),
+                "lease_id": str(body.get("lease_id", "")),
+                "lease_duration": int(body.get("lease_duration", ttl_seconds)),
+            }
+
+        try:
+            return await async_retry(
+                _req, max_attempts=3, base_delay=0.25, operation_name="openbao_dyn_db"
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-vault] OpenBao dynamic DB fail-closed error: {exc}", file=sys.stderr)
+            raise VaultUnavailableError(
+                f"OpenBao dynamic DB credentials unavailable (fail-closed): {exc}"
+            ) from exc
+
+    async def revoke_lease(self, lease_id: str) -> None:
+        """Revoke an active dynamic database lease on session close or JIT expiry."""
+        import httpx
+
+        from onepam.core.retry import async_retry
+
+        if not self.base_url or not self.token or not lease_id:
+            return
+        url = f"{self.base_url}/v1/sys/leases/revoke"
+        headers = {"X-Vault-Token": self.token}
+
+        async def _revoke() -> None:
+            async with httpx.AsyncClient(timeout=6.0, verify=self.verify_ssl) as client:
+                resp = await client.put(url, json={"lease_id": lease_id}, headers=headers)
+                resp.raise_for_status()
+
+        try:
+            await async_retry(
+                _revoke, max_attempts=3, base_delay=0.25, operation_name="openbao_lease_revoke"
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-vault] OpenBao lease revoke error: {exc}", file=sys.stderr)

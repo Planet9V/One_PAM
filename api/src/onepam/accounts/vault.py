@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
+import secrets
+import struct
 import sys
 import time
-import uuid
 from typing import TYPE_CHECKING, Protocol
 
 import asyncpg
 import httpx
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 from pydantic import BaseModel, Field
 
 from onepam.core.crypto import EnvelopeCrypto
@@ -118,11 +122,49 @@ def build_vault_backend(cfg: AirlockSettings, crypto: EnvelopeCrypto) -> VaultBa
     return LocalEnvelopeVault(crypto)
 
 
+def _ssh_string(data: bytes) -> bytes:
+    """Encode a length-prefixed OpenSSH wire string."""
+    return struct.pack(">I", len(data)) + data
+
+
+def _ssh_uint32(val: int) -> bytes:
+    """Encode an unsigned 32-bit big-endian integer."""
+    return struct.pack(">I", val)
+
+
+def _ssh_uint64(val: int) -> bytes:
+    """Encode an unsigned 64-bit big-endian integer."""
+    return struct.pack(">Q", val)
+
+
+def _read_ssh_string(buf: bytes, offset: int) -> tuple[bytes, int]:
+    """Decode one length-prefixed OpenSSH wire string from ``buf``."""
+    if offset + 4 > len(buf):
+        raise ValueError("Truncated OpenSSH string header")
+    length = struct.unpack_from(">I", buf, offset)[0]
+    start = offset + 4
+    end = start + length
+    if end > len(buf):
+        raise ValueError("Truncated OpenSSH string payload")
+    return buf[start:end], end
+
+
 class SSHCAIssuer:
     """Ed25519 ephemeral SSH certificate / dynamic role issuer for ZSP access."""
 
+    CERT_TYPE_STR = "ssh-ed25519-cert-v01@openssh.com"
+
     def __init__(self) -> None:
         self._ca_key = Ed25519PrivateKey.generate()
+
+    def ca_public_key_openssh(self) -> str:
+        """Return the CA public key formatted for ``TrustedUserCAKeys``."""
+        raw_pub = self._ca_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        blob = _ssh_string(b"ssh-ed25519") + _ssh_string(raw_pub)
+        return f"ssh-ed25519 {base64.b64encode(blob).decode('ascii')} eigenia-airlock-ca"
 
     def sign_ephemeral_certificate(
         self,
@@ -131,27 +173,130 @@ class SSHCAIssuer:
         asset_id: str,
         principal: str = "root",
         ttl_seconds: int = 900,
+        user_public_key_raw: bytes | None = None,
     ) -> dict[str, object]:
-        """Mint a short-lived signed ephemeral SSH certificate metadata envelope."""
+        """Mint an RFC-compliant binary OpenSSH ``ssh-ed25519-cert-v01@openssh.com`` cert."""
         now = int(time.time())
-        serial = uuid.uuid4().hex[:16]
-        claims = {
-            "serial": serial,
-            "key_id": f"airlock:{username}:{asset_id}:{serial}",
-            "valid_principals": [principal],
-            "valid_after": now,
-            "valid_before": now + ttl_seconds,
-        }
-        body = json.dumps(claims, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        sig = base64.urlsafe_b64encode(self._ca_key.sign(body)).decode("ascii")
-        cert_blob = f"ssh-ed25519-cert-airlock-v1 {base64.urlsafe_b64encode(body).decode()} {sig}"
+        serial_int = secrets.randbits(63)
+        serial = f"{serial_int:016x}"
+        key_id = f"airlock:{username}:{asset_id}:{serial}"
+        nonce = secrets.token_bytes(32)
+
+        ephemeral_priv_pem: str | None = None
+        if user_public_key_raw is None:
+            subject_key = Ed25519PrivateKey.generate()
+            subject_pub_raw = subject_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            ephemeral_priv_pem = subject_key.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.OpenSSH,
+                encryption_algorithm=serialization.NoEncryption(),
+            ).decode("utf-8")
+        else:
+            subject_pub_raw = user_public_key_raw
+
+        valid_principals = _ssh_string(principal.encode("utf-8"))
+        extensions = (
+            _ssh_string(b"permit-pty")
+            + _ssh_string(b"")
+            + _ssh_string(b"permit-user-rc")
+            + _ssh_string(b"")
+        )
+        ca_pub_raw = self._ca_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        signature_key = _ssh_string(b"ssh-ed25519") + _ssh_string(ca_pub_raw)
+
+        tbs = (
+            _ssh_string(self.CERT_TYPE_STR.encode("ascii"))
+            + _ssh_string(nonce)
+            + _ssh_string(subject_pub_raw)
+            + _ssh_uint64(serial_int)
+            + _ssh_uint32(1)  # SSH_CERT_TYPE_USER
+            + _ssh_string(key_id.encode("utf-8"))
+            + _ssh_string(valid_principals)
+            + _ssh_uint64(now)
+            + _ssh_uint64(now + ttl_seconds)
+            + _ssh_string(b"")  # critical options
+            + _ssh_string(extensions)
+            + _ssh_string(b"")  # reserved
+            + _ssh_string(signature_key)
+        )
+        sig_raw = self._ca_key.sign(tbs)
+        sig_wire = _ssh_string(b"ssh-ed25519") + _ssh_string(sig_raw)
+        cert_wire = tbs + _ssh_string(sig_wire)
+        cert_line = f"{self.CERT_TYPE_STR} {base64.b64encode(cert_wire).decode('ascii')} {key_id}"
+
         return {
             "serial": serial,
+            "key_id": key_id,
             "principal": principal,
             "ttl_seconds": ttl_seconds,
             "valid_before": now + ttl_seconds,
-            "certificate": cert_blob,
-            "fingerprint": hashlib.sha256(body).hexdigest()[:24],
+            "certificate": cert_line,
+            "ca_public_key": self.ca_public_key_openssh(),
+            "fingerprint": hashlib.sha256(cert_wire).hexdigest()[:24],
+            "ephemeral_private_key_pem": ephemeral_priv_pem,
+        }
+
+    def verify_certificate(self, cert_line: str) -> dict[str, object]:
+        """Parse an OpenSSH Ed25519 cert line and cryptographically verify CA signature."""
+        parts = cert_line.strip().split(" ", 2)
+        if len(parts) < 2 or parts[0] != self.CERT_TYPE_STR:
+            raise ValueError("Unsupported OpenSSH certificate header")
+        raw = base64.b64decode(parts[1].encode("ascii"))
+
+        off = 0
+        cert_type, off = _read_ssh_string(raw, off)
+        if cert_type.decode("ascii") != self.CERT_TYPE_STR:
+            raise ValueError("Certificate type mismatch")
+        _, off = _read_ssh_string(raw, off)  # nonce
+        _, off = _read_ssh_string(raw, off)  # subject pubkey
+        serial_int = struct.unpack_from(">Q", raw, off)[0]
+        off += 8
+        role_type = struct.unpack_from(">I", raw, off)[0]
+        off += 4
+        key_id_b, off = _read_ssh_string(raw, off)
+        principals_b, off = _read_ssh_string(raw, off)
+        valid_after = struct.unpack_from(">Q", raw, off)[0]
+        valid_before = struct.unpack_from(">Q", raw, off + 8)[0]
+        off += 16
+        _, off = _read_ssh_string(raw, off)  # critical options
+        _, off = _read_ssh_string(raw, off)  # extensions
+        _, off = _read_ssh_string(raw, off)  # reserved
+        sig_key_blob, off = _read_ssh_string(raw, off)
+        tbs = raw[:off]
+        sig_blob, off = _read_ssh_string(raw, off)
+        if off != len(raw):
+            raise ValueError("Trailing bytes in OpenSSH certificate")
+
+        # Parse CA public key & Ed25519 signature bytes
+        sk_off = 0
+        _, sk_off = _read_ssh_string(sig_key_blob, sk_off)
+        ca_pub_raw, _ = _read_ssh_string(sig_key_blob, sk_off)
+
+        s_off = 0
+        _, s_off = _read_ssh_string(sig_blob, s_off)
+        sig_raw, _ = _read_ssh_string(sig_blob, s_off)
+
+        Ed25519PublicKey.from_public_bytes(ca_pub_raw).verify(sig_raw, tbs)
+
+        principals: list[str] = []
+        p_off = 0
+        while p_off < len(principals_b):
+            p_bytes, p_off = _read_ssh_string(principals_b, p_off)
+            principals.append(p_bytes.decode("utf-8"))
+
+        return {
+            "serial": f"{serial_int:016x}",
+            "cert_type": role_type,
+            "key_id": key_id_b.decode("utf-8"),
+            "valid_principals": principals,
+            "valid_after": valid_after,
+            "valid_before": valid_before,
         }
 
 

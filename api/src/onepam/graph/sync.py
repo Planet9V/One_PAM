@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
+from collections.abc import Callable
 
 import redis.asyncio as aioredis
 
@@ -19,3 +21,60 @@ async def publish_graph_invalidation(redis_url: str, *, reason: str) -> None:
         await client.aclose()
     except Exception as exc:  # noqa: BLE001
         print(f"[onepam-api] Graph invalidation publish skipped: {exc}", file=sys.stderr)
+
+
+async def run_graph_invalidation_subscriber(
+    redis_url: str,
+    on_invalidate: Callable[[str], None],
+) -> None:
+    """Subscribe to ``airlock:graph:invalidate`` and invoke ``on_invalidate`` per event."""
+    if not redis_url:
+        return
+    backoff = 1.0
+    while True:
+        pubsub = None
+        client = None
+        try:
+            client = aioredis.from_url(redis_url, socket_timeout=5.0)
+            pubsub = client.pubsub()
+            await pubsub.subscribe(GRAPH_INVALIDATION_CHANNEL)
+            backoff = 1.0
+            async for message in pubsub.listen():
+                if message.get("type") == "message":
+                    data = message.get("data")
+                    reason = (
+                        data.decode("utf-8", errors="ignore")
+                        if isinstance(data, bytes)
+                        else str(data or "")
+                    )
+                    on_invalidate(reason)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-graph] Redis pub/sub listener error: {exc}", file=sys.stderr)
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2.0, 15.0)
+        finally:
+            if pubsub is not None:
+                try:
+                    await pubsub.aclose()
+                except Exception:  # noqa: BLE001
+                    pass
+            if client is not None:
+                try:
+                    await client.aclose()
+                except Exception:  # noqa: BLE001
+                    pass
+
+
+def start_graph_invalidation_subscriber(
+    redis_url: str,
+    on_invalidate: Callable[[str], None],
+) -> asyncio.Task[None] | None:
+    """Spawn background asyncio task listening for graph invalidation broadcasts."""
+    if not redis_url:
+        return None
+    return asyncio.create_task(
+        run_graph_invalidation_subscriber(redis_url, on_invalidate),
+        name="onepam-graph-pubsub",
+    )

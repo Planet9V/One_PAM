@@ -306,6 +306,109 @@ class AccessGraphEngine:
             },
         }
 
+    def materialize_from_stores(
+        self,
+        *,
+        asset_store: Any = None,
+        vault_store: Any = None,
+        policy_store: Any = None,
+        workflow_store: Any = None,
+    ) -> None:
+        """Re-materialize live assets, policies, vaulted accounts, and approved JIT edges."""
+        if asset_store is not None:
+            for asset in asset_store.list_assets():
+                risk_val = 95 if asset.zone == "ot-scada" else 80
+                proto = asset.protocols[0] if asset.protocols else "SSH/SFTP"
+                self.add_entity(
+                    asset.id,
+                    "asset",
+                    asset.name,
+                    zone=asset.zone,
+                    risk=risk_val,
+                    protocol=proto,
+                    auth_mode="JIT + Policy ACL",
+                )
+
+        if vault_store is not None:
+            for acc in vault_store.list_accounts():
+                acc_node = f"acc:{acc.id}"
+                self.add_entity(
+                    acc_node,
+                    "account",
+                    f"{acc.username} ({acc.vault_backend})",
+                    zone="vault",
+                    risk=65 if acc.privileged else 30,
+                    protocol=acc.vault_backend,
+                    auth_mode="Auto-Rotate" if acc.auto_rotate_after_use else "Vaulted",
+                )
+                if acc.asset_id in self._graph:
+                    self.add_edge(
+                        acc_node,
+                        acc.asset_id,
+                        "vault-credential",
+                        standing=False,
+                        requires_mfa=True,
+                    )
+
+        if policy_store is not None:
+            for rule in policy_store.asset_permissions.values():
+                if not rule.enabled:
+                    continue
+                subj_slug = rule.subject.lower().replace(" ", "-").replace("*", "all")
+                role_node = f"role:{subj_slug}"
+                self.add_entity(
+                    role_node,
+                    "role",
+                    rule.subject,
+                    zone=rule.ltree_prefix,
+                    risk=45,
+                    protocol="AssetPermission",
+                    auth_mode=rule.ltree_prefix,
+                )
+                target_ids = (
+                    [rule.asset_id]
+                    if rule.asset_id != "*"
+                    else [
+                        nid
+                        for nid, data in self._graph.nodes(data=True)
+                        if data.get("kind") == "asset"
+                    ]
+                )
+                for target_id in target_ids:
+                    if target_id in self._graph:
+                        self.add_edge(
+                            role_node,
+                            target_id,
+                            f"acl:{','.join(rule.actions[:2])}",
+                            standing=False,
+                            requires_mfa=True,
+                            requires_approval=("ot" in rule.ltree_prefix),
+                        )
+
+        if workflow_store is not None:
+            for req in workflow_store.list_requests():
+                if req.status != "approved":
+                    continue
+                user_node = f"usr:{req.requester}"
+                if user_node not in self._graph:
+                    self.add_entity(
+                        user_node,
+                        "user",
+                        req.requester,
+                        zone="corp-idp",
+                        risk=25,
+                        protocol="JIT",
+                    )
+                if req.asset_id in self._graph:
+                    self.add_edge(
+                        user_node,
+                        req.asset_id,
+                        f"jit:{req.ticket_ref}",
+                        standing=False,
+                        requires_mfa=True,
+                        requires_approval=True,
+                    )
+
 
 def build_demo_critical_infra_graph() -> AccessGraphEngine:
     """Build a representative critical-infrastructure privilege graph for Phase 0.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import time
 import uuid
 from datetime import UTC, datetime
@@ -377,3 +378,29 @@ class WorkflowStore:
         updated = self.decide_request(req_id, payload, now_ts=now_ts)
         await self.persist_request(updated)
         return updated
+
+    async def reap_expired_grants(
+        self,
+        *,
+        koko_active_sessions: dict[str, dict[str, str]] | None = None,
+        koko_kill_queue: set[str] | None = None,
+        now_ts: int | None = None,
+    ) -> dict[str, object]:
+        """Expire elapsed JIT grants, persist status, and queue KoKo ``kill-session``."""
+        expired_ids = self.expire_stale_requests(now_ts=now_ts)
+        killed_sessions: list[str] = []
+        for req_id in expired_ids:
+            req = self._requests[req_id]
+            try:
+                await self.persist_request(req)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-jit] Persist expired grant skipped: {exc}", file=sys.stderr)
+            if koko_active_sessions and koko_kill_queue is not None:
+                for sid, meta in list(koko_active_sessions.items()):
+                    if meta.get("user") == req.requester and meta.get("asset") == req.asset_id:
+                        koko_kill_queue.add(sid)
+                        killed_sessions.append(sid)
+        return {
+            "expired_request_ids": expired_ids,
+            "killed_session_ids": killed_sessions,
+        }
