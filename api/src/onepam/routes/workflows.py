@@ -36,7 +36,7 @@ async def list_jit_requests(state: StateDep) -> list[JITRequestOut]:
 async def create_jit_request(payload: JITRequestIn, state: StateDep) -> JITRequestOut:
     """Submit a time-boxed privileged elevation request."""
     try:
-        return state.workflow_store.submit_request(payload)
+        return await state.workflow_store.submit_request_async(payload)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -49,7 +49,7 @@ async def decide_jit_request(
 ) -> JITRequestOut:
     """Apply an approval (handling dual-control 4-eyes), denial, or instant revocation."""
     try:
-        return state.workflow_store.decide_request(request_id, payload)
+        return await state.workflow_store.decide_request_async(request_id, payload)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

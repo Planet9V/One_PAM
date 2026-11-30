@@ -138,6 +138,13 @@ async def get_me(principal: PrincipalDep) -> Principal:
     return principal
 
 
+@router.post("/logout")
+async def logout_local(response: Response) -> dict[str, str]:
+    """Clear the HttpOnly Airlock operator session cookie."""
+    response.delete_cookie(key="airlock_session", samesite="lax")
+    return {"status": "logged_out"}
+
+
 @router.post("/totp/enroll", response_model=TOTPEnrollOut)
 async def enroll_phone_authenticator(
     payload: TOTPEnrollRequest,

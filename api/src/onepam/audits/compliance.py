@@ -73,6 +73,79 @@ class AuditChainService:
         """Attach shared PostgreSQL pool."""
         self._pool = pool
 
+    async def ensure_loaded_or_seed(self) -> None:
+        """Hydrate hash-chained audit events from PostgreSQL or seed initial genesis links."""
+        if self._pool is None:
+            self.seed_defaults()
+            return
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, occurred_at, event_category, actor, zone,
+                       action, target, payload, prev_hash, event_hash
+                FROM audit_events
+                ORDER BY occurred_at ASC, id ASC
+                """
+            )
+        if not rows:
+            self._events = []
+            await self.record_event(
+                event_category="system",
+                actor="eigenia-airlock",
+                zone="corp",
+                action="airlock_boot",
+                target="pg18-audit-ledger",
+                payload={"single_tenant": True, "fips_cipher": "AES-256-GCM"},
+            )
+            await self.record_event(
+                event_category="sentinel",
+                actor="sentinel-tier1",
+                zone="eu-prod",
+                action="AUTO_KILL",
+                target="SES-PG-2026-002",
+                payload={"mitre": "T1048", "risk_score": 100},
+            )
+            return
+
+        records: list[AuditEventRecord] = []
+        for row in rows:
+            raw_payload = row["payload"]
+            payload_dict = (
+                json.loads(raw_payload)
+                if isinstance(raw_payload, str)
+                else dict(raw_payload or {})
+            )
+            records.append(
+                AuditEventRecord(
+                    id=str(row["id"]),
+                    occurred_at=row["occurred_at"].astimezone(UTC).isoformat(),
+                    event_category=row["event_category"],
+                    actor=row["actor"],
+                    zone=row["zone"],
+                    action=row["action"],
+                    target=row["target"],
+                    payload=payload_dict,
+                    prev_hash=row["prev_hash"],
+                    event_hash=row["event_hash"],
+                )
+            )
+        # Reorder strictly along prev_hash -> event_hash chain so verify_chain() holds
+        by_prev: dict[str, AuditEventRecord] = {rec.prev_hash: rec for rec in records}
+        ordered: list[AuditEventRecord] = []
+        seen_ids: set[str] = set()
+        cursor = self.GENESIS_HASH
+        while cursor in by_prev:
+            nxt = by_prev[cursor]
+            if nxt.id in seen_ids:
+                break
+            ordered.append(nxt)
+            seen_ids.add(nxt.id)
+            cursor = nxt.event_hash
+        for rec in records:
+            if rec.id not in seen_ids:
+                ordered.append(rec)
+        self._events = ordered
+
     def seed_defaults(self) -> None:
         """Populate initial audit genesis events when empty."""
         if not self._events:

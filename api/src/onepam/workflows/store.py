@@ -137,7 +137,7 @@ class WorkflowStore:
         self._pool = pool
 
     async def ensure_schema_and_seed(self) -> None:
-        """Create workflow tables and seed default visual DAG definitions."""
+        """Create workflow tables, seed defaults if empty, and hydrate PG18 state."""
         if self._pool is None:
             return
         async with self._pool.acquire() as conn:
@@ -161,6 +161,62 @@ class WorkflowStore:
                     wf.chatops_channel,
                     json.dumps({"nodes": wf.nodes, "edges": wf.edges}),
                 )
+            wf_rows = await conn.fetch(
+                """
+                SELECT id, name, zone, ttl_minutes, require_dual_approval,
+                       break_glass_auto_rotate, chatops_channel, graph_json
+                FROM pam_workflows
+                ORDER BY id ASC
+                """
+            )
+            for row in wf_rows:
+                raw_graph = row["graph_json"]
+                graph = (
+                    json.loads(raw_graph) if isinstance(raw_graph, str) else dict(raw_graph or {})
+                )
+                self._workflows[row["id"]] = WorkflowDefinition(
+                    id=row["id"],
+                    name=row["name"],
+                    zone=row["zone"],
+                    ttl_minutes=row["ttl_minutes"],
+                    require_dual_approval=row["require_dual_approval"],
+                    break_glass_auto_rotate=row["break_glass_auto_rotate"],
+                    chatops_channel=row["chatops_channel"],
+                    nodes=list(graph.get("nodes", [])),
+                    edges=list(graph.get("edges", [])),
+                )
+            req_rows = await conn.fetch(
+                """
+                SELECT id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
+                       status, approvals_required, approvers, break_glass_auto_rotate,
+                       created_at, expires_at
+                FROM pam_jit_requests
+                ORDER BY created_at ASC
+                """
+            )
+            for row in req_rows:
+                raw_approvers = row["approvers"]
+                approvers = (
+                    json.loads(raw_approvers)
+                    if isinstance(raw_approvers, str)
+                    else list(raw_approvers or [])
+                )
+                req = JITRequestOut(
+                    id=str(row["id"]),
+                    requester=row["requester"],
+                    asset_id=row["asset_id"],
+                    zone=row["zone"],
+                    workflow_id=row["workflow_id"],
+                    ticket_ref=row["ticket_ref"],
+                    reason=row["reason"],
+                    status=row["status"],
+                    approvals_required=row["approvals_required"],
+                    approvers=approvers,
+                    break_glass_auto_rotate=row["break_glass_auto_rotate"],
+                    created_at=row["created_at"].isoformat(),
+                    expires_at=row["expires_at"],
+                )
+                self._requests[req.id] = req
 
     def list_workflows(self) -> list[WorkflowDefinition]:
         """Return all configured visual approval workflows."""
@@ -269,3 +325,55 @@ class WorkflowStore:
     def list_requests(self) -> list[JITRequestOut]:
         """List JIT requests most-recent first."""
         return list(reversed(list(self._requests.values())))
+
+    async def persist_request(self, req: JITRequestOut) -> None:
+        """Persist or update a single JIT elevation request in PostgreSQL."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO pam_jit_requests (
+                    id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
+                    status, approvals_required, approvers, break_glass_auto_rotate,
+                    created_at, expires_at
+                ) VALUES (
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::timestamptz, $13
+                )
+                ON CONFLICT (id) DO UPDATE SET
+                    status = EXCLUDED.status,
+                    approvers = EXCLUDED.approvers,
+                    expires_at = EXCLUDED.expires_at
+                """,
+                uuid.UUID(req.id),
+                req.requester,
+                req.asset_id,
+                req.zone,
+                req.workflow_id,
+                req.ticket_ref,
+                req.reason,
+                req.status,
+                req.approvals_required,
+                json.dumps(req.approvers),
+                req.break_glass_auto_rotate,
+                datetime.fromisoformat(req.created_at),
+                req.expires_at,
+            )
+
+    async def submit_request_async(self, payload: JITRequestIn) -> JITRequestOut:
+        """Create a new JIT elevation request and flush to PostgreSQL."""
+        req = self.submit_request(payload)
+        await self.persist_request(req)
+        return req
+
+    async def decide_request_async(
+        self,
+        req_id: str,
+        payload: JITDecisionIn,
+        *,
+        now_ts: int | None = None,
+    ) -> JITRequestOut:
+        """Decide a JIT elevation request and flush state changes to PostgreSQL."""
+        updated = self.decide_request(req_id, payload, now_ts=now_ts)
+        await self.persist_request(updated)
+        return updated

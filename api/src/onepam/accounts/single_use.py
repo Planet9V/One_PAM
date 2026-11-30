@@ -5,8 +5,10 @@ from __future__ import annotations
 import secrets
 import sys
 import time
+from datetime import UTC, datetime
 from typing import Any, Literal
 
+import asyncpg
 import redis.asyncio as aioredis
 from pydantic import BaseModel, Field
 
@@ -72,8 +74,56 @@ class SingleUseAccessManager:
         self.vault_store = vault_store
         self.ssh_ca = ssh_ca
         self.redis_url = redis_url
+        self._pool: asyncpg.Pool | None = None
         self._tokens: dict[str, SingleUseTokenOut] = {}
         self._shares: dict[str, GuestShareOut] = {}
+
+    def attach_pool(self, pool: asyncpg.Pool | None) -> None:
+        """Attach shared PostgreSQL connection pool for durable single-use tracking."""
+        self._pool = pool
+
+    async def ensure_schema_and_load(self) -> None:
+        """Create ``pam_single_use_tokens`` table if needed and hydrate recent tokens."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pam_single_use_tokens (
+                    token_id TEXT PRIMARY KEY,
+                    asset_id TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    principal TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    consumed BOOLEAN NOT NULL DEFAULT FALSE,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                """
+            )
+            rows = await conn.fetch(
+                """
+                SELECT token_id, asset_id, account_id, principal, mode, consumed, expires_at
+                FROM pam_single_use_tokens
+                WHERE expires_at > now() - interval '1 day'
+                ORDER BY created_at DESC
+                LIMIT 500
+                """
+            )
+        for row in rows:
+            tok = SingleUseTokenOut(
+                token_id=row["token_id"],
+                one_time_ssh_password=f"JMS-{row['token_id']}",
+                mode=row["mode"],
+                username=row["principal"],
+                asset_id=row["asset_id"],
+                account_id=row["account_id"],
+                protocol="SSH/SFTP",
+                expires_at=int(row["expires_at"].timestamp()),
+                consumed=bool(row["consumed"]),
+                ephemeral_cert=None,
+            )
+            self._tokens[tok.token_id] = tok
 
     async def issue_token(self, payload: SingleUseIssueIn) -> SingleUseTokenOut:
         """Issue an atomic single-use ConnectionToken or ephemeral SSH CA grant."""
@@ -100,6 +150,26 @@ class SingleUseAccessManager:
             ephemeral_cert=cert,
         )
         self._tokens[token_id] = record
+
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    await conn.execute(
+                        """
+                        INSERT INTO pam_single_use_tokens (
+                            token_id, asset_id, account_id, principal, mode, consumed, expires_at
+                        ) VALUES ($1, $2, $3, $4, $5, FALSE, $6)
+                        ON CONFLICT (token_id) DO NOTHING
+                        """,
+                        token_id,
+                        payload.asset_id,
+                        payload.account_id,
+                        payload.username,
+                        payload.mode,
+                        datetime.fromtimestamp(expires_at, tz=UTC),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] PG single-use insert skipped: {exc}", file=sys.stderr)
 
         if self.redis_url:
             try:
@@ -129,6 +199,20 @@ class SingleUseAccessManager:
             raise ValueError("Single-use token already consumed (replay rejected)")
         if record.expires_at < int(time.time()):
             raise ValueError("Single-use token expired")
+
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                consumed_row = await conn.fetchrow(
+                    """
+                    UPDATE pam_single_use_tokens
+                    SET consumed = TRUE
+                    WHERE token_id = $1 AND consumed = FALSE AND expires_at > now()
+                    RETURNING token_id
+                    """,
+                    cleaned,
+                )
+            if consumed_row is None:
+                raise ValueError("Single-use token already consumed or expired in PG18")
 
         if self.redis_url:
             try:

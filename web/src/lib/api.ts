@@ -209,12 +209,16 @@ async function fetchWithRetry<T>(url: string, init?: RequestInit, retries = 3): 
     try {
       const response = await fetch(url, {
         ...init,
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(init?.headers || {}),
         },
         cache: "no-store",
       });
+      if (response.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("airlock:unauthorized"));
+      }
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} from ${url}`);
       }
@@ -561,4 +565,51 @@ export function askOperatorCopilot(question: string, zone: string): Promise<Copi
     method: "POST",
     body: JSON.stringify({ question, zone }),
   });
+}
+
+export interface AuthPrincipal {
+  subject: string;
+  role: string;
+  zones: string[];
+  mfa_verified: boolean;
+}
+
+export interface LoginResponse {
+  status: string;
+  access_token: string;
+  token_type: string;
+  username: string;
+  role: string;
+  mfa_required: boolean;
+}
+
+export function fetchMe(): Promise<AuthPrincipal> {
+  return fetchWithRetry<AuthPrincipal>("/api/backend/api/v1/auth/me", undefined, 1);
+}
+
+export function loginLocal(
+  username: string,
+  password: string,
+  totpCode?: string
+): Promise<LoginResponse> {
+  return fetchWithRetry<LoginResponse>(
+    "/api/backend/api/v1/auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        username,
+        password,
+        totp_code: totpCode && totpCode.trim() ? totpCode.trim() : null,
+      }),
+    },
+    1
+  );
+}
+
+export function logoutAirlock(): Promise<{ status: string }> {
+  return fetchWithRetry<{ status: string }>(
+    "/api/backend/api/v1/auth/logout",
+    { method: "POST" },
+    1
+  );
 }

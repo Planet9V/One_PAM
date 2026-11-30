@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Activity, Database, Lock, Moon, Server, Sun } from "lucide-react";
+import { Activity, Database, Lock, LogIn, LogOut, Moon, Server, Sun, UserCheck } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
+import { AuthGateModal } from "@/components/AuthGateModal";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
@@ -15,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
@@ -30,6 +32,7 @@ const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 export function AirlockShell() {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
+  const { principal, openLoginModal, signOut } = useAuth();
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -113,9 +116,27 @@ export function AirlockShell() {
               )}
               {theme === "dark" ? t("themeLight") : t("themeDark")}
             </Button>
+            {principal && principal.subject !== "local-dev-operator" ? (
+              <div className="flex items-center gap-1.5">
+                <Badge variant="success">
+                  <UserCheck className="mr-1 size-3" />
+                  {principal.subject} ({principal.role})
+                </Badge>
+                <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>
+                  <LogOut className="size-3.5" data-icon="inline-start" />
+                  Sign Out
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" variant="outline" size="sm" onClick={openLoginModal}>
+                <LogIn className="size-3.5" data-icon="inline-start" />
+                Sign In
+              </Button>
+            )}
           </div>
         </div>
       </header>
+      <AuthGateModal />
 
       <main className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-6">
         <section className="grid gap-4 md:grid-cols-3">

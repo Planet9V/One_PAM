@@ -7,7 +7,12 @@ import sys
 
 import asyncpg
 
-from onepam.board.catalog import BoardBlueprint, BoardCard, build_default_onboarding_board
+from onepam.board.catalog import (
+    BoardBlueprint,
+    BoardCard,
+    BoardLink,
+    build_default_onboarding_board,
+)
 
 BOARD_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
@@ -54,7 +59,7 @@ class BoardStore:
         self._pool = pool
 
     async def ensure_schema_and_seed(self) -> None:
-        """Create Kanban tables and seed default cards if empty."""
+        """Create Kanban tables, seed defaults if empty, or hydrate persisted cards."""
         if self._pool is None:
             return
         async with self._pool.acquire() as conn:
@@ -63,6 +68,71 @@ class BoardStore:
             count = int(await conn.fetchval("SELECT count(*) FROM pam_board_cards"))
             if count == 0:
                 await self._write_blueprint_to_db(conn, self._blueprint)
+            else:
+                await self._load_blueprint_from_db(conn)
+
+    async def _load_blueprint_from_db(self, conn: asyncpg.Connection) -> None:
+        """Hydrate Onboarding Kanban cards and relationship links from PostgreSQL."""
+        rows = await conn.fetch(
+            """
+            SELECT id, column_id, sort_order, title, subtitle, zone, protocol,
+                   auth_mode, sentinel_policy, status, tags, linked_ids, graph_node_id, notes
+            FROM pam_board_cards
+            ORDER BY column_id ASC, sort_order ASC, id ASC
+            """
+        )
+        cards_by_col: dict[str, list[BoardCard]] = {}
+        for row in rows:
+            raw_tags = row["tags"]
+            raw_linked = row["linked_ids"]
+            tags = json.loads(raw_tags) if isinstance(raw_tags, str) else list(raw_tags or [])
+            linked = (
+                json.loads(raw_linked) if isinstance(raw_linked, str) else list(raw_linked or [])
+            )
+            card = BoardCard(
+                id=row["id"],
+                column=row["column_id"],
+                title=row["title"],
+                subtitle=row["subtitle"],
+                zone=row["zone"],
+                protocol=row["protocol"],
+                auth_mode=row["auth_mode"],
+                sentinel_policy=row["sentinel_policy"],
+                status=row["status"],
+                tags=tags,
+                linked_ids=linked,
+                graph_node_id=row["graph_node_id"],
+                notes=row["notes"],
+            )
+            cards_by_col.setdefault(card.column, []).append(card)
+
+        link_rows = await conn.fetch(
+            """
+            SELECT source_card_id, target_card_id, label, protocol
+            FROM pam_board_links
+            ORDER BY source_card_id ASC, target_card_id ASC
+            """
+        )
+        links = [
+            BoardLink(
+                source_card_id=row["source_card_id"],
+                target_card_id=row["target_card_id"],
+                label=row["label"],
+                protocol=row["protocol"],
+            )
+            for row in link_rows
+        ]
+        updated_cols = [
+            col.model_copy(update={"cards": cards_by_col.get(col.id, [])})
+            for col in self._blueprint.columns
+        ]
+        self._blueprint = self._blueprint.model_copy(
+            update={
+                "columns": updated_cols,
+                "links": links if links else self._blueprint.links,
+                "editable_mode": "persisted",
+            }
+        )
 
     async def _write_blueprint_to_db(
         self, conn: asyncpg.Connection, blueprint: BoardBlueprint
@@ -131,14 +201,15 @@ class BoardStore:
         """Create or update an onboarding card in memory and PostgreSQL."""
         updated_cols = []
         for col in self._blueprint.columns:
+            filtered = [c for c in col.cards if c.id != card.id]
             if col.id != card.column:
-                updated_cols.append(col)
+                updated_cols.append(col.model_copy(update={"cards": filtered}))
                 continue
             exists = any(c.id == card.id for c in col.cards)
             new_cards = (
                 [card if c.id == card.id else c for c in col.cards]
                 if exists
-                else [*col.cards, card]
+                else [*filtered, card]
             )
             updated_cols.append(col.model_copy(update={"cards": new_cards}))
         self._blueprint = self._blueprint.model_copy(update={"columns": updated_cols})

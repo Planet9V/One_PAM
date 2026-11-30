@@ -162,6 +162,88 @@ class VaultAccountStore:
         """Attach shared PostgreSQL pool."""
         self._pool = pool
 
+    async def ensure_schema_and_load(self) -> None:
+        """Create ``pam_accounts`` table if missing and hydrate or seed vaulted accounts."""
+        if self._pool is None:
+            await self.seed_defaults()
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pam_accounts (
+                    id TEXT PRIMARY KEY,
+                    asset_id TEXT NOT NULL,
+                    username TEXT NOT NULL,
+                    auth_mode TEXT NOT NULL DEFAULT 'vault_secret',
+                    privileged BOOLEAN NOT NULL DEFAULT TRUE,
+                    auto_rotate_after_use BOOLEAN NOT NULL DEFAULT FALSE,
+                    vault_backend TEXT NOT NULL DEFAULT 'local_aes_gcm',
+                    secret_ref TEXT NOT NULL,
+                    secret_version INT NOT NULL DEFAULT 1,
+                    rotation_pending BOOLEAN NOT NULL DEFAULT FALSE,
+                    last_rotated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                """
+            )
+            rows = await conn.fetch(
+                """
+                SELECT id, asset_id, username, privileged, auto_rotate_after_use,
+                       vault_backend, secret_ref, rotation_pending
+                FROM pam_accounts
+                ORDER BY id ASC
+                """
+            )
+        if rows:
+            for row in rows:
+                record = AccountRecordOut(
+                    id=row["id"],
+                    asset_id=row["asset_id"],
+                    username=row["username"],
+                    privileged=bool(row["privileged"]),
+                    auto_rotate_after_use=bool(row["auto_rotate_after_use"]),
+                    rotation_pending=bool(row["rotation_pending"]),
+                    vault_backend=row["vault_backend"],
+                )
+                self._accounts[record.id] = (record, row["secret_ref"])
+            return
+        await self.seed_defaults()
+
+    async def _persist_account(self, record: AccountRecordOut, secret_ref: str) -> None:
+        """Persist vaulted account metadata and encrypted reference to PostgreSQL."""
+        if self._pool is None:
+            return
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_accounts (
+                        id, asset_id, username, auth_mode, privileged,
+                        auto_rotate_after_use, vault_backend, secret_ref,
+                        rotation_pending, last_rotated_at
+                    ) VALUES (
+                        $1, $2, $3, 'vault_secret', $4, $5, $6, $7, $8, now()
+                    )
+                    ON CONFLICT (id) DO UPDATE SET
+                        privileged = EXCLUDED.privileged,
+                        auto_rotate_after_use = EXCLUDED.auto_rotate_after_use,
+                        vault_backend = EXCLUDED.vault_backend,
+                        secret_ref = EXCLUDED.secret_ref,
+                        secret_version = pam_accounts.secret_version + 1,
+                        rotation_pending = EXCLUDED.rotation_pending,
+                        last_rotated_at = now()
+                    """,
+                    record.id,
+                    record.asset_id,
+                    record.username,
+                    record.privileged,
+                    record.auto_rotate_after_use,
+                    record.vault_backend,
+                    secret_ref,
+                    record.rotation_pending,
+                )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-api] VaultAccountStore persist skipped: {exc}", file=sys.stderr)
+
     async def seed_defaults(self) -> None:
         """Seed representative vaulted accounts using AES-256-GCM envelope encryption."""
         defaults = [
@@ -205,6 +287,7 @@ class VaultAccountStore:
             vault_backend="openbao" if isinstance(self.backend, OpenBaoVault) else "local_aes_gcm",
         )
         self._accounts[acc_id] = (record, ref)
+        await self._persist_account(record, ref)
         return record
 
     async def reveal_secret(self, account_id: str) -> str:
@@ -215,10 +298,9 @@ class VaultAccountStore:
         record, ref = entry
         secret = await self.backend.read_secret(record.id, ref)
         if record.auto_rotate_after_use:
-            self._accounts[account_id] = (
-                record.model_copy(update={"rotation_pending": True}),
-                ref,
-            )
+            updated = record.model_copy(update={"rotation_pending": True})
+            self._accounts[account_id] = (updated, ref)
+            await self._persist_account(updated, ref)
         return secret
 
     async def mark_rotated(self, account_id: str, new_secret: str) -> AccountRecordOut:
@@ -230,6 +312,7 @@ class VaultAccountStore:
         new_ref = await self.backend.write_secret(record.id, new_secret)
         updated = record.model_copy(update={"rotation_pending": False})
         self._accounts[account_id] = (updated, new_ref)
+        await self._persist_account(updated, new_ref)
         return updated
 
     def list_accounts(self, *, asset_id: str | None = None) -> list[AccountRecordOut]:

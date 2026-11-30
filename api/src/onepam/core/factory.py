@@ -82,7 +82,7 @@ def create_app(
     single_use = SingleUseAccessManager(
         vault_store=vault_store,
         ssh_ca=ssh_ca,
-        redis_url="",
+        redis_url=cfg.redis_url,
     )
     storage_service = StorageService(root_dir=cfg.storage_dir, crypto=crypto)
     koko_verifier = KoKoSignatureVerifier(
@@ -114,6 +114,7 @@ def create_app(
             auth_store.attach_pool(pool)
             asset_store.attach_pool(pool)
             vault_store.attach_pool(pool)
+            single_use.attach_pool(pool)
             board_store.attach_pool(pool)
             workflow_store.attach_pool(pool)
             audit_service.attach_pool(pool)
@@ -124,9 +125,11 @@ def create_app(
                 bootstrap_password=cfg.bootstrap_admin_password,
             )
             await asset_store.ensure_schema_and_seed()
-            await vault_store.seed_defaults()
+            await vault_store.ensure_schema_and_load()
+            await single_use.ensure_schema_and_load()
             await board_store.ensure_schema_and_seed()
             await workflow_store.ensure_schema_and_seed()
+            await audit_service.ensure_loaded_or_seed()
         except Exception as exc:  # noqa: BLE001
             print(
                 f"[onepam-api] Startup domain schema/seed skipped: {exc}",

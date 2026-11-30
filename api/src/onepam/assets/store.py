@@ -184,6 +184,41 @@ class AssetStore:
                     asset.platform,
                     asset.criticality,
                 )
+            node_rows = await conn.fetch(
+                "SELECT id, name, path::text AS path, zone FROM pam_asset_nodes ORDER BY path ASC"
+            )
+            for row in node_rows:
+                self._nodes[row["id"]] = AssetTreeNode(
+                    id=row["id"],
+                    name=row["name"],
+                    path=row["path"],
+                    zone=row["zone"],
+                )
+            asset_rows = await conn.fetch(
+                """
+                SELECT id, node_id, name, address, zone, gateway, protocols, platform, criticality
+                FROM pam_assets
+                ORDER BY created_at ASC, id ASC
+                """
+            )
+            for row in asset_rows:
+                raw_proto = row["protocols"]
+                protocols = (
+                    json.loads(raw_proto)
+                    if isinstance(raw_proto, str)
+                    else list(raw_proto or [])
+                )
+                self._assets[row["id"]] = AssetOut(
+                    id=row["id"],
+                    node_id=row["node_id"],
+                    name=row["name"],
+                    address=row["address"],
+                    zone=row["zone"],
+                    gateway=row["gateway"],
+                    protocols=protocols,
+                    platform=row["platform"],
+                    criticality=row["criticality"],
+                )
 
     def list_tree(self) -> list[AssetTreeNode]:
         """Return the ordered ``ltree`` node hierarchy."""
