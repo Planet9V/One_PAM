@@ -16,7 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    """Consolidate duplicate ACL/threat tables into canonical pam_policy_acls & threat_signatures."""
+    """Consolidate duplicate ACL/threat tables into canonical tables."""
     op.execute(
         """
         CREATE TABLE IF NOT EXISTS pam_policy_acls (
@@ -39,7 +39,9 @@ def upgrade() -> None:
                 SELECT 1 FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name = 'policy_rules'
             ) THEN
-                INSERT INTO pam_policy_acls (id, acl_kind, name, enabled, priority, spec_json, updated_at)
+                INSERT INTO pam_policy_acls (
+                    id, acl_kind, name, enabled, priority, spec_json, updated_at
+                )
                 SELECT rule_id, kind, name, enabled, priority, payload, created_at
                 FROM policy_rules
                 ON CONFLICT (id) DO NOTHING;
