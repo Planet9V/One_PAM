@@ -25,6 +25,7 @@ export interface MetaResponse {
   organization: string;
   locales: string[];
   auth_enforced?: boolean;
+  production_mode?: boolean;
   version: string;
 }
 
@@ -223,8 +224,19 @@ async function fetchWithRetry<T>(url: string, init?: RequestInit, retries = 3): 
         window.dispatchEvent(new CustomEvent("airlock:unauthorized"));
       }
       if (!response.ok) {
-        const err = new Error(`HTTP ${response.status} from ${url}`);
-        if (response.status === 401 || response.status === 403 || response.status === 429) {
+        let detail = "";
+        if (typeof response.json === "function") {
+          try {
+            const errBody = (await response.json()) as { detail?: unknown };
+            if (errBody && typeof errBody.detail === "string" && errBody.detail.trim()) {
+              detail = `: ${errBody.detail}`;
+            }
+          } catch {
+            // Ignore non-JSON error bodies.
+          }
+        }
+        const err = new Error(`HTTP ${response.status} from ${url}${detail}`);
+        if (response.status >= 400 && response.status < 500) {
           throw err;
         }
         throw err;
@@ -234,7 +246,7 @@ async function fetchWithRetry<T>(url: string, init?: RequestInit, retries = 3): 
       lastError = error;
       console.error(`[onepam-web] API request failed (${attempt}/${retries}) ${url}:`, error);
       const msg = error instanceof Error ? error.message : "";
-      if (msg.startsWith("HTTP 401") || msg.startsWith("HTTP 403") || msg.startsWith("HTTP 429")) {
+      if (/^HTTP 4\d\d\b/.test(msg)) {
         break;
       }
       if (attempt < retries) {
@@ -311,6 +323,11 @@ export interface AuthProviderConfig {
   client_id: string;
   group_role_map: Record<string, string>;
   mfa_challenge_enabled: boolean;
+  idp_x509_cert_pem?: string;
+  token_endpoint?: string;
+  jwks_uri?: string;
+  issuer?: string;
+  radius_shared_secret?: string;
 }
 
 export interface TOTPEnrollOut {
@@ -338,6 +355,15 @@ export interface AssetItem {
   protocols: string[];
   platform: string;
   criticality: number;
+  read_only?: boolean;
+  http_url?: string;
+  serial_host?: string;
+  serial_port?: number;
+  historian_engine?: string;
+  historian_dsn_ref?: string;
+  ssh_host_key_fingerprint?: string;
+  rotation_protocol?: string;
+  rotation_meta?: Record<string, unknown>;
 }
 
 export interface AccountItem {
@@ -594,6 +620,7 @@ export interface AuthPrincipal {
   zones: string[];
   mfa_verified: boolean;
   authenticated: boolean;
+  permissions?: string[];
 }
 
 export interface LoginResponse {
@@ -724,7 +751,7 @@ export interface PolicyBundlesResponse {
     zone: string;
     allow_copy: boolean;
     allow_paste: boolean;
-    max_chars: number;
+    max_bytes: number;
     enabled: boolean;
   }>;
   file_acls: Array<{
@@ -773,19 +800,85 @@ export function upsertLoginAcl(payload: {
   });
 }
 
+export type PolicySummary = PolicyBundlesResponse;
+export type WorkflowSummary = WorkflowDefinition;
+
 export function upsertClipboardAcl(payload: {
   id: string;
   name: string;
   zone: string;
   allow_copy: boolean;
   allow_paste: boolean;
-  max_chars: number;
+  max_bytes: number;
   enabled?: boolean;
 }): Promise<Record<string, unknown>> {
   return fetchWithRetry("/api/backend/api/v1/policies/clipboard-acls", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export function upsertAssetPermission(payload: {
+  id: string;
+  subject: string;
+  ltree_prefix: string;
+  asset_id: string;
+  actions: string[];
+  enabled?: boolean;
+}): Promise<Record<string, unknown>> {
+  return fetchWithRetry("/api/backend/api/v1/policies/asset-permissions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function upsertAccessAcl(payload: {
+  id: string;
+  name: string;
+  zone: string;
+  require_ticket: boolean;
+  require_step_up_mfa: boolean;
+  require_dual_approval: boolean;
+  auto_rotate_after_close: boolean;
+  enabled?: boolean;
+}): Promise<Record<string, unknown>> {
+  return fetchWithRetry("/api/backend/api/v1/policies/access-acls", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function upsertFileAcl(payload: {
+  id: string;
+  name: string;
+  zone: string;
+  allow_upload: boolean;
+  allow_download: boolean;
+  max_file_mb: number;
+  enabled?: boolean;
+}): Promise<Record<string, unknown>> {
+  return fetchWithRetry("/api/backend/api/v1/policies/file-acls", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export type PolicyAclKind =
+  | "asset-permissions"
+  | "login-acls"
+  | "access-acls"
+  | "command-acls"
+  | "clipboard-acls"
+  | "file-acls";
+
+export function deletePolicyAcl(
+  kind: PolicyAclKind,
+  aclId: string
+): Promise<{ deleted: boolean; kind?: string; id?: string }> {
+  return fetchWithRetry<{ deleted: boolean; kind?: string; id?: string }>(
+    `/api/backend/api/v1/policies/${encodeURIComponent(kind)}/${encodeURIComponent(aclId)}`,
+    { method: "DELETE" }
+  );
 }
 
 export interface GuestShareStatus {
@@ -1004,9 +1097,532 @@ export function buildOtPortalProxyUrl(assetId: string, subpath = ""): string {
     : `/api/backend/api/v1/proxy/ot/${encodeURIComponent(assetId)}/`;
 }
 
-export function buildSerialWsUrl(sessionId: string, assetId: string, zone: string): string {
-  const proto = typeof window !== "undefined" && window.location.protocol === "https:" ? "wss" : "ws";
-  const host = typeof window !== "undefined" ? window.location.host : "localhost:4600";
-  const qs = new URLSearchParams({ asset_id: assetId, zone }).toString();
-  return `${proto}://${host}/ws/serial/${encodeURIComponent(sessionId)}?${qs}`;
+export function buildAirlockWsUrl(path: string): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const configured = process.env.NEXT_PUBLIC_API_WS_URL?.trim();
+  if (configured) {
+    return `${configured.replace(/\/$/, "")}${normalizedPath}`;
+  }
+  if (typeof window !== "undefined") {
+    const isTls =
+      window.location.protocol === "https:" || window.location.port === "8443";
+    const apiPort = window.location.port === "4610" ? "8610" : "8600";
+    const base = isTls
+      ? `wss://${window.location.host}`
+      : `ws://${window.location.hostname}:${apiPort}`;
+    return `${base}${normalizedPath}`;
+  }
+  return `ws://localhost:8600${normalizedPath}`;
 }
+
+export function buildSerialWsUrl(sessionId: string, assetId: string, zone: string): string {
+  const qs = new URLSearchParams({ asset_id: assetId, zone }).toString();
+  return buildAirlockWsUrl(`/ws/serial/${encodeURIComponent(sessionId)}?${qs}`);
+}
+
+// --- v2.2.0 Setup Wizard, Admin Console, RBAC Lifecycle, Live Guards & Audits ---
+
+export interface SetupStatusResponse {
+  setup_complete: boolean;
+  seeded_users: number;
+  checks: {
+    postgres: boolean;
+    redis: boolean;
+    master_key: boolean;
+    embedder: boolean;
+    openbao: boolean;
+  };
+}
+
+export interface SetupInitializePayload {
+  admin_password: string;
+  organization_name: string;
+  public_url: string;
+  sector_pack?: string;
+  enroll_totp?: boolean;
+}
+
+export interface SetupInitializeResponse {
+  setup_complete: boolean;
+  organization_name?: string;
+  public_url?: string;
+  sector_pack?: string;
+  totp?: TOTPEnrollOut | null;
+}
+
+export function setupStatus(): Promise<SetupStatusResponse> {
+  return fetchWithRetry<SetupStatusResponse>("/api/backend/api/v1/setup/status", undefined, 1);
+}
+
+export function initializeSetup(
+  payload: SetupInitializePayload,
+  bootstrapToken: string
+): Promise<SetupInitializeResponse> {
+  return fetchWithRetry<SetupInitializeResponse>(
+    "/api/backend/api/v1/setup/initialize",
+    {
+      method: "POST",
+      headers: {
+        "X-Airlock-Bootstrap-Token": bootstrapToken,
+      },
+      body: JSON.stringify(payload),
+    },
+    1
+  );
+}
+
+export interface AdminSettingsResponse {
+  categories: Record<string, Record<string, unknown>>;
+  masked_secrets: string[];
+}
+
+export interface AdminSettingsUpdateResponse {
+  updated: string[];
+  hot_reloaded: string[];
+}
+
+export interface CaCertItem {
+  id: string;
+  name: string;
+  pem_bundle?: string;
+  sha256: string;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface AdminDiagnosticsResponse {
+  version: string;
+  sbom_components: number;
+  sbom_violations: number;
+  ssh_host_fingerprint: string;
+  ssh_ca_public_key: string;
+  telemetry_queue_depth: number;
+  active_sessions: number;
+  ha: Record<string, unknown>;
+}
+
+export function fetchAdminSettings(): Promise<AdminSettingsResponse> {
+  return fetchWithRetry<AdminSettingsResponse>("/api/backend/api/v1/admin/settings");
+}
+
+export function updateAdminSettings(
+  settings: Record<string, unknown>
+): Promise<AdminSettingsUpdateResponse> {
+  return fetchWithRetry<AdminSettingsUpdateResponse>("/api/backend/api/v1/admin/settings", {
+    method: "PUT",
+    body: JSON.stringify({ settings }),
+  });
+}
+
+export function fetchCaCerts(): Promise<CaCertItem[]> {
+  return fetchWithRetry<CaCertItem[]>("/api/backend/api/v1/admin/ca-certs");
+}
+
+export function uploadCaCert(payload: {
+  id?: string;
+  name: string;
+  pem_bundle: string;
+  enabled?: boolean;
+}): Promise<CaCertItem> {
+  return fetchWithRetry<CaCertItem>("/api/backend/api/v1/admin/ca-certs", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCaCert(certId: string): Promise<{ deleted: boolean; id?: string }> {
+  return fetchWithRetry<{ deleted: boolean; id?: string }>(
+    `/api/backend/api/v1/admin/ca-certs/${encodeURIComponent(certId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function fetchAdminDiagnostics(): Promise<AdminDiagnosticsResponse> {
+  return fetchWithRetry<AdminDiagnosticsResponse>("/api/backend/api/v1/admin/diagnostics");
+}
+
+export function rotateSshHostKey(): Promise<{ ssh_host_fingerprint: string; rotated?: boolean }> {
+  return fetchWithRetry<{ ssh_host_fingerprint: string; rotated?: boolean }>(
+    "/api/backend/api/v1/admin/ssh-host-keys/rotate",
+    { method: "POST" }
+  );
+}
+
+export function rotateSshCa(): Promise<{ ssh_ca_public_key: string; rotated?: boolean }> {
+  return fetchWithRetry<{ ssh_ca_public_key: string; rotated?: boolean }>(
+    "/api/backend/api/v1/admin/ssh-ca/rotate",
+    { method: "POST" }
+  );
+}
+
+export interface UserItem {
+  id?: string;
+  username: string;
+  display_name?: string;
+  role: string;
+  zones: string[];
+  totp_enabled: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface UserCreatePayload {
+  username: string;
+  display_name?: string;
+  password: string;
+  role: string;
+  zones: string[];
+}
+
+export interface UserUpdatePayload {
+  display_name?: string;
+  role?: string;
+  zones?: string[];
+  password?: string;
+}
+
+export interface PasskeyItem {
+  id: string;
+  username: string;
+  credential_id: string;
+  device_label: string;
+  sign_count: number;
+  created_at: string;
+}
+
+export function fetchUsers(): Promise<UserItem[]> {
+  return fetchWithRetry<UserItem[]>("/api/backend/api/v1/auth/users");
+}
+
+export function createUser(payload: UserCreatePayload): Promise<UserItem> {
+  return fetchWithRetry<UserItem>("/api/backend/api/v1/auth/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateUser(username: string, payload: UserUpdatePayload): Promise<UserItem> {
+  return fetchWithRetry<UserItem>(
+    `/api/backend/api/v1/auth/users/${encodeURIComponent(username)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteUser(username: string): Promise<{ deleted: boolean; username?: string }> {
+  return fetchWithRetry<{ deleted: boolean; username?: string }>(
+    `/api/backend/api/v1/auth/users/${encodeURIComponent(username)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function resetUserMfa(username: string): Promise<{ reset: boolean; username?: string }> {
+  return fetchWithRetry<{ reset: boolean; username?: string }>(
+    `/api/backend/api/v1/auth/users/${encodeURIComponent(username)}/reset-mfa`,
+    { method: "POST" }
+  );
+}
+
+export function changeMyPassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ changed: boolean; status?: string }> {
+  return fetchWithRetry<{ changed: boolean; status?: string }>(
+    "/api/backend/api/v1/auth/users/me/password",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    1
+  );
+}
+
+export function listPasskeys(username: string): Promise<PasskeyItem[]> {
+  return fetchWithRetry<PasskeyItem[]>(
+    `/api/backend/api/v1/auth/passkey/${encodeURIComponent(username)}`
+  );
+}
+
+export interface PasskeyChallengeOut {
+  challenge_b64url: string;
+  rp_id: string;
+  rp_name: string;
+  username: string;
+  expires_at: number;
+}
+
+export function issuePasskeyChallenge(username: string): Promise<PasskeyChallengeOut> {
+  return fetchWithRetry<PasskeyChallengeOut>("/api/backend/api/v1/auth/passkey/challenge", {
+    method: "POST",
+    body: JSON.stringify({ username }),
+  });
+}
+
+export function registerPasskeyCredential(payload: {
+  username: string;
+  credential_id: string;
+  client_data_json_b64: string;
+  public_key_pem?: string;
+  device_label?: string;
+  cose_key_b64?: string;
+}): Promise<PasskeyItem> {
+  return fetchWithRetry<PasskeyItem>("/api/backend/api/v1/auth/passkey/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deletePasskey(credId: string): Promise<{ deleted: boolean; credential_id?: string }> {
+  return fetchWithRetry<{ deleted: boolean; credential_id?: string }>(
+    `/api/backend/api/v1/auth/passkeys/${encodeURIComponent(credId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function upsertAuthProvider(payload: AuthProviderConfig): Promise<AuthProviderConfig> {
+  return fetchWithRetry<AuthProviderConfig>("/api/backend/api/v1/auth/providers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createAssetNode(payload: AssetTreeNode): Promise<AssetTreeNode> {
+  return fetchWithRetry<AssetTreeNode>("/api/backend/api/v1/assets/nodes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAssetNode(
+  nodeId: string,
+  payload: Partial<AssetTreeNode>
+): Promise<AssetTreeNode> {
+  return fetchWithRetry<AssetTreeNode>(
+    `/api/backend/api/v1/assets/nodes/${encodeURIComponent(nodeId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteAssetNode(nodeId: string): Promise<{ deleted: boolean; id?: string }> {
+  return fetchWithRetry<{ deleted: boolean; id?: string }>(
+    `/api/backend/api/v1/assets/nodes/${encodeURIComponent(nodeId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function createAsset(payload: AssetItem): Promise<AssetItem> {
+  return fetchWithRetry<AssetItem>("/api/backend/api/v1/assets", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAsset(
+  assetId: string,
+  payload: Partial<AssetItem>
+): Promise<AssetItem> {
+  return fetchWithRetry<AssetItem>(
+    `/api/backend/api/v1/assets/${encodeURIComponent(assetId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteAsset(assetId: string): Promise<{ deleted: boolean; id?: string }> {
+  return fetchWithRetry<{ deleted: boolean; id?: string }>(
+    `/api/backend/api/v1/assets/${encodeURIComponent(assetId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export interface AssetConnectAccount {
+  id: string;
+  username: string;
+  protocol: string;
+  rotation_pending: boolean;
+}
+
+export interface AssetConnectProfile {
+  asset_id: string;
+  zone: string;
+  protocols: string[];
+  accounts: AssetConnectAccount[];
+}
+
+export function fetchAssetConnectProfile(assetId: string): Promise<AssetConnectProfile> {
+  return fetchWithRetry<AssetConnectProfile>(
+    `/api/backend/api/v1/assets/${encodeURIComponent(assetId)}/connect-profile`
+  );
+}
+
+export interface VaultAccountCreatePayload {
+  id?: string;
+  asset_id: string;
+  username: string;
+  secret: string;
+  privileged?: boolean;
+  auto_rotate_after_use?: boolean;
+}
+
+export interface VaultAccountUpdatePayload {
+  secret?: string;
+  privileged?: boolean;
+  auto_rotate_after_use?: boolean;
+  rotation_pending?: boolean;
+}
+
+export function createVaultAccount(payload: VaultAccountCreatePayload): Promise<AccountItem> {
+  return fetchWithRetry<AccountItem>("/api/backend/api/v1/vault/accounts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateVaultAccount(
+  accountId: string,
+  payload: VaultAccountUpdatePayload
+): Promise<AccountItem> {
+  return fetchWithRetry<AccountItem>(
+    `/api/backend/api/v1/vault/accounts/${encodeURIComponent(accountId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function deleteVaultAccount(accountId: string): Promise<{ deleted: boolean; id?: string }> {
+  return fetchWithRetry<{ deleted: boolean; id?: string }>(
+    `/api/backend/api/v1/vault/accounts/${encodeURIComponent(accountId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function rotateVaultAccount(accountId: string): Promise<RotationJobOut> {
+  return fetchWithRetry<RotationJobOut>(
+    `/api/backend/api/v1/vault/accounts/${encodeURIComponent(accountId)}/rotate`,
+    { method: "POST" }
+  );
+}
+
+export function issueDynamicDbLease(
+  role: string,
+  ttlSeconds = 1800
+): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>(
+    `/api/backend/api/v1/vault/dynamic-db/${encodeURIComponent(role)}?ttl_seconds=${encodeURIComponent(String(ttlSeconds))}`,
+    { method: "POST" }
+  );
+}
+
+export interface ActiveSessionGuardItem {
+  session_id: string;
+  operator: string;
+  asset_id: string;
+  zone: string;
+  state: string;
+  countdown_seconds: number;
+  frozen: boolean;
+}
+
+export function fetchActiveSessions(): Promise<ActiveSessionGuardItem[]> {
+  return fetchWithRetry<ActiveSessionGuardItem[]>("/api/backend/api/v1/sessions/active");
+}
+
+export function pauseSessionExit(
+  sessionId: string,
+  extraSeconds = 60
+): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>(
+    `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}/pause-exit?extra_seconds=${encodeURIComponent(String(extraSeconds))}`,
+    { method: "POST" }
+  );
+}
+
+export function unlockSessionGuard(sessionId: string): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>(
+    `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}/unlock`,
+    { method: "POST" }
+  );
+}
+
+export function emergencyStopSession(
+  sessionId: string,
+  payload: { confirm_ot_kill: boolean; reason: string }
+): Promise<Record<string, unknown>> {
+  return fetchWithRetry<Record<string, unknown>>(
+    `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}/emergency-stop`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export interface AuditEventItem {
+  id: string;
+  occurred_at: string;
+  event_category: string;
+  actor: string;
+  zone: string;
+  action: string;
+  target: string;
+  payload: Record<string, unknown>;
+  prev_hash: string;
+  event_hash: string;
+}
+
+export interface StoredFileItem {
+  id: string;
+  object_key: string;
+  storage_uri: string;
+  sha256: string;
+  size_bytes: number;
+  content_type: string;
+  encrypted: boolean;
+  created_at: string;
+}
+
+export function fetchAuditEvents(): Promise<AuditEventItem[]> {
+  return fetchWithRetry<AuditEventItem[]>("/api/backend/api/v1/audits/events");
+}
+
+export function downloadAuditExportUrl(
+  framework: ComplianceFramework,
+  format: "json" = "json"
+): string {
+  return `/api/backend/api/v1/audits/export?framework=${encodeURIComponent(framework)}&format=${encodeURIComponent(format)}`;
+}
+
+export function fetchStorageFiles(): Promise<StoredFileItem[]> {
+  return fetchWithRetry<StoredFileItem[]>("/api/backend/api/v1/storage/files");
+}
+
+export function storageFileDownloadUrl(objectKey: string): string {
+  const safePath = objectKey
+    .split("/")
+    .filter((segment) => segment.length > 0)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `/api/backend/api/v1/storage/files/${safePath}/download`;
+}
+
+export function listGuestShares(): Promise<GuestShareStatus[]> {
+  return fetchWithRetry<GuestShareStatus[]>("/api/backend/api/v1/single-use/shares");
+}
+
+export function revokeGuestShare(shareId: string): Promise<GuestShareStatus> {
+  return fetchWithRetry<GuestShareStatus>(
+    `/api/backend/api/v1/single-use/shares/${encodeURIComponent(shareId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export const deleteGuestShare = revokeGuestShare;

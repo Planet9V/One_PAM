@@ -597,3 +597,49 @@ class VaultAccountStore:
         if asset_id:
             items = [item for item in items if item.asset_id == asset_id]
         return items
+
+    async def update_account(
+        self,
+        account_id: str,
+        *,
+        secret: str | None = None,
+        privileged: bool | None = None,
+        auto_rotate_after_use: bool | None = None,
+        rotation_pending: bool | None = None,
+    ) -> AccountRecordOut | None:
+        """Update vaulted account metadata and/or rotate its stored secret."""
+        entry = await self._refresh_account_from_pg(account_id)
+        if entry is None:
+            return None
+        record, ref = entry
+        if secret is not None and secret != "":
+            ref = await self.backend.write_secret(record.id, secret)
+        updated = record.model_copy(
+            update={
+                "privileged": record.privileged if privileged is None else privileged,
+                "auto_rotate_after_use": (
+                    record.auto_rotate_after_use
+                    if auto_rotate_after_use is None
+                    else auto_rotate_after_use
+                ),
+                "rotation_pending": (
+                    record.rotation_pending if rotation_pending is None else rotation_pending
+                ),
+                "vault_backend": (
+                    "openbao_kv2" if isinstance(self.backend, OpenBaoVault) else "local_aes_gcm"
+                ),
+            }
+        )
+        self._accounts[account_id] = (updated, ref)
+        await self._persist_account(updated, ref)
+        return updated
+
+    async def delete_account(self, account_id: str) -> bool:
+        """Delete a vaulted account from memory and PG18 ``pam_accounts``."""
+        existed = self._accounts.pop(account_id, None) is not None
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                res = await conn.execute("DELETE FROM pam_accounts WHERE id = $1", account_id)
+                if isinstance(res, str) and res.endswith("1"):
+                    existed = True
+        return existed

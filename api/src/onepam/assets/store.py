@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -411,3 +412,65 @@ class AssetStore:
                     json.dumps(asset.rotation_meta),
                 )
         return asset
+
+    @staticmethod
+    def validate_ltree_path(path: str) -> str:
+        """Validate a PostgreSQL ``ltree`` label path."""
+        cleaned = path.strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*", cleaned):
+            raise ValueError(
+                f"Invalid ltree path '{path}'; expected dot-separated "
+                "alphanumeric/underscore labels"
+            )
+        return cleaned
+
+    def get_node(self, node_id: str) -> AssetTreeNode | None:
+        """Look up a single ``ltree`` tree node by ID."""
+        return self._nodes.get(node_id)
+
+    async def upsert_node(self, node: AssetTreeNode) -> AssetTreeNode:
+        """Create or update a PostgreSQL ``ltree`` organizational tree node."""
+        valid_path = self.validate_ltree_path(node.path)
+        clean_id = node.id.strip() or f"node-{uuid.uuid4().hex[:8]}"
+        saved = node.model_copy(update={"id": clean_id, "path": valid_path})
+        self._nodes[saved.id] = saved
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_asset_nodes (id, name, path, zone)
+                    VALUES ($1, $2, $3::ltree, $4)
+                    ON CONFLICT (id) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        path = EXCLUDED.path,
+                        zone = EXCLUDED.zone
+                    """,
+                    saved.id,
+                    saved.name,
+                    saved.path,
+                    saved.zone,
+                )
+        return saved
+
+    async def delete_node(self, node_id: str) -> bool:
+        """Delete an ``ltree`` node (and cascade-remove child assets in memory/PG)."""
+        existed = self._nodes.pop(node_id, None) is not None
+        child_ids = [aid for aid, a in self._assets.items() if a.node_id == node_id]
+        for aid in child_ids:
+            self._assets.pop(aid, None)
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                res = await conn.execute("DELETE FROM pam_asset_nodes WHERE id = $1", node_id)
+                if isinstance(res, str) and res.endswith("1"):
+                    existed = True
+        return existed
+
+    async def delete_asset(self, asset_id: str) -> bool:
+        """Delete a protected asset from memory and PG18 ``pam_assets``."""
+        existed = self._assets.pop(asset_id, None) is not None
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                res = await conn.execute("DELETE FROM pam_assets WHERE id = $1", asset_id)
+                if isinstance(res, str) and res.endswith("1"):
+                    existed = True
+        return existed

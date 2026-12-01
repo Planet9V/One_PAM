@@ -240,6 +240,32 @@ class PolicyStore:
         )
         return rule
 
+    async def delete_acl(self, kind: str, acl_id: str) -> bool:
+        """Delete an ACL rule across any of the 6 policy engines from memory and PG18."""
+        kind_map: dict[str, tuple[dict[str, object], str]] = {
+            "asset-permissions": (self.asset_permissions, "asset_permission"),  # type: ignore[dict-item]
+            "login-acls": (self.login_acls, "login"),  # type: ignore[dict-item]
+            "access-acls": (self.access_acls, "access"),  # type: ignore[dict-item]
+            "command-acls": (self.command_acls, "command"),  # type: ignore[dict-item]
+            "clipboard-acls": (self.clipboard_acls, "clipboard"),  # type: ignore[dict-item]
+            "file-acls": (self.file_acls, "file"),  # type: ignore[dict-item]
+        }
+        entry = kind_map.get(kind)
+        if entry is None:
+            raise ValueError(f"Unsupported policy ACL kind '{kind}'")
+        bucket, db_kind = entry
+        existed = bucket.pop(acl_id, None) is not None
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                res = await conn.execute(
+                    "DELETE FROM pam_policy_acls WHERE id = $1 AND acl_kind = $2",
+                    acl_id,
+                    db_kind,
+                )
+                if isinstance(res, str) and res.endswith("1"):
+                    existed = True
+        return existed
+
     def evaluate_login_ip(
         self, client_ip: str, *, now_utc: datetime | None = None
     ) -> tuple[bool, str]:

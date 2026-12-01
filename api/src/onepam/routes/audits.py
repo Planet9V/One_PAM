@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 
 from onepam.audits.compliance import AuditEventRecord, ComplianceFramework
@@ -36,14 +37,27 @@ async def verify_audit_ledger(state: StateDep) -> dict[str, object]:
 
 @router.get(
     "/api/v1/audits/export",
+    response_model=None,
     dependencies=[Depends(require_permission("audits:export"))],
 )
 async def export_compliance_bundle(
     state: StateDep,
     framework: Annotated[ComplianceFramework, Query()] = "NIS2",
-) -> dict[str, object]:
+    format: str | None = Query(default=None),
+) -> dict[str, object] | Response:
     """Export an HMAC-SHA256 signed NIS2 / ISO 27001 / SOC 2 compliance evidence bundle."""
-    return state.audit_service.export_signed_bundle(framework=framework)
+    bundle = state.audit_service.export_signed_bundle(framework=framework)
+    if format is None:
+        return bundle
+    if format == "json":
+        return Response(
+            content=json.dumps(bundle, indent=2) + "\n",
+            media_type="application/json",
+            headers={
+                "Content-Disposition": 'attachment; filename="airlock-audit-export.json"',
+            },
+        )
+    raise HTTPException(status_code=400, detail="Unsupported export format; use 'json'")
 
 
 @router.get("/api/v1/audits/cdt-public-key")

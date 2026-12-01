@@ -1,4 +1,4 @@
-"""Live OIDC S256 PKCE token exchange and JWKS signature verification via ``authlib``."""
+"""Live OIDC S256 PKCE token exchange and JWKS signature verification via ``joserfc``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from authlib.jose import JsonWebKey, jwt
+from joserfc import jwt
+from joserfc.jwk import KeySet
 
 from onepam.auth.connectors import AuthProviderConfig
 from onepam.core.retry import async_retry
@@ -114,9 +115,10 @@ class LiveOIDCAuthenticator:
         if not id_token:
             raise ValueError("OIDC token response missing id_token")
 
-        key_set = JsonWebKey.import_key_set(jwks_payload)
-        claims = jwt.decode(id_token, key_set)
-        claims.validate()
+        key_set = KeySet.import_key_set(jwks_payload)
+        decoded = jwt.decode(id_token, key_set)
+        jwt.JWTClaimsRegistry().validate(decoded.claims)
+        claims = decoded.claims
 
         expected_issuer = (
             self.config.issuer.strip() or discovered_issuer.strip() or self.config.endpoint.strip()

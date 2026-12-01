@@ -36,12 +36,14 @@ export default defineConfig({
           },
         },
         {
-          command: "npm run start -- -H 127.0.0.1 -p 4610",
+          command: "npm run start",
           url: "http://127.0.0.1:4610",
           reuseExistingServer: false,
           timeout: 60_000,
           env: {
             ...process.env,
+            HOSTNAME: "127.0.0.1",
+            PORT: "4610",
             AIRLOCK_API_INTERNAL_URL: "http://127.0.0.1:8610",
           },
         },

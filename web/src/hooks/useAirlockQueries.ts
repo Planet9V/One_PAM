@@ -4,19 +4,43 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   activateSectorPack,
   askOperatorCopilot,
+  AssetItem,
+  AssetTreeNode,
+  AuthProviderConfig,
   BoardCard,
+  changeMyPassword,
   consumeSingleUseAccess,
   convertEdgeToJitApi,
+  createAsset,
+  createAssetNode,
+  createGuestShare,
+  createUser,
+  createVaultAccount,
   decideJitRequestApi,
+  deleteAsset,
+  deleteAssetNode,
   deleteBoardCardApi,
+  deleteCaCert,
+  deletePasskey,
+  deletePolicyAcl,
+  deleteUser,
+  deleteVaultAccount,
   drainRotationJobs,
+  emergencyStopSession,
   enrollPhoneTotp,
   evaluateCommand,
   fetchActiveSectorPack,
+  fetchActiveSessions,
+  fetchAdminDiagnostics,
+  fetchAdminSettings,
+  fetchAllPolicies,
+  fetchAssetConnectProfile,
   fetchAssets,
   fetchAssetTree,
+  fetchAuditEvents,
   fetchAuthProviders,
   fetchBoardBlueprint,
+  fetchCaCerts,
   fetchCdtPublicKey,
   fetchGatewayStatus,
   fetchHaStatus,
@@ -28,21 +52,54 @@ import {
   fetchSearchStatus,
   fetchSectorPacks,
   fetchSessions,
+  fetchStorageFiles,
   fetchTopology,
+  fetchUsers,
   fetchVaultAccounts,
   fetchWorkflows,
   flushCdtProvenance,
+  initializeSetup,
+  issueDynamicDbLease,
   issueSingleUseAccess,
+  listGuestShares,
+  listPasskeys,
+  pauseSessionExit,
+  PolicyAclKind,
   queryHistorianSql,
   reindexSearch,
   resetBoardDefaultsApi,
+  resetUserMfa,
+  revokeGuestShare,
+  rotateSshCa,
+  rotateSshHostKey,
+  rotateVaultAccount,
   searchAirlock,
   SearchScope,
+  setupStatus,
+  SetupInitializePayload,
   simulateWhatIfApi,
   SingleUseMode,
   submitJitRequestApi,
+  unlockSessionGuard,
+  updateAdminSettings,
+  updateAsset,
+  updateAssetNode,
+  updateUser,
+  updateVaultAccount,
+  uploadCaCert,
+  upsertAccessAcl,
+  upsertAssetPermission,
+  upsertAuthProvider,
   upsertBoardCardApi,
+  upsertClipboardAcl,
+  upsertCommandAcl,
+  upsertFileAcl,
+  upsertLoginAcl,
   upsertWorkflowApi,
+  UserCreatePayload,
+  UserUpdatePayload,
+  VaultAccountCreatePayload,
+  VaultAccountUpdatePayload,
   verifyAuditChain,
   verifyPhoneTotp,
   WorkflowDefinition,
@@ -56,19 +113,31 @@ export const AIRLOCK_QUERY_KEYS = {
   rotations: ["airlock", "rotations"] as const,
   searchStatus: ["airlock", "search-status"] as const,
   sessions: ["airlock", "sessions"] as const,
+  activeSessions: ["airlock", "active-sessions"] as const,
   providers: ["airlock", "providers"] as const,
   assetTree: ["airlock", "asset-tree"] as const,
   assets: ["airlock", "assets"] as const,
+  assetConnectProfile: (assetId: string) => ["airlock", "asset-connect-profile", assetId] as const,
   accounts: ["airlock", "accounts"] as const,
   workflows: ["airlock", "workflows"] as const,
   jitRequests: ["airlock", "jit-requests"] as const,
   mcpClients: ["airlock", "mcp-clients"] as const,
   auditVerify: ["airlock", "audit-verify"] as const,
+  auditEvents: ["airlock", "audit-events"] as const,
+  storageFiles: ["airlock", "storage-files"] as const,
+  guestShares: ["airlock", "guest-shares"] as const,
+  policies: ["airlock", "policies"] as const,
   sectorPacks: ["airlock", "sector-packs"] as const,
   activePack: ["airlock", "active-pack"] as const,
   gatewayStatus: ["airlock", "gateway-status"] as const,
   haStatus: ["airlock", "ha-status"] as const,
   cdtPublicKey: ["airlock", "cdt-public-key"] as const,
+  setupStatus: ["airlock", "setup-status"] as const,
+  adminSettings: ["airlock", "admin-settings"] as const,
+  caCerts: ["airlock", "ca-certs"] as const,
+  adminDiagnostics: ["airlock", "admin-diagnostics"] as const,
+  users: ["airlock", "users"] as const,
+  passkeys: (username: string) => ["airlock", "passkeys", username] as const,
 };
 
 export function useHealthQuery() {
@@ -365,6 +434,436 @@ export function useHistorianQueryMutation() {
       queryHistorianSql(assetId, sql, maxRows),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify });
+    },
+  });
+}
+
+// --- v2.2.0 Hooks & Mutations ---
+
+export function useSetupStatusQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.setupStatus, queryFn: setupStatus });
+}
+
+export function useInitializeSetupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      payload,
+      bootstrapToken,
+    }: {
+      payload: SetupInitializePayload;
+      bootstrapToken: string;
+    }) => initializeSetup(payload, bootstrapToken),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.setupStatus }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.meta }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.sectorPacks }),
+      ]);
+    },
+  });
+}
+
+export function useAdminSettingsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.adminSettings,
+    queryFn: fetchAdminSettings,
+  });
+}
+
+export function useUpdateAdminSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: Record<string, unknown>) => updateAdminSettings(settings),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminSettings }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminDiagnostics }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.meta }),
+      ]);
+    },
+  });
+}
+
+export function useCaCertsQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.caCerts, queryFn: fetchCaCerts });
+}
+
+export function useUploadCaCertMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: uploadCaCert,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.caCerts });
+    },
+  });
+}
+
+export function useDeleteCaCertMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (certId: string) => deleteCaCert(certId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.caCerts });
+    },
+  });
+}
+
+export function useAdminDiagnosticsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.adminDiagnostics,
+    queryFn: fetchAdminDiagnostics,
+  });
+}
+
+export function useRotateSshHostKeyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: rotateSshHostKey,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminDiagnostics }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify }),
+      ]);
+    },
+  });
+}
+
+export function useRotateSshCaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: rotateSshCa,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminDiagnostics }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditVerify }),
+      ]);
+    },
+  });
+}
+
+export function useUsersQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.users, queryFn: fetchUsers });
+}
+
+export function useCreateUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UserCreatePayload) => createUser(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.users });
+    },
+  });
+}
+
+export function useUpdateUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ username, payload }: { username: string; payload: UserUpdatePayload }) =>
+      updateUser(username, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.users });
+    },
+  });
+}
+
+export function useDeleteUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) => deleteUser(username),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.users });
+    },
+  });
+}
+
+export function useResetUserMfaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) => resetUserMfa(username),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.users });
+    },
+  });
+}
+
+export function useChangeMyPasswordMutation() {
+  return useMutation({
+    mutationFn: changeMyPassword,
+  });
+}
+
+export function usePasskeysQuery(username: string, enabled = true) {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.passkeys(username),
+    queryFn: () => listPasskeys(username),
+    enabled: enabled && Boolean(username),
+  });
+}
+
+export function useDeletePasskeyMutation(username: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (credId: string) => deletePasskey(credId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: AIRLOCK_QUERY_KEYS.passkeys(username),
+      });
+    },
+  });
+}
+
+export function useUpsertAuthProviderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AuthProviderConfig) => upsertAuthProvider(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.providers });
+    },
+  });
+}
+
+export function useCreateAssetNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AssetTreeNode) => createAssetNode(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateAssetNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ nodeId, payload }: { nodeId: string; payload: Partial<AssetTreeNode> }) =>
+      updateAssetNode(nodeId, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree });
+    },
+  });
+}
+
+export function useDeleteAssetNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => deleteAssetNode(nodeId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+      ]);
+    },
+  });
+}
+
+export function useCreateAssetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AssetItem) => createAsset(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateAssetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ assetId, payload }: { assetId: string; payload: Partial<AssetItem> }) =>
+      updateAsset(assetId, payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteAssetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (assetId: string) => deleteAsset(assetId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts }),
+      ]);
+    },
+  });
+}
+
+export function useAssetConnectProfileQuery(assetId: string) {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.assetConnectProfile(assetId),
+    queryFn: () => fetchAssetConnectProfile(assetId),
+    enabled: Boolean(assetId),
+  });
+}
+
+export function useCreateVaultAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: VaultAccountCreatePayload) => createVaultAccount(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts });
+    },
+  });
+}
+
+export function useUpdateVaultAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      accountId,
+      payload,
+    }: {
+      accountId: string;
+      payload: VaultAccountUpdatePayload;
+    }) => updateVaultAccount(accountId, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts });
+    },
+  });
+}
+
+export function useDeleteVaultAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (accountId: string) => deleteVaultAccount(accountId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts });
+    },
+  });
+}
+
+export function useRotateVaultAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (accountId: string) => rotateVaultAccount(accountId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.rotations }),
+      ]);
+    },
+  });
+}
+
+export function useIssueDynamicDbLeaseMutation() {
+  return useMutation({
+    mutationFn: ({ role, ttlSeconds }: { role: string; ttlSeconds?: number }) =>
+      issueDynamicDbLease(role, ttlSeconds),
+  });
+}
+
+export function usePoliciesQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.policies, queryFn: fetchAllPolicies });
+}
+
+export function useUpsertPolicyMutations() {
+  const queryClient = useQueryClient();
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.policies });
+  };
+  return {
+    upsertAssetPermission: useMutation({ mutationFn: upsertAssetPermission, onSuccess: invalidate }),
+    upsertLoginAcl: useMutation({ mutationFn: upsertLoginAcl, onSuccess: invalidate }),
+    upsertAccessAcl: useMutation({ mutationFn: upsertAccessAcl, onSuccess: invalidate }),
+    upsertCommandAcl: useMutation({ mutationFn: upsertCommandAcl, onSuccess: invalidate }),
+    upsertClipboardAcl: useMutation({ mutationFn: upsertClipboardAcl, onSuccess: invalidate }),
+    upsertFileAcl: useMutation({ mutationFn: upsertFileAcl, onSuccess: invalidate }),
+    deletePolicyAcl: useMutation({
+      mutationFn: ({ kind, aclId }: { kind: PolicyAclKind; aclId: string }) =>
+        deletePolicyAcl(kind, aclId),
+      onSuccess: invalidate,
+    }),
+  };
+}
+
+export function useActiveSessionsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.activeSessions,
+    queryFn: fetchActiveSessions,
+    refetchInterval: 10_000,
+  });
+}
+
+export function usePauseSessionExitMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, extraSeconds }: { sessionId: string; extraSeconds?: number }) =>
+      pauseSessionExit(sessionId, extraSeconds),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions });
+    },
+  });
+}
+
+export function useUnlockSessionGuardMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => unlockSessionGuard(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions });
+    },
+  });
+}
+
+export function useEmergencyStopSessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      confirm_ot_kill,
+      reason,
+    }: {
+      sessionId: string;
+      confirm_ot_kill: boolean;
+      reason: string;
+    }) => emergencyStopSession(sessionId, { confirm_ot_kill, reason }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions });
+    },
+  });
+}
+
+export function useAuditEventsQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents, queryFn: fetchAuditEvents });
+}
+
+export function useStorageFilesQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.storageFiles, queryFn: fetchStorageFiles });
+}
+
+export function useGuestSharesQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.guestShares, queryFn: listGuestShares });
+}
+
+export function useCreateGuestShareMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createGuestShare,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares });
+    },
+  });
+}
+
+export function useRevokeGuestShareMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (shareId: string) => revokeGuestShare(shareId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares });
     },
   });
 }

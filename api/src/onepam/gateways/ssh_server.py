@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import inspect
+import json
 import os
 import posixpath
+import secrets
 import sys
+import time
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -31,6 +36,7 @@ from onepam.policies.enforcer import (
     authorize_session_access,
     check_file_transfer_allowed,
 )
+from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.session_guard import SessionGuardStateMachine, is_ot_zone
 
@@ -54,8 +60,136 @@ def parse_bastion_target_username(raw_username: str) -> tuple[str, str | None]:
     return raw or "operator", None
 
 
+def encode_cast_payload(
+    *,
+    session_id: str,
+    start_ts: float,
+    frames: list[tuple[float, str]],
+    width: int = 100,
+    height: int = 28,
+) -> bytes:
+    """Encode interactive SSH frames into an Asciinema v2 ``.cast`` payload."""
+    header = json.dumps(
+        {
+            "version": 2,
+            "width": width,
+            "height": height,
+            "timestamp": int(start_ts),
+            "title": f"Eigenia Airlock {session_id}",
+        }
+    )
+    lines = [header]
+    for offset, text in frames:
+        lines.append(json.dumps([round(max(0.0, offset), 3), "o", text]))
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def _parse_airlock_cert_key_id(key_id: str) -> tuple[str, str]:
+    """Extract ``(cert_user, cert_asset)`` from ``airlock:<user>:<asset>:<serial>``."""
+    if not key_id.startswith("airlock:"):
+        return "", ""
+    parts = key_id.split(":", 2)
+    if len(parts) < 3:
+        return "", ""
+    cert_user = parts[1]
+    rest = parts[2]
+    if ":" in rest:
+        cert_asset, _serial = rest.rsplit(":", 1)
+        return cert_user, cert_asset
+    return cert_user, ""
+
+
+class _PTYLineBuffer:
+    """Incremental ANSI-aware PTY input parser separating CSI sequences from command text."""
+
+    def __init__(self) -> None:
+        self.line: list[str] = []
+        self._esc_state = ""
+        self._esc_buf: list[str] = []
+        self._last_was_cr = False
+
+    def feed(self, chunk: str) -> list[tuple[str, str]]:
+        """Consume a raw input chunk and yield ``(event_kind, payload)`` tokens.
+
+        Event kinds:
+            - ``passthrough``: Complete ANSI CSI/SS3/Esc sequence or control char for upstream.
+            - ``char``: Printable character appended to shadow line buffer.
+            - ``backspace``: Erase character (`\\x7f` or `\\x08`).
+            - ``ctrl_c``: Interrupt (`\\x03`), clears shadow line buffer.
+            - ``commit``: Line submitted via `\\r` or `\\n` (`payload` is command text).
+        """
+        events: list[tuple[str, str]] = []
+        for ch in chunk:
+            if self._esc_state == "ESC":
+                self._esc_buf.append(ch)
+                if ch == "[":
+                    self._esc_state = "CSI"
+                elif ch == "O":
+                    self._esc_state = "SS3"
+                else:
+                    seq = "".join(self._esc_buf)
+                    self._esc_buf.clear()
+                    self._esc_state = ""
+                    events.append(("passthrough", seq))
+                continue
+
+            if self._esc_state == "CSI":
+                self._esc_buf.append(ch)
+                if 0x40 <= ord(ch) <= 0x7E:
+                    seq = "".join(self._esc_buf)
+                    self._esc_buf.clear()
+                    self._esc_state = ""
+                    events.append(("passthrough", seq))
+                continue
+
+            if self._esc_state == "SS3":
+                self._esc_buf.append(ch)
+                seq = "".join(self._esc_buf)
+                self._esc_buf.clear()
+                self._esc_state = ""
+                events.append(("passthrough", seq))
+                continue
+
+            if ch == "\x1b":
+                self._last_was_cr = False
+                self._esc_state = "ESC"
+                self._esc_buf = [ch]
+                continue
+
+            if ch == "\r":
+                self._last_was_cr = True
+                cmd = "".join(self.line).strip()
+                self.line.clear()
+                events.append(("commit", cmd))
+                continue
+
+            if ch == "\n":
+                if self._last_was_cr:
+                    self._last_was_cr = False
+                    continue
+                cmd = "".join(self.line).strip()
+                self.line.clear()
+                events.append(("commit", cmd))
+                continue
+
+            self._last_was_cr = False
+            if ch == "\x03":
+                self.line.clear()
+                events.append(("ctrl_c", ch))
+            elif ch in ("\x7f", "\x08"):
+                if self.line:
+                    self.line.pop()
+                events.append(("backspace", ch))
+            elif ord(ch) < 0x20:
+                events.append(("passthrough", ch))
+            else:
+                self.line.append(ch)
+                events.append(("char", ch))
+        return events
+
+
 class _AirlockSSHServer(asyncssh.SSHServer):
-    """Per-connection asyncssh SSHServer enforcing Argon2id/Single-Use auth & zone RBAC."""
+    """Per-connection asyncssh SSHServer enforcing Argon2id, SSH CA cert, & Single-Use auth."""
 
     def __init__(self, gateway: NativeSSHGateway) -> None:
         self._gateway = gateway
@@ -65,6 +199,23 @@ class _AirlockSSHServer(asyncssh.SSHServer):
 
     def connection_made(self, conn: asyncssh.SSHServerConnection) -> None:
         self._conn = conn
+        if hasattr(conn, "_validate_openssh_certificate"):
+            orig_validate_cert = conn._validate_openssh_certificate
+
+            async def _airlock_validate_openssh_cert(
+                username: str, cert: asyncssh.SSHCertificate
+            ) -> asyncssh.SSHKey | None:
+                if self._gateway.ssh_ca is None:
+                    return await orig_validate_cert(username, cert)
+                if not await self.validate_public_key(username, cert):
+                    return None
+                try:
+                    cert.validate(1, None)
+                except ValueError:
+                    return None
+                return cert.key
+
+            conn._validate_openssh_certificate = _airlock_validate_openssh_cert  # type: ignore[method-assign]
 
     def connection_lost(self, exc: Exception | None) -> None:
         _ = exc
@@ -84,9 +235,21 @@ class _AirlockSSHServer(asyncssh.SSHServer):
     def public_key_auth_supported(self) -> bool:
         return bool(self._gateway.ssh_ca is not None)
 
-    def _record_context(self, principal: Principal | None = None) -> None:
+    def _record_context(
+        self,
+        principal: Principal | None = None,
+        *,
+        zone: str | None = None,
+    ) -> None:
         if self._conn is not None:
-            self._gateway._conn_contexts[id(self._conn)] = (self._username, self._asset_id)
+            resolved_zone = zone or self._gateway.resolve_zone_for_asset(self._asset_id)
+            role = principal.role if principal is not None else "Operator"
+            self._gateway._conn_contexts[id(self._conn)] = (
+                self._username,
+                self._asset_id,
+                resolved_zone,
+                role,
+            )
             if principal is not None:
                 self._gateway._conn_principals[id(self._conn)] = principal
 
@@ -117,6 +280,117 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                     return str(row["asset_id"]), str(row["principal"])
         return None, None
 
+    async def validate_ca_key(self, username: str, key: asyncssh.SSHKey) -> bool:
+        """Verify CA public key against ``SSHCAIssuer`` when invoked directly."""
+        _ = username
+        ssh_ca = self._gateway.ssh_ca
+        if ssh_ca is None:
+            return False
+        presented = key.export_public_key().decode("utf-8").strip().split()[:2]
+        trusted = ssh_ca.ca_public_key_openssh().strip().split()[:2]
+        if len(presented) < 2 or len(trusted) < 2:
+            return False
+        return hmac.compare_digest(" ".join(presented), " ".join(trusted))
+
+    async def validate_public_key(self, username: str, key: asyncssh.SSHKey) -> bool:
+        """Verify OpenSSH user certificates against ``SSHCAIssuer`` plus RBAC/zone/JIT."""
+        operator, target_asset = parse_bastion_target_username(username)
+        self._username = operator
+        if target_asset and self._asset_id is None:
+            self._asset_id = target_asset
+
+        ssh_ca = self._gateway.ssh_ca
+        if ssh_ca is None or not isinstance(key, asyncssh.SSHCertificate):
+            return False
+
+        try:
+            signing_key = getattr(key, "signing_key", None)
+            if signing_key is None:
+                return False
+            presented_ca_parts = (
+                signing_key.export_public_key().decode("utf-8").strip().split()[:2]
+            )
+            trusted_ca_parts = ssh_ca.ca_public_key_openssh().strip().split()[:2]
+            if len(presented_ca_parts) < 2 or len(trusted_ca_parts) < 2:
+                return False
+            if not hmac.compare_digest(
+                " ".join(presented_ca_parts), " ".join(trusted_ca_parts)
+            ):
+                return False
+
+            cert_line = key.export_certificate().decode("utf-8").strip()
+            parsed = ssh_ca.verify_certificate(cert_line)
+            if int(parsed.get("cert_type", 0)) != 1:
+                return False
+            now = int(time.time())
+            if not (int(parsed["valid_after"]) <= now <= int(parsed["valid_before"])):
+                return False
+
+            key_id = str(parsed.get("key_id") or "")
+            valid_principals = [str(p) for p in (parsed.get("valid_principals") or [])]
+            cert_user, cert_asset = _parse_airlock_cert_key_id(key_id)
+            if cert_user and cert_user != operator:
+                return False
+            if operator not in valid_principals and not cert_user:
+                return False
+            if cert_asset and cert_asset != "*":
+                if self._asset_id and self._asset_id != cert_asset:
+                    return False
+                if self._asset_id is None:
+                    self._asset_id = cert_asset
+
+            if self._gateway.auth_store is not None:
+                auth_user = await self._resolve_auth_user(operator)
+                if auth_user is None:
+                    return False
+                principal = Principal(
+                    username=auth_user.username,
+                    role=auth_user.role,
+                    zones=list(auth_user.zones),
+                    mfa_verified=True,
+                    authenticated=True,
+                )
+            else:
+                principal = Principal(
+                    username=operator,
+                    role="Operator",
+                    zones=["*"],
+                    mfa_verified=True,
+                    authenticated=True,
+                )
+
+            zone = self._gateway.resolve_zone_for_asset(self._asset_id)
+            if not has_permission(
+                principal.role,
+                "sessions:connect",
+                zones=principal.zones,
+                target_zone=zone,
+            ):
+                return False
+
+            await authorize_session_access(
+                self._gateway._authz_state(),
+                principal,
+                zone=zone,
+                asset_id=self._asset_id,
+                action="connect",
+                protocol="ssh",
+            )
+            self._record_context(principal, zone=zone)
+            return True
+        except SessionAuthorizationError as exc:
+            print(
+                f"[onepam-ssh-gw] Cert authz denied for {operator}: {exc.reason}",
+                file=sys.stderr,
+            )
+            return False
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"[onepam-ssh-gw] Cert auth rejected for {operator}: {exc}",
+                file=sys.stderr,
+            )
+            return False
+
     async def validate_password(self, username: str, password: str) -> bool:
         """Authenticate against password_validator, SingleUseAccessManager, or AuthStore."""
         operator, target_asset = parse_bastion_target_username(username)
@@ -132,6 +406,7 @@ class _AirlockSSHServer(asyncssh.SSHServer):
             if inspect.isawaitable(res):
                 res = await res
             if bool(res):
+                zone = self._gateway.resolve_zone_for_asset(self._asset_id)
                 self._record_context(
                     Principal(
                         username=operator,
@@ -139,7 +414,8 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                         zones=["*"],
                         mfa_verified=True,
                         authenticated=True,
-                    )
+                    ),
+                    zone=zone,
                 )
                 return True
             return False
@@ -187,18 +463,20 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                 )
                 meta = await self._gateway.single_use_store.consume_token(password)
                 token_asset = str(meta.get("asset_id") or "")
+                resolved_zone = zone
                 if token_asset:
                     self._asset_id = token_asset
+                    resolved_zone = self._gateway.resolve_zone_for_asset(token_asset)
                     if token_asset != target_asset_id:
                         await authorize_session_access(
                             self._gateway._authz_state(),
                             principal,
-                            zone=self._gateway.resolve_zone_for_asset(token_asset),
+                            zone=resolved_zone,
                             asset_id=token_asset,
                             action="connect",
                             protocol="ssh",
                         )
-                self._record_context(principal)
+                self._record_context(principal, zone=resolved_zone)
                 return True
             except SessionAuthorizationError as exc:
                 print(
@@ -247,7 +525,7 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                     file=sys.stderr,
                 )
                 return False
-            self._record_context(principal)
+            self._record_context(principal, zone=zone)
             return True
 
         # Fail closed when no auth backing is configured
@@ -277,6 +555,7 @@ class NativeSSHGateway:
         workflow_store: Any = None,
         storage_service: Any = None,
         host_key_store: HostKeyStore | None = None,
+        search_store: Any = None,
         sftp_policy: SFTPPolicy | None = None,
         sandbox_fallback_enabled: bool = True,
         production_mode: bool = False,
@@ -298,6 +577,7 @@ class NativeSSHGateway:
         self.workflow_store = workflow_store
         self.storage_service = storage_service
         self.host_key_store = host_key_store
+        self.search_store = search_store
         self.sftp_policy = sftp_policy or SFTPPolicy()
         self.sandbox_fallback_enabled = sandbox_fallback_enabled
         self.production_mode = production_mode
@@ -305,7 +585,7 @@ class NativeSSHGateway:
         self._cached_host_key_pem: str = ""
         self.host_key_fingerprint: str = ""
         self.quarantined_transfers: list[dict[str, Any]] = []
-        self._conn_contexts: dict[int, tuple[str, str | None]] = {}
+        self._conn_contexts: dict[int, tuple[str, str | None, str, str]] = {}
         self._conn_principals: dict[int, Principal] = {}
 
     def _authz_state(self) -> Any:
@@ -336,6 +616,21 @@ class NativeSSHGateway:
             if asset is not None and asset.zone:
                 return str(asset.zone)
         return self.default_zone
+
+    def _resolve_conn_context(
+        self, conn: asyncssh.SSHServerConnection
+    ) -> tuple[str, str | None, str, str]:
+        """Resolve ``(operator, asset_id, zone, role)`` for an authenticated SSH connection."""
+        ctx = self._conn_contexts.get(id(conn))
+        if ctx is not None:
+            return ctx
+        operator, asset_id = parse_bastion_target_username(
+            str(conn.get_extra_info("username") or "operator")
+        )
+        principal = self._conn_principals.get(id(conn))
+        role = principal.role if principal is not None else "Operator"
+        zone = self.resolve_zone_for_asset(asset_id)
+        return operator, asset_id, zone, role
 
     async def open_upstream_proxy(self, asset_id: str | None) -> SSHTargetProxy | None:
         """Connect to the downstream SSH target for ``asset_id`` when configured."""
@@ -374,26 +669,135 @@ class NativeSSHGateway:
             return proxy
         return None
 
+    async def _finalize_ssh_session(
+        self,
+        *,
+        session_id: str,
+        operator: str,
+        asset_id: str | None,
+        zone: str,
+        start_ts: float,
+        cols: int,
+        rows: int,
+        cast_frames: list[tuple[float, str]],
+        events_log: list[SessionEventIn],
+        killed: bool,
+    ) -> None:
+        """Persist Asciinema ``.cast`` recording, audit event, and searchable transcript."""
+        recording_uri = ""
+        recording_sha256 = ""
+        if self.storage_service is not None and cast_frames:
+            cast_bytes = encode_cast_payload(
+                session_id=session_id,
+                start_ts=start_ts,
+                frames=cast_frames,
+                width=cols,
+                height=rows,
+            )
+            try:
+                stored = await self.storage_service.put_bytes_async(
+                    object_key=f"recordings/{session_id}.cast",
+                    data=cast_bytes,
+                    content_type="application/x-asciinema",
+                )
+                recording_uri = str(stored.storage_uri)
+                recording_sha256 = str(stored.sha256)
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[onepam-ssh-gw] Failed storing .cast for {session_id}: {exc}",
+                    file=sys.stderr,
+                )
+
+        if self.audit_callback is not None and events_log:
+            with contextlib.suppress(Exception):
+                await self.audit_callback(
+                    operator,
+                    zone,
+                    "NATIVE_SSH_SESSION_KILLED" if killed else "NATIVE_SSH_SESSION_CLOSED",
+                    {
+                        "session_id": session_id,
+                        "asset_id": asset_id or "sandbox",
+                        "events": len(events_log),
+                        "recording_sha256": recording_sha256,
+                    },
+                )
+
+        if self.search_store is not None and events_log:
+            prefix = "Sentinel AUTO_KILL terminated" if killed else "Native SSH session"
+            try:
+                await self.search_store.ingest_session(
+                    SessionIngestIn(
+                        session_key=session_id[:64],
+                        operator=operator,
+                        identity_source="Airlock Native SSH",
+                        asset_name=asset_id or f"ssh:{zone}",
+                        asset_zone=zone,
+                        protocol="SSH/SFTP",
+                        account_used=f"{operator}@airlock",
+                        approval_mode="Native SSH + Active Sentinel",
+                        started_at=datetime.fromtimestamp(start_ts, tz=UTC),
+                        ended_at=datetime.now(UTC),
+                        status="killed_by_sentinel" if killed else "closed",
+                        summary=(
+                            f"{prefix} ({len(events_log)} commands) on {asset_id or zone}"
+                        ),
+                        recording_uri=recording_uri,
+                        recording_sha256=recording_sha256,
+                        events=events_log,
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[onepam-ssh-gw] Search ingest skipped for {session_id}: {exc}",
+                    file=sys.stderr,
+                )
+
     async def _handle_ssh_process(self, process: asyncssh.SSHServerProcess[str]) -> None:
-        """Handle exec and interactive shell streams via upstream target + Sentinel guard."""
+        """Handle exec and interactive PTY/shell streams with Sentinel & .cast recording."""
         conn = process.channel.get_connection()
-        operator, asset_id = self._conn_contexts.get(
-            id(conn),
-            parse_bastion_target_username(str(conn.get_extra_info("username") or "operator")),
-        )
-        zone = self.resolve_zone_for_asset(asset_id)
+        operator, asset_id, zone, _role = self._resolve_conn_context(conn)
+        session_id = f"ssh-{operator}-{secrets.token_hex(4)}"
+        start_ts = time.time()
+        start_mono = time.monotonic()
+        term_size = process.get_terminal_size()
+        cols = int(term_size[0]) if term_size and term_size[0] > 0 else 100
+        rows = int(term_size[1]) if term_size and term_size[1] > 0 else 28
+        has_client_pty = bool(process.get_terminal_type())
+
         guard = SessionGuardStateMachine(
-            session_id=f"ssh-{operator}",
+            session_id=session_id,
             zone=zone,
             operator=operator,
             active_extra_zones=self.extra_ot_zones,
         )
+        cast_frames: list[tuple[float, str]] = []
+        events_log: list[SessionEventIn] = []
+        killed = False
+
+        def _rec_frame(text: str) -> None:
+            if text:
+                cast_frames.append((time.monotonic() - start_mono, text))
+
+        def _rec_event(cmd: str, verdict: dict[str, Any], excerpt: str) -> None:
+            events_log.append(
+                SessionEventIn(
+                    seq_num=len(events_log) + 1,
+                    event_type="sentinel" if not verdict["allowed"] else "command",
+                    occurred_at=datetime.now(UTC),
+                    content=cmd[:200],
+                    output_excerpt=excerpt[:240],
+                    risk_score=int(verdict["risk_score"]),
+                    mitre_tactic="",
+                    sentinel_action=str(verdict["action"]),
+                )
+            )
 
         upstream: SSHTargetProxy | None = None
         pump_task: asyncio.Task[None] | None = None
         try:
             command = process.command
             if command:
+                _rec_frame(f"$ {command}\r\n")
                 verdict = await self.evaluate_session_command(
                     command=command,
                     operator=operator,
@@ -401,79 +805,165 @@ class NativeSSHGateway:
                     guard=guard,
                 )
                 if not verdict["allowed"]:
-                    process.stdout.write(str(verdict["output"]) + "\n")
+                    out_txt = str(verdict["output"])
+                    killed = bool(verdict["terminate"])
+                    _rec_frame(out_txt + "\r\n")
+                    _rec_event(command, verdict, out_txt)
+                    process.stdout.write(out_txt + "\n")
                     process.exit(126)
                     return
 
                 upstream = await self.open_upstream_proxy(asset_id)
                 if upstream is not None and upstream.connected:
                     out = await upstream.run_command(command)
+                    _rec_frame(out + "\r\n")
+                    _rec_event(command, verdict, out)
                     process.stdout.write(out + "\n")
                     process.exit(0)
                     return
                 if self.sandbox_fallback_enabled:
-                    process.stdout.write(str(verdict["output"]) + "\n")
+                    out_txt = str(verdict["output"])
+                    _rec_frame(out_txt + "\r\n")
+                    _rec_event(command, verdict, out_txt)
+                    process.stdout.write(out_txt + "\n")
                     process.exit(0)
                     return
-                process.stdout.write(
-                    f"[airlock-ssh] No upstream SSH target available for zone '{zone}'.\n"
-                )
+                err_txt = f"[airlock-ssh] No upstream SSH target available for zone '{zone}'."
+                _rec_frame(err_txt + "\r\n")
+                process.stdout.write(err_txt + "\n")
                 process.exit(125)
                 return
 
-            # Interactive shell mode
+            # Interactive PTY / shell mode
             upstream = await self.open_upstream_proxy(asset_id)
-            term_size = process.get_terminal_size()
-            cols = int(term_size[0]) if term_size and term_size[0] > 0 else 100
-            rows = int(term_size[1]) if term_size and term_size[1] > 0 else 28
             if upstream is not None and await upstream.open_pty(cols=cols, rows=rows):
                 async def _pump_upstream() -> None:
                     while upstream is not None and upstream.has_pty:
-                        chunk = await upstream.read_pty(timeout=0.1)
+                        chunk = await upstream.read_pty(timeout=0.05)
                         if chunk:
+                            _rec_frame(chunk)
                             process.stdout.write(chunk)
 
                 pump_task = asyncio.create_task(_pump_upstream())
             elif not self.sandbox_fallback_enabled and asset_id is not None:
-                process.stdout.write(
-                    f"[airlock-ssh] Upstream asset '{asset_id}' unreachable (fail-closed).\r\n"
-                )
+                err_txt = f"[airlock-ssh] Upstream asset '{asset_id}' unreachable (fail-closed)."
+                _rec_frame(err_txt + "\r\n")
+                process.stdout.write(err_txt + "\r\n")
                 process.exit(125)
                 return
 
-            async for raw_line in process.stdin:
-                cmd = raw_line.strip()
-                if not cmd:
-                    continue
-                if cmd.lower() in {"exit", "logout", "quit"}:
+            parser = _PTYLineBuffer()
+            while True:
+                try:
+                    raw_chunk = await process.stdin.read(1024)
+                except asyncssh.BreakReceived:
+                    parser.line.clear()
                     if upstream is not None and upstream.has_pty:
-                        with contextlib.suppress(Exception):
-                            await upstream.write_pty("exit\n")
-                    process.exit(0)
-                    return
-                verdict = await self.evaluate_session_command(
-                    command=cmd,
-                    operator=operator,
-                    zone=zone,
-                    guard=guard,
-                )
-                if not verdict["allowed"]:
-                    process.stdout.write("\r\n" + str(verdict["output"]) + "\r\n")
-                    if verdict["terminate"]:
-                        process.exit(126)
-                        return
+                        await upstream.write_pty("\x03")
+                    elif has_client_pty:
+                        process.stdout.write("^C\r\n")
                     continue
-                if upstream is not None and upstream.has_pty:
-                    await upstream.write_pty(cmd + "\n")
-                elif upstream is not None and upstream.connected:
-                    out = await upstream.run_command(cmd)
-                    process.stdout.write(out + "\r\n")
-                elif self.sandbox_fallback_enabled:
-                    process.stdout.write(str(verdict["output"]) + "\r\n")
-                else:
-                    process.stdout.write("[airlock-ssh] No upstream PTY target connected.\r\n")
-                    process.exit(125)
-                    return
+                except asyncssh.TerminalSizeChanged as exc:
+                    cols = max(20, int(exc.width))
+                    rows = max(5, int(exc.height))
+                    if upstream is not None and upstream.has_pty:
+                        upstream.resize_pty(cols, rows)
+                    continue
+                if not raw_chunk:
+                    break
+                for kind, payload in parser.feed(raw_chunk):
+                    if upstream is not None and upstream.has_pty:
+                        if kind in {"passthrough", "char", "backspace", "ctrl_c"}:
+                            await upstream.write_pty(payload)
+                            continue
+                        if kind == "commit":
+                            cmd = payload
+                            if not cmd:
+                                await upstream.write_pty("\r")
+                                continue
+                            _rec_frame(f"$ {cmd}\r\n")
+                            if cmd.lower() in {"exit", "logout", "quit"}:
+                                await upstream.write_pty("\r")
+                                events_log.append(
+                                    SessionEventIn(
+                                        seq_num=len(events_log) + 1,
+                                        event_type="close",
+                                        occurred_at=datetime.now(UTC),
+                                        content=cmd,
+                                        output_excerpt="session closed",
+                                        risk_score=0,
+                                        sentinel_action="OBSERVE",
+                                    )
+                                )
+                                process.exit(0)
+                                return
+                            verdict = await self.evaluate_session_command(
+                                command=cmd,
+                                operator=operator,
+                                zone=zone,
+                                guard=guard,
+                            )
+                            if not verdict["allowed"]:
+                                await upstream.write_pty("\x15")
+                                out_txt = str(verdict["output"])
+                                killed = bool(verdict["terminate"])
+                                _rec_frame("\r\n" + out_txt + "\r\n")
+                                _rec_event(cmd, verdict, out_txt)
+                                process.stdout.write("\r\n" + out_txt + "\r\n")
+                                if verdict["terminate"]:
+                                    process.exit(126)
+                                    return
+                                continue
+                            _rec_event(cmd, verdict, "forwarded-pty")
+                            await upstream.write_pty("\r")
+                    else:
+                        if kind == "char" and has_client_pty:
+                            process.stdout.write(payload)
+                        elif kind == "backspace" and has_client_pty:
+                            process.stdout.write("\b \b")
+                        elif kind == "ctrl_c":
+                            if has_client_pty:
+                                process.stdout.write("^C\r\n")
+                        elif kind == "commit":
+                            cmd = payload
+                            if not cmd:
+                                continue
+                            _rec_frame(f"$ {cmd}\r\n")
+                            if cmd.lower() in {"exit", "logout", "quit"}:
+                                process.exit(0)
+                                return
+                            verdict = await self.evaluate_session_command(
+                                command=cmd,
+                                operator=operator,
+                                zone=zone,
+                                guard=guard,
+                            )
+                            if not verdict["allowed"]:
+                                out_txt = str(verdict["output"])
+                                killed = bool(verdict["terminate"])
+                                _rec_frame("\r\n" + out_txt + "\r\n")
+                                _rec_event(cmd, verdict, out_txt)
+                                process.stdout.write("\r\n" + out_txt + "\r\n")
+                                if verdict["terminate"]:
+                                    process.exit(126)
+                                    return
+                                continue
+                            if upstream is not None and upstream.connected:
+                                out = await upstream.run_command(cmd)
+                                _rec_frame(out + "\r\n")
+                                _rec_event(cmd, verdict, out)
+                                process.stdout.write(out + "\r\n")
+                            elif self.sandbox_fallback_enabled:
+                                out_txt = str(verdict["output"])
+                                _rec_frame(out_txt + "\r\n")
+                                _rec_event(cmd, verdict, out_txt)
+                                process.stdout.write(out_txt + "\r\n")
+                            else:
+                                process.stdout.write(
+                                    "[airlock-ssh] No upstream PTY target connected.\r\n"
+                                )
+                                process.exit(125)
+                                return
         except Exception as exc:  # noqa: BLE001
             print(f"[onepam-ssh-gw] Session error for {operator}: {exc}", file=sys.stderr)
             with contextlib.suppress(Exception):
@@ -485,6 +975,18 @@ class NativeSSHGateway:
                     await pump_task
             if upstream is not None:
                 await upstream.close()
+            await self._finalize_ssh_session(
+                session_id=session_id,
+                operator=operator,
+                asset_id=asset_id,
+                zone=zone,
+                start_ts=start_ts,
+                cols=cols,
+                rows=rows,
+                cast_frames=cast_frames,
+                events_log=events_log,
+                killed=killed,
+            )
 
     @property
     def running(self) -> bool:
@@ -512,15 +1014,7 @@ class NativeSSHGateway:
             chan: asyncssh.SSHServerChannel[Any],
         ) -> AirlockSFTPQuarantineServer:
             conn = chan.get_connection()
-            operator, asset_id = self._conn_contexts.get(
-                id(conn),
-                parse_bastion_target_username(
-                    str(conn.get_extra_info("username") or "operator")
-                ),
-            )
-            principal = self._conn_principals.get(id(conn))
-            role = principal.role if principal is not None else "Operator"
-            zone = self.resolve_zone_for_asset(asset_id)
+            operator, asset_id, zone, role = self._resolve_conn_context(conn)
             allow_upload = self.sftp_policy.allow_upload and check_file_transfer_allowed(
                 self.policy_store,
                 zone=zone,
@@ -533,20 +1027,52 @@ class NativeSSHGateway:
                 role=role,
                 direction="download",
             )
+            max_upload_bytes = self.sftp_policy.max_upload_bytes
+            if self.policy_store is not None:
+                caps = self.policy_store.session_capabilities(zone=zone, role=role)
+                ft_caps = caps.get("file_transfer") if isinstance(caps, dict) else None
+                if isinstance(ft_caps, dict) and ft_caps.get("max_file_mb") is not None:
+                    policy_bytes = int(ft_caps["max_file_mb"]) * 1024 * 1024
+                    max_upload_bytes = min(max_upload_bytes, policy_bytes)
+
             effective_policy = SFTPPolicy(
                 allow_upload=allow_upload,
                 allow_download=allow_download,
-                max_upload_bytes=self.sftp_policy.max_upload_bytes,
+                max_upload_bytes=max_upload_bytes,
                 blocked_extensions=self.sftp_policy.blocked_extensions,
             )
+
+            upstream_proxy: SSHTargetProxy | None = None
+            upstream_sftp: asyncssh.SFTPClient | None = None
+            if asset_id:
+                upstream_proxy = await self.open_upstream_proxy(asset_id)
+                if upstream_proxy is not None and upstream_proxy._conn is not None:
+                    try:
+                        upstream_sftp = await upstream_proxy._conn.start_sftp_client()
+                    except Exception as exc:  # noqa: BLE001
+                        print(
+                            f"[onepam-ssh-gw] Upstream SFTP unavailable for {asset_id}, "
+                            f"using quarantine-only staging: {exc}",
+                            file=sys.stderr,
+                        )
+                        await upstream_proxy.close()
+                        upstream_proxy = None
+
+            async def _cleanup_upstream() -> None:
+                if upstream_proxy is not None:
+                    await upstream_proxy.close()
+
+            session_id = f"sftp-{operator}-{asset_id or 'default'}-{secrets.token_hex(4)}"
             return AirlockSFTPQuarantineServer(
                 chan,
                 policy=effective_policy,
-                session_id=f"sftp-{operator}-{asset_id or 'default'}",
+                session_id=session_id,
                 operator=operator,
+                upstream_sftp=upstream_sftp,
                 storage_service=self.storage_service,
                 on_transfer=self.record_sftp_transfer,
                 on_block=self.record_sftp_block,
+                on_close=_cleanup_upstream if upstream_proxy is not None else None,
             )
 
         self._server = await asyncssh.create_server(
@@ -556,6 +1082,7 @@ class NativeSSHGateway:
             server_host_keys=[asyncssh.import_private_key(host_key_pem)],
             process_factory=self._handle_ssh_process,
             sftp_factory=_sftp_factory,
+            line_editor=False,
         )
         sockets = self._server.sockets
         if sockets:
@@ -651,7 +1178,7 @@ class NativeSSHGateway:
                 guard_state = "EMERGENCY_STOP"
                 allowed = False
 
-        if self.audit_callback is not None and action != "OBSERVE":
+        if self.audit_callback is not None:
             await self.audit_callback(
                 operator,
                 zone,
@@ -690,6 +1217,8 @@ async def _serve_forever() -> None:
     from onepam.auth.store import AuthStore
     from onepam.packs.loader import build_sentinel_profile, load_sector_pack
     from onepam.policies.store import PolicyStore
+    from onepam.search.embedder import Qwen3Embedder
+    from onepam.search.store import SessionSearchStore
     from onepam.storage.service import StorageService
     from onepam.workflows.store import WorkflowStore
 
@@ -711,6 +1240,7 @@ async def _serve_forever() -> None:
     storage_service = StorageService(root_dir=cfg.storage_dir, crypto=crypto)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.attach_compliance_controls(pack.compliance_controls)
+    search_store: SessionSearchStore | None = None
 
     pool = None
     if cfg.database_url:
@@ -739,6 +1269,16 @@ async def _serve_forever() -> None:
         await storage_service.ensure_schema_and_load()
         await audit_service.ensure_loaded_or_seed()
         await ssh_ca.ensure_loaded()
+        embedder = Qwen3Embedder(
+            base_url=cfg.embed_base_url,
+            model=cfg.embed_model,
+            api_key=cfg.embed_api_key,
+            dimensions=cfg.embed_dimensions,
+        )
+        search_store = SessionSearchStore(database_url=cfg.database_url, embedder=embedder)
+        search_store._pool = pool
+        with contextlib.suppress(Exception):
+            await search_store.ensure_schema()
     else:
         await auth_store.ensure_schema_and_seed(
             bootstrap_username=cfg.bootstrap_admin_username,
@@ -782,6 +1322,7 @@ async def _serve_forever() -> None:
         workflow_store=workflow_store,
         storage_service=storage_service,
         host_key_store=host_key_store,
+        search_store=search_store,
         sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
         production_mode=cfg.production_mode,
     )
@@ -799,8 +1340,4 @@ async def _serve_forever() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(_serve_forever())
-    except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-ssh-gw] Fatal gateway error: {exc}", file=sys.stderr)
-        raise SystemExit(1) from exc
+    asyncio.run(_serve_forever())

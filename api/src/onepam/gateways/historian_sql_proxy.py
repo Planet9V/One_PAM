@@ -15,9 +15,20 @@ from onepam.gateways.historian_connectors import (
     HistorianConnectionError,
     MSSQLHistorianConnector,
     PIWebAPIHistorianConnector,
+    bound_readonly_sql,
 )
 from onepam.gateways.https_ot_proxy import HTTPSProxyBlockedError, validate_ot_proxy_url
 from onepam.koko_bridge.ssh_proxy import parse_host_port
+
+__all__ = [
+    "HistorianQueryIn",
+    "HistorianQueryOut",
+    "HistorianQueryProxy",
+    "HistorianSQLBlockedError",
+    "HistorianSQLGuard",
+    "bound_readonly_sql",
+    "mask_sensitive_rows",
+]
 
 _COMMENT_LINE_RE = re.compile(r"--[^\n]*")
 _COMMENT_BLOCK_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -194,6 +205,7 @@ class HistorianQueryProxy:
                 columns, raw_rows = await self._pg_connector.execute_readonly(
                     dsn=dsn_or_secret,
                     sql=clean_sql,
+                    max_rows=max_rows,
                 )
                 mode = "external-postgres-readonly-tx"
             elif ("pi_web" in engine or "aveva" in engine) and asset.http_url.strip():

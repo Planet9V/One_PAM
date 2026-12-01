@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Eigenia Airlock v1.1.0 E2E", () => {
+test.describe("Eigenia Airlock v2.2.0 E2E", () => {
   test("navigates left-rail multi-page App Router routes cleanly without runtime errors", async ({
     page,
   }) => {
@@ -127,5 +127,40 @@ test.describe("Eigenia Airlock v1.1.0 E2E", () => {
     await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
     await page.getByRole("button", { name: "Sign In" }).click();
     await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
+  });
+
+  test("navigates v2.2.0 admin, approvals, audits, and account pages cleanly", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const serverErrors: string[] = [];
+
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("response", (res) => {
+      if (res.status() >= 500) {
+        serverErrors.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    await page.goto("/login");
+    await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
+
+    const routeChecks: Array<[string, string]> = [
+      ["/admin/assets", "Asset Inventory & ltree Hierarchy Administration"],
+      ["/admin/settings", "Control-Plane Settings, TLS Trust Store & Diagnostics"],
+      ["/approvals", "4-Eyes Approvals & Live OT Session Guard Console"],
+      ["/audits", "Audit Chain Explorer, Compliance Exports & Encrypted Artifacts"],
+      ["/account", "My Account Security (Password, 6-Digit TOTP & FIDO2 Passkeys)"],
+    ];
+
+    for (const [route, expectedHeading] of routeChecks) {
+      await page.goto(route);
+      await expect(page.getByText(expectedHeading)).toBeVisible();
+    }
+
+    expect(pageErrors).toEqual([]);
+    expect(serverErrors).toEqual([]);
   });
 });

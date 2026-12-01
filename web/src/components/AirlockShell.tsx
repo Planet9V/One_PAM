@@ -1,17 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
   Bot,
+  CheckCircle2,
+  ClipboardList,
   Database,
+  FileCheck2,
+  FlaskConical,
   GitBranch,
   KeyRound,
   Kanban,
   Layers,
   LayoutDashboard,
   Lock,
+  LockKeyhole,
   LogIn,
   LogOut,
   Monitor,
@@ -19,27 +24,41 @@ import {
   Network,
   Search,
   Server,
+  Settings,
   Share2,
+  Shield,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
   Terminal,
   UserCheck,
+  UserCog,
+  Users,
 } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
+import { AccountSecurityPanel } from "@/components/AccountSecurityPanel";
 import { AirlockLoginPage } from "@/components/AirlockLoginPage";
+import { ApprovalsLiveConsolePanel } from "@/components/ApprovalsLiveConsolePanel";
+import { AuditsExplorerPanel } from "@/components/AuditsExplorerPanel";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { OtGatewaysPanel } from "@/components/OtGatewaysPanel";
 import { PolicyAclsPanel } from "@/components/PolicyAclsPanel";
+import { RequestsPanel } from "@/components/RequestsPanel";
 import { SectorPacksPanel } from "@/components/SectorPacksPanel";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
-import { AirlockRdpCanvas } from "@/components/shared/AirlockRdpCanvas";
-import { DataState } from "@/components/shared/DataState";
 import { WorkflowBuilderPanel } from "@/components/WorkflowBuilderPanel";
 import { WorkspacePanel } from "@/components/WorkspacePanel";
+import { AdminAssetsPanel } from "@/components/admin/AdminAssetsPanel";
+import { AdminIdentityPanel } from "@/components/admin/AdminIdentityPanel";
+import { AdminSettingsPanel } from "@/components/admin/AdminSettingsPanel";
+import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
+import { AdminVaultPanel } from "@/components/admin/AdminVaultPanel";
+import { AirlockRdpCanvas } from "@/components/shared/AirlockRdpCanvas";
+import { DataState } from "@/components/shared/DataState";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,7 +73,7 @@ import {
   useSectorPacksQuery,
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
-import { createGuestShare, GuestShareStatus } from "@/lib/api";
+import { AuthPrincipal, createGuestShare, GuestShareStatus } from "@/lib/api";
 import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
 export type AirlockSection =
@@ -68,41 +87,259 @@ export type AirlockSection =
   | "workflows"
   | "policies"
   | "sessions"
-  | "sentinel";
+  | "sentinel"
+  | "requests"
+  | "approvals"
+  | "audits"
+  | "admin-assets"
+  | "admin-vault"
+  | "admin-users"
+  | "admin-identity"
+  | "admin-settings"
+  | "account"
+  | "sandbox";
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
+
+const ROLE_PERMISSIONS_FALLBACK: Record<string, string[]> = {
+  SystemAdmin: ["*"],
+  SecurityAuditor: [
+    "sessions:read",
+    "search:query",
+    "audits:read",
+    "audits:export",
+    "graph:read",
+    "sentinel:read",
+    "board:read",
+    "assets:read",
+    "vault:read",
+    "workflows:read",
+    "blueprint:export",
+  ],
+  Approver: [
+    "sessions:read",
+    "search:query",
+    "workflows:read",
+    "jit:decide",
+    "graph:read",
+    "board:read",
+    "assets:read",
+  ],
+  Operator: [
+    "sessions:read",
+    "sessions:connect",
+    "search:query",
+    "jit:request",
+    "sentinel:evaluate",
+    "sentinel:read",
+    "graph:read",
+    "board:read",
+    "assets:read",
+    "workflows:read",
+    "single_use:issue",
+    "single_use:consume",
+  ],
+  ReadOnly: ["sessions:read", "graph:read", "board:read", "assets:read", "workflows:read"],
+};
 
 interface NavItem {
   id: AirlockSection;
   href: string;
-  labelKey:
-    | "tabOverview"
-    | "tabGraph"
-    | "tabOnboarding"
-    | "tabPacks"
-    | "tabWorkspace"
-    | "tabGateways"
-    | "tabIdentity"
-    | "tabWorkflows"
-    | "tabPolicies"
-    | "tabSessions"
-    | "tabSentinel";
+  labelKey: string;
   Icon: React.ComponentType<{ className?: string }>;
+  requiredPermissions?: string[];
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: "overview", href: "/", labelKey: "tabOverview", Icon: LayoutDashboard },
-  { id: "graph", href: "/graph", labelKey: "tabGraph", Icon: GitBranch },
-  { id: "onboarding", href: "/onboarding", labelKey: "tabOnboarding", Icon: Kanban },
-  { id: "packs", href: "/packs", labelKey: "tabPacks", Icon: Layers },
-  { id: "workspace", href: "/workspace", labelKey: "tabWorkspace", Icon: Terminal },
-  { id: "gateways", href: "/gateways", labelKey: "tabGateways", Icon: Network },
-  { id: "identity", href: "/identity", labelKey: "tabIdentity", Icon: KeyRound },
-  { id: "workflows", href: "/workflows", labelKey: "tabWorkflows", Icon: SlidersHorizontal },
-  { id: "policies", href: "/policies", labelKey: "tabPolicies", Icon: ShieldCheck },
-  { id: "sessions", href: "/sessions", labelKey: "tabSessions", Icon: Search },
-  { id: "sentinel", href: "/sentinel", labelKey: "tabSentinel", Icon: Bot },
+interface NavGroup {
+  groupKey: string | null;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    groupKey: "navGroupOperate",
+    items: [
+      { id: "overview", href: "/", labelKey: "tabOverview", Icon: LayoutDashboard },
+      {
+        id: "workspace",
+        href: "/workspace",
+        labelKey: "tabWorkspace",
+        Icon: Terminal,
+        requiredPermissions: ["sessions:connect", "assets:read"],
+      },
+      {
+        id: "requests",
+        href: "/requests",
+        labelKey: "tabRequests",
+        Icon: ClipboardList,
+        requiredPermissions: ["jit:request"],
+      },
+      {
+        id: "gateways",
+        href: "/gateways",
+        labelKey: "tabGateways",
+        Icon: Network,
+        requiredPermissions: ["sessions:connect", "assets:read"],
+      },
+    ],
+  },
+  {
+    groupKey: "navGroupMonitor",
+    items: [
+      {
+        id: "approvals",
+        href: "/approvals",
+        labelKey: "tabApprovals",
+        Icon: CheckCircle2,
+        requiredPermissions: ["jit:decide", "sessions:read"],
+      },
+      {
+        id: "sessions",
+        href: "/sessions",
+        labelKey: "tabSessions",
+        Icon: Search,
+        requiredPermissions: ["sessions:read"],
+      },
+      {
+        id: "audits",
+        href: "/audits",
+        labelKey: "tabAudits",
+        Icon: FileCheck2,
+        requiredPermissions: ["audits:read"],
+      },
+    ],
+  },
+  {
+    groupKey: "navGroupGovern",
+    items: [
+      {
+        id: "graph",
+        href: "/graph",
+        labelKey: "tabGraph",
+        Icon: GitBranch,
+        requiredPermissions: ["graph:read"],
+      },
+      {
+        id: "onboarding",
+        href: "/onboarding",
+        labelKey: "tabOnboarding",
+        Icon: Kanban,
+        requiredPermissions: ["board:read"],
+      },
+      {
+        id: "workflows",
+        href: "/workflows",
+        labelKey: "tabWorkflows",
+        Icon: SlidersHorizontal,
+        requiredPermissions: ["workflows:read"],
+      },
+      {
+        id: "policies",
+        href: "/policies",
+        labelKey: "tabPolicies",
+        Icon: ShieldCheck,
+        requiredPermissions: ["assets:read"],
+      },
+      {
+        id: "packs",
+        href: "/packs",
+        labelKey: "tabPacks",
+        Icon: Layers,
+        requiredPermissions: ["assets:read"],
+      },
+      {
+        id: "sentinel",
+        href: "/sentinel",
+        labelKey: "tabSentinel",
+        Icon: Bot,
+        requiredPermissions: ["sentinel:read"],
+      },
+      {
+        id: "identity",
+        href: "/identity",
+        labelKey: "tabIdentity",
+        Icon: KeyRound,
+        requiredPermissions: ["auth:manage"],
+      },
+    ],
+  },
+  {
+    groupKey: "navGroupAdmin",
+    items: [
+      {
+        id: "admin-assets",
+        href: "/admin/assets",
+        labelKey: "tabAdminAssets",
+        Icon: Server,
+        requiredPermissions: ["assets:write"],
+      },
+      {
+        id: "admin-vault",
+        href: "/admin/vault",
+        labelKey: "tabAdminVault",
+        Icon: LockKeyhole,
+        requiredPermissions: ["vault:read", "vault:write"],
+      },
+      {
+        id: "admin-users",
+        href: "/admin/users",
+        labelKey: "tabAdminUsers",
+        Icon: Users,
+        requiredPermissions: ["auth:manage"],
+      },
+      {
+        id: "admin-identity",
+        href: "/admin/identity",
+        labelKey: "tabAdminIdentity",
+        Icon: Shield,
+        requiredPermissions: ["auth:manage"],
+      },
+      {
+        id: "admin-settings",
+        href: "/admin/settings",
+        labelKey: "tabAdminSettings",
+        Icon: Settings,
+        requiredPermissions: ["auth:manage"],
+      },
+    ],
+  },
+  {
+    groupKey: null,
+    items: [
+      { id: "account", href: "/account", labelKey: "tabAccount", Icon: UserCog },
+      {
+        id: "sandbox",
+        href: "/sandbox",
+        labelKey: "tabSandbox",
+        Icon: FlaskConical,
+        requiredPermissions: ["sentinel:evaluate", "sentinel:read"],
+      },
+    ],
+  },
 ];
+
+function isNavItemAllowed(
+  item: NavItem,
+  principal: AuthPrincipal | null,
+  productionMode: boolean
+): boolean {
+  if (item.id === "sandbox" && productionMode) {
+    return false;
+  }
+  if (!principal?.authenticated || principal.role === "SystemAdmin") {
+    return true;
+  }
+  const perms = new Set(
+    principal.permissions ?? ROLE_PERMISSIONS_FALLBACK[principal.role] ?? []
+  );
+  if (perms.has("*")) {
+    return true;
+  }
+  if (!item.requiredPermissions || item.requiredPermissions.length === 0) {
+    return true;
+  }
+  return item.requiredPermissions.some((p) => perms.has(p));
+}
 
 export function AirlockShell({ activeSection = "overview" }: { activeSection?: AirlockSection }) {
   const { loading, requiresSignIn } = useAuth();
@@ -172,7 +409,7 @@ function SessionsRdpAndShareToolbox() {
               </Button>
             </div>
             <CardDescription>
-              Zero-client Guacamole WebSocket tunnel guarded by AssetAccess & Clipboard ACLs.
+              Zero-client Guacamole WebSocket tunnel guarded by AssetAccess &amp; Clipboard ACLs.
             </CardDescription>
           </CardHeader>
           {rdpOpen && (
@@ -243,6 +480,52 @@ function SessionsRdpAndShareToolbox() {
   );
 }
 
+function GraphDataSection({
+  selectedNodeId,
+  onSelectNode,
+}: {
+  selectedNodeId: string | null;
+  onSelectNode: (id: string | null) => void;
+}) {
+  const topologyQuery = useTopologyQuery();
+  return (
+    <DataState
+      isLoading={topologyQuery.isLoading}
+      error={topologyQuery.error}
+      onRetry={() => topologyQuery.refetch()}
+    >
+      <AccessPathsPreview
+        topology={topologyQuery.data ?? null}
+        selectedNodeId={selectedNodeId}
+        onSelectNode={onSelectNode}
+      />
+    </DataState>
+  );
+}
+
+function BoardDataSection({
+  selectedNodeId,
+  onSelectNode,
+}: {
+  selectedNodeId: string | null;
+  onSelectNode: (id: string | null) => void;
+}) {
+  const boardQuery = useBoardBlueprintQuery();
+  return (
+    <DataState
+      isLoading={boardQuery.isLoading}
+      error={boardQuery.error}
+      onRetry={() => boardQuery.refetch()}
+    >
+      <OnboardingKanbanBoard
+        blueprint={boardQuery.data ?? null}
+        selectedGraphNodeId={selectedNodeId}
+        onSelectGraphNode={onSelectNode}
+      />
+    </DataState>
+  );
+}
+
 function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSection }) {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -252,58 +535,77 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   const healthQuery = useHealthQuery();
   const metaQuery = useMetaQuery();
   const packsQuery = useSectorPacksQuery();
-  const topologyQuery = useTopologyQuery();
-  const boardQuery = useBoardBlueprintQuery();
 
   const health = healthQuery.data ?? null;
   const meta = metaQuery.data ?? null;
   const overallOk = health?.status === "ok";
+  const productionMode = Boolean(meta?.production_mode);
 
-  const renderGraph = () => (
-    <DataState
-      isLoading={topologyQuery.isLoading}
-      error={topologyQuery.error}
-      onRetry={() => topologyQuery.refetch()}
-    >
-      <AccessPathsPreview
-        topology={topologyQuery.data ?? null}
-        selectedNodeId={selectedGraphNodeId}
-        onSelectNode={setSelectedGraphNodeId}
-      />
-    </DataState>
+  const visibleNavGroups = useMemo(
+    () =>
+      NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => isNavItemAllowed(item, principal, productionMode)),
+      })).filter((group) => group.items.length > 0),
+    [principal, productionMode]
   );
 
-  const renderBoard = () => (
-    <DataState
-      isLoading={boardQuery.isLoading}
-      error={boardQuery.error}
-      onRetry={() => boardQuery.refetch()}
-    >
-      <OnboardingKanbanBoard
-        blueprint={boardQuery.data ?? null}
-        selectedGraphNodeId={selectedGraphNodeId}
-        onSelectGraphNode={setSelectedGraphNodeId}
-      />
-    </DataState>
+  const allVisibleNavItems = useMemo(
+    () => visibleNavGroups.flatMap((group) => group.items),
+    [visibleNavGroups]
   );
+
+  const activeItemMeta = useMemo(
+    () => NAV_GROUPS.flatMap((g) => g.items).find((item) => item.id === activeSection),
+    [activeSection]
+  );
+  const canViewActiveSection = activeItemMeta
+    ? isNavItemAllowed(activeItemMeta, principal, productionMode)
+    : true;
 
   const renderSectionContent = () => {
+    if (!canViewActiveSection) {
+      return (
+        <Alert variant="destructive">
+          <AlertTitle>Insufficient RBAC permissions</AlertTitle>
+          <AlertDescription>
+            Role <strong>{principal?.role || "Operator"}</strong> does not have permission to access
+            this section.
+          </AlertDescription>
+        </Alert>
+      );
+    }
+
     switch (activeSection) {
       case "graph":
         return (
           <div className="flex flex-col gap-6">
-            {renderGraph()}
+            <GraphDataSection
+              selectedNodeId={selectedGraphNodeId}
+              onSelectNode={setSelectedGraphNodeId}
+            />
             <WorkflowBuilderPanel />
           </div>
         );
       case "onboarding":
-        return renderBoard();
+        return (
+          <BoardDataSection
+            selectedNodeId={selectedGraphNodeId}
+            onSelectNode={setSelectedGraphNodeId}
+          />
+        );
       case "packs":
         return <SectorPacksPanel />;
       case "workspace":
         return <WorkspacePanel />;
+      case "requests":
+        return <RequestsPanel />;
       case "gateways":
         return <OtGatewaysPanel />;
+      case "approvals":
+        return <ApprovalsLiveConsolePanel />;
+      case "audits":
+        return <AuditsExplorerPanel />;
       case "identity":
         return <IdentityAuthPanel />;
       case "workflows":
@@ -320,15 +622,35 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       case "sentinel":
         return (
           <div className="flex flex-col gap-6">
-            <SentinelSandbox />
+            <SentinelSandbox mode="sentinel" />
             <ComplianceMcpPanel />
           </div>
         );
+      case "sandbox":
+        return <SentinelSandbox mode="sandbox" />;
+      case "admin-assets":
+        return <AdminAssetsPanel />;
+      case "admin-vault":
+        return <AdminVaultPanel />;
+      case "admin-users":
+        return <AdminUsersPanel />;
+      case "admin-identity":
+        return <AdminIdentityPanel />;
+      case "admin-settings":
+        return <AdminSettingsPanel />;
+      case "account":
+        return <AccountSecurityPanel />;
       default:
         return (
           <div className="flex flex-col gap-6">
-            {renderGraph()}
-            {renderBoard()}
+            <GraphDataSection
+              selectedNodeId={selectedGraphNodeId}
+              onSelectNode={setSelectedGraphNodeId}
+            />
+            <BoardDataSection
+              selectedNodeId={selectedGraphNodeId}
+              onSelectNode={setSelectedGraphNodeId}
+            />
             <SessionSearchPanel />
           </div>
         );
@@ -338,7 +660,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   return (
     <div className="flex min-h-screen bg-canvas text-primary">
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-hairline bg-surface p-4 lg:flex">
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-5">
           <div className="flex items-center gap-3">
             <div className="flex size-9 items-center justify-center rounded-md bg-action text-white">
               <Lock className="size-4" />
@@ -346,29 +668,38 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             <div className="flex flex-col">
               <span className="text-sm font-semibold tracking-tight">{t("brand")}</span>
               <span className="text-[11px] text-muted">
-                {meta ? `v${meta.version}` : "v2.0.0"} · {t("singleTenantBadge")}
+                {meta ? `v${meta.version}` : "v2.2.0"} · {t("singleTenantBadge")}
               </span>
             </div>
           </div>
 
-          <nav aria-label="Primary" className="flex flex-col gap-1">
-            {NAV_ITEMS.map(({ id, href, labelKey, Icon }) => {
-              const active = activeSection === id;
-              return (
-                <Link
-                  key={id}
-                  href={href}
-                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-action text-white"
-                      : "text-secondary hover:bg-subtle hover:text-primary"
-                  }`}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <span>{t(labelKey)}</span>
-                </Link>
-              );
-            })}
+          <nav aria-label="Primary" className="flex flex-col gap-4">
+            {visibleNavGroups.map((group, idx) => (
+              <div key={group.groupKey ?? `utility-${idx}`} className="flex flex-col gap-1">
+                {group.groupKey && (
+                  <span className="px-3 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    {t(group.groupKey)}
+                  </span>
+                )}
+                {group.items.map(({ id, href, labelKey, Icon }) => {
+                  const active = activeSection === id;
+                  return (
+                    <Link
+                      key={id}
+                      href={href}
+                      className={`flex items-center gap-2.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-action text-white"
+                          : "text-secondary hover:bg-subtle hover:text-primary"
+                      }`}
+                    >
+                      <Icon className="size-4 shrink-0" />
+                      <span>{t(labelKey)}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 
@@ -410,10 +741,12 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             <div className="flex flex-wrap items-center gap-2">
               {principal?.authenticated ? (
                 <div className="flex items-center gap-1.5">
-                  <Badge variant="success">
-                    <UserCheck className="mr-1 size-3" />
-                    {principal.username} ({principal.role})
-                  </Badge>
+                  <Link href="/account">
+                    <Badge variant="success">
+                      <UserCheck className="mr-1 size-3" />
+                      {principal.username} ({principal.role})
+                    </Badge>
+                  </Link>
                   <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>
                     <LogOut className="size-3.5" data-icon="inline-start" />
                     {t("signOut")}
@@ -434,7 +767,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             aria-label="Mobile Navigation"
             className="flex gap-1 overflow-x-auto border-t border-hairline px-4 py-2 lg:hidden"
           >
-            {NAV_ITEMS.map(({ id, href, labelKey }) => (
+            {allVisibleNavItems.map(({ id, href, labelKey }) => (
               <Link
                 key={id}
                 href={href}

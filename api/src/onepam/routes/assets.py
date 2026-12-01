@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+import secrets
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
-from onepam.accounts.drivers import OpenBaoDynamicDBDriver
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
+
+from onepam.accounts.drivers import OpenBaoDynamicDBDriver, select_rotation_driver
 from onepam.accounts.rotator import RotationJobOut
 from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUseTokenOut
 from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
@@ -40,6 +46,54 @@ class GuestShareJoinIn(BaseModel):
     verification_code: str
 
 
+class AssetNodeIn(BaseModel):
+    """Payload creating a PostgreSQL ``ltree`` organizational node."""
+
+    id: str = ""
+    name: str = Field(min_length=1, max_length=128)
+    path: str = Field(min_length=1, max_length=256)
+    zone: str = Field(min_length=1, max_length=64)
+
+
+class AssetNodeUpdateIn(BaseModel):
+    """Payload partially updating an ``ltree`` organizational node."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    path: str | None = Field(default=None, min_length=1, max_length=256)
+    zone: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class AssetUpdateIn(BaseModel):
+    """Partial asset update payload exposing all 9 v2.1 OT fields."""
+
+    node_id: str | None = None
+    name: str | None = None
+    address: str | None = None
+    zone: str | None = None
+    gateway: str | None = None
+    protocols: list[str] | None = None
+    platform: str | None = None
+    criticality: int | None = Field(default=None, ge=0, le=100)
+    read_only: bool | None = None
+    http_url: str | None = None
+    serial_host: str | None = None
+    serial_port: int | None = None
+    historian_engine: str | None = None
+    historian_dsn_ref: str | None = None
+    ssh_host_key_fingerprint: str | None = None
+    rotation_protocol: str | None = None
+    rotation_meta: dict[str, Any] | None = None
+
+
+class AccountUpdateIn(BaseModel):
+    """Partial update payload for a vaulted privileged target account."""
+
+    secret: str | None = None
+    privileged: bool | None = None
+    auto_rotate_after_use: bool | None = None
+    rotation_pending: bool | None = None
+
+
 @router.get(
     "/assets/tree",
     response_model=list[AssetTreeNode],
@@ -48,6 +102,88 @@ class GuestShareJoinIn(BaseModel):
 async def get_asset_tree(state: StateDep) -> list[AssetTreeNode]:
     """Return PostgreSQL ``ltree`` organizational asset hierarchy nodes."""
     return state.asset_store.list_tree()
+
+
+@router.post(
+    "/assets/nodes",
+    response_model=AssetTreeNode,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def create_asset_node(payload: AssetNodeIn, state: StateDep) -> AssetTreeNode:
+    """Create a PostgreSQL ``ltree`` organizational tree node."""
+    try:
+        node = await state.asset_store.upsert_node(
+            AssetTreeNode(
+                id=payload.id,
+                name=payload.name,
+                path=payload.path,
+                zone=payload.zone,
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_node_upsert:{node.id}"
+    )
+    return node
+
+
+@router.patch(
+    "/assets/nodes/{node_id}",
+    response_model=AssetTreeNode,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def update_asset_node(
+    node_id: str, payload: AssetNodeUpdateIn, state: StateDep
+) -> AssetTreeNode:
+    """Update a PostgreSQL ``ltree`` organizational tree node."""
+    existing = state.asset_store.get_node(node_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"Asset node '{node_id}' not found")
+    updated_node = existing.model_copy(
+        update={k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    )
+    try:
+        saved = await state.asset_store.upsert_node(updated_node)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_node_upsert:{saved.id}"
+    )
+    return saved
+
+
+@router.delete(
+    "/assets/nodes/{node_id}",
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def delete_asset_node(node_id: str, state: StateDep) -> dict[str, object]:
+    """Delete an ``ltree`` node and cascade-remove its child assets."""
+    deleted = await state.asset_store.delete_node(node_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Asset node '{node_id}' not found")
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_node_delete:{node_id}"
+    )
+    return {"deleted": True, "id": node_id}
 
 
 @router.get(
@@ -84,6 +220,96 @@ async def create_asset(payload: AssetOut, state: StateDep) -> AssetOut:
     return created
 
 
+@router.patch(
+    "/assets/{asset_id}",
+    response_model=AssetOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def update_asset(
+    asset_id: str, payload: AssetUpdateIn, state: StateDep
+) -> AssetOut:
+    """Update a protected asset (including all 9 v2.1 OT fields) and refresh the graph."""
+    existing = state.asset_store.get_asset(asset_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"Asset '{asset_id}' not found")
+    merged = existing.model_copy(
+        update={k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    )
+    saved = await state.asset_store.create_asset(merged)
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_upsert:{saved.id}"
+    )
+    return saved
+
+
+@router.delete(
+    "/assets/{asset_id}",
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def delete_asset(asset_id: str, state: StateDep) -> dict[str, object]:
+    """Delete a protected asset and trigger privilege-graph re-materialization."""
+    deleted = await state.asset_store.delete_asset(asset_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Asset '{asset_id}' not found")
+    state.graph_engine.materialize_from_stores(
+        asset_store=state.asset_store,
+        vault_store=state.vault_store,
+        policy_store=state.policy_store,
+        workflow_store=state.workflow_store,
+    )
+    await publish_graph_invalidation(
+        state.settings.redis_url, reason=f"asset_delete:{asset_id}"
+    )
+    return {"deleted": True, "id": asset_id}
+
+
+@router.get(
+    "/assets/{asset_id}/connect-profile",
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def get_asset_connect_profile(
+    asset_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Return sanitized operator connection metadata without requiring ``vault:read``."""
+    asset = state.asset_store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=f"Asset '{asset_id}' not found")
+    if (
+        principal.authenticated
+        and not has_permission(principal.role, "*")
+        and "*" not in principal.zones
+        and asset.zone not in principal.zones
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Role '{principal.role}' not permitted in zone '{asset.zone}'",
+        )
+    accounts = await state.vault_store.list_accounts_async(asset_id=asset_id)
+    default_proto = asset.protocols[0] if asset.protocols else "SSH/SFTP"
+    return {
+        "asset_id": asset.id,
+        "zone": asset.zone,
+        "protocols": list(asset.protocols),
+        "accounts": [
+            {
+                "id": acc.id,
+                "username": acc.username,
+                "protocol": default_proto,
+                "rotation_pending": acc.rotation_pending,
+            }
+            for acc in accounts
+        ],
+    }
+
+
 @router.get(
     "/vault/accounts",
     response_model=list[AccountRecordOut],
@@ -111,6 +337,126 @@ async def upsert_vault_account(
         return await state.vault_store.upsert_account(payload)
     except VaultUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/vault/accounts/{account_id}",
+    response_model=AccountRecordOut,
+    dependencies=[Depends(require_permission("vault:write"))],
+)
+async def update_vault_account(
+    account_id: str,
+    payload: AccountUpdateIn,
+    state: StateDep,
+) -> AccountRecordOut:
+    """Update metadata or secret for an existing vaulted privileged account."""
+    try:
+        updated = await state.vault_store.update_account(
+            account_id,
+            secret=payload.secret,
+            privileged=payload.privileged,
+            auto_rotate_after_use=payload.auto_rotate_after_use,
+            rotation_pending=payload.rotation_pending,
+        )
+    except VaultUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Vaulted account '{account_id}' not found")
+    return updated
+
+
+@router.delete(
+    "/vault/accounts/{account_id}",
+    dependencies=[Depends(require_permission("vault:write"))],
+)
+async def delete_vault_account(account_id: str, state: StateDep) -> dict[str, object]:
+    """Delete a vaulted account from memory and PG18 ``pam_accounts``."""
+    deleted = await state.vault_store.delete_account(account_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Vaulted account '{account_id}' not found")
+    return {"deleted": True, "id": account_id}
+
+
+@router.post(
+    "/vault/accounts/{account_id}/rotate",
+    dependencies=[Depends(require_permission("vault:rotate"))],
+)
+async def rotate_vault_account_now(
+    account_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Immediately rotate a single vaulted account credential using its target driver."""
+    account = await state.vault_store.get_account(account_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail=f"Vaulted account '{account_id}' not found")
+    asset = state.asset_store.get_asset(account.asset_id)
+    ssh_ca = state.ssh_ca or state.single_use.ssh_ca
+    driver = select_rotation_driver(
+        account=account,
+        vault_store=state.vault_store,
+        ssh_ca=ssh_ca,
+        postgres_target_dsn=state.settings.postgres_target_dsn,
+        asset=asset,
+        verify_ssl=state.settings.verify_ssl,
+        production_mode=state.settings.production_mode,
+    )
+    job_id = f"rot_{uuid.uuid4().hex[:12]}"
+    created_ts = datetime.now(UTC).isoformat()
+    new_secret = f"Rot!{secrets.token_urlsafe(18)}"
+    try:
+        driver_meta = await driver.rotate(account, new_secret)
+    except Exception as exc:  # noqa: BLE001
+        job = RotationJobOut(
+            job_id=job_id,
+            account_id=account.id,
+            asset_id=account.asset_id,
+            driver_used=driver.driver_name,
+            status="failed",
+            attempts=1,
+            last_error=str(exc),
+            created_at=created_ts,
+            completed_at=datetime.now(UTC).isoformat(),
+        )
+        state.rotator._jobs.insert(0, job)
+        await state.rotator._persist_job(job)
+        raise HTTPException(status_code=502, detail=f"Rotation failed: {exc}") from exc
+
+    job = RotationJobOut(
+        job_id=job_id,
+        account_id=account.id,
+        asset_id=account.asset_id,
+        driver_used=driver.driver_name,
+        status="completed",
+        attempts=1,
+        last_error="",
+        created_at=created_ts,
+        completed_at=datetime.now(UTC).isoformat(),
+    )
+    state.rotator._jobs.insert(0, job)
+    await state.rotator._persist_job(job)
+    updated_account = await state.vault_store.get_account(account_id) or account
+    await state.audit_service.record_event(
+        event_category="vault",
+        actor=principal.username,
+        zone=asset.zone if asset is not None else "eu-prod",
+        action="credential_rotated",
+        target=account.id,
+        payload={
+            "job_id": job_id,
+            "asset_id": account.asset_id,
+            "driver_used": driver.driver_name,
+            "driver_meta": driver_meta,
+        },
+    )
+    return {
+        **job.model_dump(),
+        "rotated": True,
+        "account": updated_account.model_dump(),
+        "driver_used": driver.driver_name,
+        "driver_meta": driver_meta,
+        "job": job.model_dump(),
+    }
 
 
 @router.post(
@@ -192,6 +538,31 @@ async def issue_guest_share(
         vendor_email=payload.vendor_email,
         ttl_seconds=payload.ttl_seconds,
     )
+
+
+@router.get(
+    "/single-use/shares",
+    response_model=list[GuestShareOut],
+    dependencies=[Depends(require_permission("single_use:issue"))],
+)
+async def list_guest_shares(
+    state: StateDep,
+    principal: PrincipalDep,
+) -> list[GuestShareOut]:
+    """List active and recent guest/vendor shares, masking PINs for non-owners/non-admins."""
+    is_admin = has_permission(principal.role, "*")
+    shares = sorted(
+        state.single_use._shares.values(),
+        key=lambda s: s.expires_at,
+        reverse=True,
+    )
+    out: list[GuestShareOut] = []
+    for share in shares:
+        if is_admin or share.host_username == principal.username:
+            out.append(share)
+        else:
+            out.append(share.model_copy(update={"verification_code": "***"}))
+    return out
 
 
 @router.get("/single-use/shares/{share_id}")
@@ -297,6 +668,37 @@ async def issue_dynamic_db_lease(
 async def list_stored_files(state: StateDep) -> list[StoredFileOut]:
     """List encrypted session replay and file transfer artifacts."""
     return state.storage_service.list_files()
+
+
+@router.get(
+    "/storage/files/{object_key:path}/download",
+    dependencies=[Depends(require_permission("sessions:read"))],
+)
+async def download_stored_file(object_key: str, state: StateDep) -> Response:
+    """Decrypt, SHA-256 verify, and stream a stored recording or SFTP artifact."""
+    try:
+        state.storage_service._safe_local_path(object_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    try:
+        raw = await state.storage_service.get_bytes_async(object_key)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        detail = str(exc)
+        status_code = 400 if "traversal" in detail.lower() else 500
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+
+    meta = state.storage_service._index.get(object_key)
+    media_type = meta.content_type if meta is not None else "application/octet-stream"
+    raw_name = Path(object_key).name or "download.bin"
+    safe_name = raw_name.replace('"', "").replace("\r", "").replace("\n", "")
+    return Response(
+        content=raw,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
 
 
 @router.get(

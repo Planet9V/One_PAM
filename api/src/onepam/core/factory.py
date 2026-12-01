@@ -26,6 +26,7 @@ from onepam.auth.totp import ReplayGuardedTOTP
 from onepam.board.store import BoardStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.runtime_settings import RuntimeSettingsStore
 from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
 from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
@@ -39,6 +40,7 @@ from onepam.mcp.oauth import MCPOAuthManager
 from onepam.packs.loader import build_sentinel_profile, load_sector_pack
 from onepam.policies.store import PolicyStore
 from onepam.routes import (
+    admin_router,
     assets_router,
     audits_router,
     auth_router,
@@ -55,6 +57,7 @@ from onepam.routes import (
     search_router,
     sentinel_router,
     sessions_router,
+    setup_router,
     system_router,
     terminal_ws_router,
     workflows_router,
@@ -187,6 +190,7 @@ def create_app(
     operator_copilot = OperatorCopilot()
     mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
     policy_store = PolicyStore()
+    runtime_settings = RuntimeSettingsStore(crypto=crypto)
     telemetry_shipper = build_telemetry_shipper(cfg)
     ticket_provider = build_ticket_provider(cfg)
     audit_service = AuditChainService(signing_key=cfg.master_key)
@@ -271,6 +275,7 @@ def create_app(
             sequence_monitor.vector_guard.attach_pool(pool)
             operator_copilot.attach_pool(pool)
             host_key_store.attach_pool(pool)
+            runtime_settings.attach_pool(pool)
 
             try:
                 from onepam.routes.packs import load_persisted_sector_pack
@@ -302,6 +307,7 @@ def create_app(
                 )
 
         startup_steps = (
+            ("runtime_settings", runtime_settings.ensure_schema_and_load(cfg)),
             (
                 "auth_store",
                 auth_store.ensure_schema_and_seed(
@@ -327,7 +333,14 @@ def create_app(
         )
         for step_name, coro in startup_steps:
             try:
-                await coro
+                res = await coro
+                if step_name == "runtime_settings" and isinstance(res, list) and res:
+                    await runtime_settings.apply_hot_reload(
+                        _app.state.airlock,
+                        res,
+                        app=_app,
+                        start_shipper=False,
+                    )
             except Exception as exc:  # noqa: BLE001
                 print(
                     f"[onepam-api] Startup {step_name} skipped: {exc}",
@@ -427,6 +440,9 @@ def create_app(
         https_ot_proxy=https_ot_proxy,
         native_ssh_gateway=native_ssh_gateway,
         historian_proxy=historian_proxy,
+        runtime_settings=runtime_settings,
+        host_key_store=host_key_store,
+        ssh_ca=ssh_ca,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -436,10 +452,17 @@ def create_app(
         allow_origins=cfg.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Requested-With",
+            "X-Airlock-Bootstrap-Token",
+        ],
     )
 
     app.include_router(system_router)
+    app.include_router(setup_router)
+    app.include_router(admin_router)
     app.include_router(auth_router)
     app.include_router(assets_router)
     app.include_router(koko_router)

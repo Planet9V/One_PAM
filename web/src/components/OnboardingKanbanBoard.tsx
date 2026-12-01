@@ -80,6 +80,7 @@ export function OnboardingKanbanBoard({
   const [importOpen, setImportOpen] = useState(false);
   const [importJson, setImportJson] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [vendorPassCard, setVendorPassCard] = useState<BoardCard | null>(null);
@@ -179,6 +180,7 @@ export function OnboardingKanbanBoard({
 
   const handleExportBlueprint = async () => {
     setExporting(true);
+    setExportError(null);
     try {
       const bundle = await exportClientBlueprint();
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
@@ -190,6 +192,8 @@ export function OnboardingKanbanBoard({
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Failed to export blueprint");
     } finally {
       setExporting(false);
     }
@@ -276,6 +280,17 @@ export function OnboardingKanbanBoard({
       }
       toolbarExtra={toolbarExtra}
     >
+      {(exportError || upsertCard.error || deleteCard.error || resetBoard.error) && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {exportError ||
+              (upsertCard.error instanceof Error ? upsertCard.error.message : null) ||
+              (deleteCard.error instanceof Error ? deleteCard.error.message : null) ||
+              (resetBoard.error instanceof Error ? resetBoard.error.message : null) ||
+              "Kanban operation failed."}
+          </AlertDescription>
+        </Alert>
+      )}
       {selectedCard && activeLinks.length > 0 && (
         <div className="flex flex-col gap-2 rounded-md border border-dutchOrange/40 bg-subtle p-3">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
@@ -360,8 +375,7 @@ export function OnboardingKanbanBoard({
                     return (
                       <div
                         key={card.id}
-                        onClick={() => handleCardClick(card)}
-                        className={`flex cursor-pointer flex-col gap-2 rounded-md border bg-surface p-3 transition-all ${
+                        className={`flex flex-col gap-2 rounded-md border bg-surface p-3 transition-all ${
                           isSelected || matchesGraph
                             ? "border-dutchOrange shadow-card ring-1 ring-dutchOrange/60"
                             : isLinked
@@ -370,23 +384,27 @@ export function OnboardingKanbanBoard({
                         } ${isDimmed ? "opacity-40" : "opacity-100"}`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-xs font-semibold leading-snug text-primary">
-                            {card.title}
-                          </span>
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditCardModal(card);
-                            }}
+                            onClick={() => handleCardClick(card)}
+                            className="flex flex-1 flex-col gap-1.5 text-left"
+                          >
+                            <span className="text-xs font-semibold leading-snug text-primary">
+                              {card.title}
+                            </span>
+                            <span className="text-[11px] leading-snug text-secondary">
+                              {card.subtitle}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditCardModal(card)}
                             aria-label={t("editCard")}
                             className="rounded p-1 text-muted hover:bg-subtle hover:text-primary"
                           >
                             <Pencil className="size-3" />
                           </button>
                         </div>
-
-                        <p className="text-[11px] leading-snug text-secondary">{card.subtitle}</p>
 
                         <div className="flex flex-wrap gap-1">
                           <CardStatusBadge status={card.status} />
@@ -407,8 +425,7 @@ export function OnboardingKanbanBoard({
                               size="sm"
                               variant="outline"
                               className="h-7 justify-center text-[11px]"
-                              onClick={(e) => {
-                                e.stopPropagation();
+                              onClick={() => {
                                 setVendorPassCard(card);
                                 setIssuedVendorPass(null);
                                 setVendorPassError(null);

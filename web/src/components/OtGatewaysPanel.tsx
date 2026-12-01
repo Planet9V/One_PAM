@@ -50,7 +50,18 @@ export function OtGatewaysPanel() {
     if (assets.length > 0 && !assets.some((a) => a.id === selectedAssetId)) {
       setSelectedAssetId(assets[0].id);
     }
-  }, [assets, selectedAssetId]);
+    if (assets.length > 0 && !assets.some((a) => a.id === serialAssetId)) {
+      const serialCandidate =
+        assets.find((a) => a.protocols.some((p) => p.toLowerCase().includes("serial"))) ?? assets[0];
+      setSerialAssetId(serialCandidate.id);
+      setSerialZone(serialCandidate.zone);
+    }
+    if (assets.length > 0 && !assets.some((a) => a.id === portalAssetId)) {
+      const httpCandidate =
+        assets.find((a) => a.protocols.some((p) => p.toLowerCase().includes("http"))) ?? assets[0];
+      setPortalAssetId(httpCandidate.id);
+    }
+  }, [assets, selectedAssetId, serialAssetId, portalAssetId]);
 
   useEffect(() => {
     return () => {
@@ -191,6 +202,17 @@ export function OtGatewaysPanel() {
           )}
         </DataState>
 
+        <DataState
+          isLoading={haQuery.isLoading || assetsQuery.isLoading}
+          error={haQuery.error || assetsQuery.error}
+          onRetry={() => {
+            void haQuery.refetch();
+            void assetsQuery.refetch();
+          }}
+        >
+          <div />
+        </DataState>
+
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="flex flex-col gap-3 rounded-md border border-hairline bg-subtle p-4 lg:col-span-7">
             <div className="flex items-center justify-between gap-2">
@@ -313,12 +335,25 @@ export function OtGatewaysPanel() {
                 </Button>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <Input
+                <Select
                   value={serialAssetId}
-                  onChange={(e) => setSerialAssetId(e.target.value)}
-                  placeholder="ast:sel-451-relay"
-                  className="font-mono text-xs"
-                />
+                  onValueChange={(val) => {
+                    setSerialAssetId(val);
+                    const match = assets.find((a) => a.id === val);
+                    if (match) setSerialZone(match.zone);
+                  }}
+                >
+                  <SelectTrigger aria-label="Serial Target Asset">
+                    <SelectValue placeholder="Select Serial Asset" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {assets.map((asset) => (
+                      <SelectItem key={asset.id} value={asset.id}>
+                        {asset.name} ({asset.id})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input
                   value={serialZone}
                   onChange={(e) => setSerialZone(e.target.value)}
@@ -353,12 +388,18 @@ export function OtGatewaysPanel() {
                 <Badge variant="info">SSRF + SIS Locked</Badge>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <Input
-                  value={portalAssetId}
-                  onChange={(e) => setPortalAssetId(e.target.value)}
-                  placeholder="ast:derms-solar"
-                  className="font-mono text-xs"
-                />
+                <Select value={portalAssetId} onValueChange={setPortalAssetId}>
+                  <SelectTrigger aria-label="HTTPS OT Portal Asset">
+                    <SelectValue placeholder="Select OT Web Asset" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {assets.map((asset) => (
+                      <SelectItem key={asset.id} value={asset.id}>
+                        {asset.name} ({asset.id})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input
                   value={portalSubpath}
                   onChange={(e) => setPortalSubpath(e.target.value)}

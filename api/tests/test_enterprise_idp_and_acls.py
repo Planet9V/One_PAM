@@ -10,7 +10,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from authlib.jose import JsonWebKey, jwt
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
@@ -19,6 +18,8 @@ from fastapi.testclient import TestClient
 from fido2 import cbor
 from fido2.cose import ES256
 from fido2.webauthn import AuthenticatorData, CollectedClientData
+from joserfc import jwt
+from joserfc.jwk import RSAKey
 from lxml import etree
 from signxml import XMLSigner
 
@@ -182,7 +183,7 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
             assert acc.status_code == 200
             assert acc.json()["status"] == "authenticated"
 
-        # 3. OIDC PKCE + real JWKS signature verification (authlib) with pinned IdP endpoints
+        # 3. OIDC PKCE + real JWKS signature verification (joserfc) with pinned IdP endpoints
         client.cookies.clear()
         oidc_pin = client.post(
             "/api/v1/auth/providers",
@@ -199,9 +200,8 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
             },
         )
         assert oidc_pin.status_code == 200
-        rsa_key = JsonWebKey.generate_key("RSA", 2048, is_private=True)
-        pub_jwk = rsa_key.as_dict(is_private=False)
-        pub_jwk["kid"] = "test-kid-1"
+        rsa_key = RSAKey.generate_key(2048, parameters={"kid": "test-kid-1"})
+        pub_jwk = rsa_key.as_dict(private=False)
         id_tok = jwt.encode(
             {"alg": "RS256", "kid": "test-kid-1"},
             {
@@ -212,7 +212,7 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
                 "aud": "eigenia-airlock-sp",
             },
             rsa_key,
-        ).decode("utf-8")
+        )
 
         fake_http = MagicMock()
         fake_http.__aenter__ = AsyncMock(return_value=fake_http)

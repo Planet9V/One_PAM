@@ -14,12 +14,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pyotp
 import pytest
-from authlib.jose import JsonWebKey, jwt
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
+from joserfc import jwt
+from joserfc.jwk import RSAKey
 from lxml import etree
 from signxml import XMLSigner
 
@@ -188,9 +189,8 @@ def test_p0_1_saml_rejects_caller_cert_and_requires_pinned_cfg() -> None:
 @pytest.mark.asyncio
 async def test_p0_1_oidc_rejects_caller_overrides_and_enforces_iss_aud() -> None:
     """P0-1: OIDC rejects caller endpoint overrides and enforces iss and aud claims."""
-    rsa_key = JsonWebKey.generate_key("RSA", 2048, is_private=True)
-    pub_jwk = rsa_key.as_dict(is_private=False)
-    pub_jwk["kid"] = "kid-p01"
+    rsa_key = RSAKey.generate_key(2048, parameters={"kid": "kid-p01"})
+    pub_jwk = rsa_key.as_dict(private=False)
 
     def _make_id_token(*, iss: str, aud: str | list[str]) -> str:
         return jwt.encode(
@@ -204,7 +204,7 @@ async def test_p0_1_oidc_rejects_caller_overrides_and_enforces_iss_aud() -> None
                 "exp": int(time.time()) + 300,
             },
             rsa_key,
-        ).decode("utf-8")
+        )
 
     cfg = AuthProviderConfig(
         id="idp-entra-oidc",

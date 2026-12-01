@@ -6,6 +6,7 @@ import { Clock, RefreshCw, Search, Sparkles, Terminal } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
 import { RiskBadge } from "@/components/shared/StatusBadges";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,7 @@ export function SessionSearchPanel() {
   const [query, setQuery] = useState("exfiltrate production database with curl");
   const [scope, setScope] = useState<SearchScope>("all");
   const [activeTranscript, setActiveTranscript] = useState<SessionDetail | null>(null);
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
 
   const statusQuery = useSearchStatusQuery();
   const sessionsQuery = useSessionsQuery();
@@ -51,11 +53,14 @@ export function SessionSearchPanel() {
   };
 
   const openTranscript = async (sessionId: string) => {
+    setTranscriptError(null);
     try {
       const detail = await fetchSessionDetail(sessionId);
       setActiveTranscript(detail);
-    } catch {
-      // Logged in fetchWithRetry
+    } catch (err) {
+      setTranscriptError(
+        err instanceof Error ? err.message : "Failed to load session transcript."
+      );
     }
   };
 
@@ -98,6 +103,16 @@ export function SessionSearchPanel() {
       badges={badges}
       toolbarExtra={toolbarExtra}
     >
+      {(transcriptError || searchMutation.error || reindexMutation.error) && (
+        <Alert variant="destructive" className="mb-3">
+          <AlertDescription>
+            {transcriptError ||
+              (searchMutation.error instanceof Error ? searchMutation.error.message : null) ||
+              (reindexMutation.error instanceof Error ? reindexMutation.error.message : null) ||
+              "Search operation failed."}
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-3 lg:col-span-7">
           <div className="flex flex-wrap gap-1.5">
@@ -234,12 +249,13 @@ export function SessionSearchPanel() {
           >
             <div className="flex max-h-[380px] flex-col gap-2 overflow-y-auto pr-1">
               {sessions.map((sess) => (
-                <div
+                <button
                   key={sess.id}
+                  type="button"
                   onClick={() => openTranscript(sess.id)}
-                  className="flex cursor-pointer flex-col gap-1.5 rounded-md border border-hairline bg-subtle p-3 text-xs transition-colors hover:border-dutchOrange/50"
+                  className="flex w-full cursor-pointer flex-col gap-1.5 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors hover:border-dutchOrange/50"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex w-full items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-primary">{sess.session_key}</span>
                     <RiskBadge
                       score={sess.max_risk_score}
@@ -250,7 +266,7 @@ export function SessionSearchPanel() {
                     {sess.operator} → {sess.asset_name}
                   </p>
                   <p className="line-clamp-2 text-[11px] text-muted">{sess.summary}</p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-muted">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-muted">
                     <span>
                       {sess.asset_zone} · {sess.protocol}
                     </span>
@@ -258,7 +274,7 @@ export function SessionSearchPanel() {
                       {sess.event_count} events · {sess.embedding_provider}
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </DataState>

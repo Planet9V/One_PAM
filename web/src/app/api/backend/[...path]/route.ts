@@ -13,7 +13,14 @@ async function proxyToBackend(
   const targetUrl = `${baseUrl}/${path.join("/")}${request.nextUrl.search}`;
 
   const fwdHeaders = new Headers();
-  const passHeaders = ["accept", "authorization", "content-type", "cookie", "x-requested-with"];
+  const passHeaders = [
+    "accept",
+    "authorization",
+    "content-type",
+    "cookie",
+    "x-requested-with",
+    "x-airlock-bootstrap-token",
+  ];
   for (const name of passHeaders) {
     const val = request.headers.get(name);
     if (val) fwdHeaders.set(name, val);
@@ -35,8 +42,16 @@ async function proxyToBackend(
     });
 
     const resHeaders = new Headers();
-    const ct = upstream.headers.get("content-type");
-    if (ct) resHeaders.set("content-type", ct);
+    const passResponseHeaders = [
+      "content-type",
+      "content-disposition",
+      "content-security-policy",
+      "x-content-type-options",
+    ];
+    for (const name of passResponseHeaders) {
+      const val = upstream.headers.get(name);
+      if (val) resHeaders.set(name, val);
+    }
     const getSetCookie = (
       upstream.headers as unknown as { getSetCookie?: () => string[] }
     ).getSetCookie;

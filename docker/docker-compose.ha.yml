@@ -32,6 +32,27 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-airlock}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       PRIMARY_HOST: ${AIRLOCK_HA_PRIMARY_IP:?AIRLOCK_HA_PRIMARY_IP is required}
+      PRIMARY_PORT: ${PG_REPLICATION_PORT:-5432}
+      PGDATA: /var/lib/postgresql/18/docker
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        mkdir -p "$$PGDATA" /var/run/postgresql
+        chown -R postgres:postgres "$$PGDATA" /var/run/postgresql
+        chmod 0700 "$$PGDATA"
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          echo "[airlock-ha] Bootstrapping standby PGDATA from $${PRIMARY_HOST}:$${PRIMARY_PORT:-5432}..."
+          for _ in $$(seq 1 30); do
+            if PGPASSWORD="$$POSTGRES_PASSWORD" pg_isready -q -h "$$PRIMARY_HOST" -p "$${PRIMARY_PORT:-5432}" -U "$$POSTGRES_USER"; then
+              break
+            fi
+            sleep 1
+          done
+          rm -rf "$$PGDATA"/*
+          PGPASSWORD="$$POSTGRES_PASSWORD" gosu postgres pg_basebackup -h "$$PRIMARY_HOST" -p "$${PRIMARY_PORT:-5432}" -U "$$POSTGRES_USER" -D "$$PGDATA" -Fp -Xs -P -R
+        fi
+        exec docker-entrypoint.sh postgres -c hot_standby=on
     volumes:
       - airlock_pg_standby_data:/var/lib/postgresql
     healthcheck:

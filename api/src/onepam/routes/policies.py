@@ -6,7 +6,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from onepam.auth.rbac import require_permission
+from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.policies.models import (
@@ -118,3 +118,37 @@ async def evaluate_session_acls(
 ) -> dict[str, object]:
     """Compute effective Clipboard, FileTransfer, AssetAccess, and allowed actions."""
     return state.policy_store.session_capabilities(zone=zone, role=role)
+
+
+@router.delete("/{kind}/{acl_id}")
+async def delete_policy_acl(
+    kind: str,
+    acl_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Delete an ACL rule from any of the 6 Policy ACL engines."""
+    required_perm = "auth:manage" if kind == "login-acls" else "assets:write"
+    if not has_permission(principal.role, required_perm, zones=principal.zones):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Role '{principal.role}' lacks permission '{required_perm}'",
+        )
+    try:
+        deleted = await state.policy_store.delete_acl(kind, acl_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Policy ACL '{acl_id}' not found in '{kind}'")
+
+    if kind == "asset-permissions":
+        state.graph_engine.materialize_from_stores(
+            asset_store=state.asset_store,
+            vault_store=state.vault_store,
+            policy_store=state.policy_store,
+            workflow_store=state.workflow_store,
+        )
+        await publish_graph_invalidation(
+            state.settings.redis_url, reason=f"asset_perm_delete:{acl_id}"
+        )
+    return {"deleted": True, "kind": kind, "id": acl_id}

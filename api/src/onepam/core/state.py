@@ -16,7 +16,7 @@ from onepam.search.store import SessionSearchStore
 if TYPE_CHECKING:
     from onepam.accounts.rotator import CredentialRotator
     from onepam.accounts.single_use import SingleUseAccessManager
-    from onepam.accounts.vault import VaultAccountStore
+    from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore
     from onepam.assets.store import AssetStore
     from onepam.audits.compliance import AuditChainService
     from onepam.auth.passkey import PasskeyManager
@@ -24,9 +24,11 @@ if TYPE_CHECKING:
     from onepam.auth.store import AuthStore
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
+    from onepam.core.runtime_settings import RuntimeSettingsStore
     from onepam.core.telemetry import TelemetryShipper
     from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
     from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
+    from onepam.gateways.ssh_host_keys import HostKeyStore
     from onepam.gateways.ssh_server import NativeSSHGateway
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
@@ -78,6 +80,9 @@ class AirlockState:
     https_ot_proxy: HTTPSOTPortalProxy | None = None
     native_ssh_gateway: NativeSSHGateway | None = None
     historian_proxy: HistorianQueryProxy | None = None
+    runtime_settings: RuntimeSettingsStore | None = None
+    host_key_store: HostKeyStore | None = None
+    ssh_ca: SSHCAIssuer | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

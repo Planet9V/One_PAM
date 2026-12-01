@@ -98,6 +98,18 @@ class StoredUser(BaseModel):
     recovery_hashes: list[str] = []
 
 
+class UserOut(BaseModel):
+    """Sanitized user metadata exposed by Admin CRUD endpoints (zero secrets)."""
+
+    id: str
+    username: str
+    display_name: str
+    role: str
+    zones: list[str]
+    totp_enabled: bool = False
+    created_at: str | None = None
+
+
 def _default_providers() -> list[AuthProviderConfig]:
     """Return representative enterprise IdP connector presets for EU critical infrastructure."""
     return [
@@ -589,3 +601,283 @@ class AuthStore:
             "providers_count": len(self._providers),
             "passkeys_count": len(self._passkeys),
         }
+
+    @staticmethod
+    def _to_user_out(user: StoredUser, *, created_at: str | None = None) -> UserOut:
+        return UserOut(
+            id=user.id,
+            username=user.username,
+            display_name=user.display_name,
+            role=user.role,
+            zones=list(user.zones),
+            totp_enabled=bool(user.totp_enabled),
+            created_at=created_at,
+        )
+
+    async def count_users(self) -> int:
+        """Return total local user count from PG18 ``pam_users`` or in-memory store."""
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    val = await conn.fetchval("SELECT COUNT(*) FROM pam_users")
+                if val is not None:
+                    return int(val)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore count_users DB fallback: {exc}", file=sys.stderr)
+        return len(self._users)
+
+    async def list_users(self) -> list[UserOut]:
+        """List all local users without ever returning password hashes or TOTP secrets."""
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch(
+                        """
+                        SELECT id, username, display_name, role, zones, totp_enabled, created_at
+                        FROM pam_users
+                        ORDER BY username ASC
+                        """
+                    )
+                if rows is not None:
+                    results: list[UserOut] = []
+                    for r in rows:
+                        zones_raw = r["zones"]
+                        zones_list = list(
+                            json.loads(zones_raw) if isinstance(zones_raw, str) else zones_raw
+                        )
+                        created_raw = r["created_at"]
+                        created_iso = (
+                            created_raw.astimezone(UTC).isoformat()
+                            if isinstance(created_raw, datetime)
+                            else (str(created_raw) if created_raw is not None else None)
+                        )
+                        results.append(
+                            UserOut(
+                                id=str(r["id"]),
+                                username=str(r["username"]),
+                                display_name=str(r["display_name"]),
+                                role=str(r["role"]),
+                                zones=zones_list,
+                                totp_enabled=bool(r["totp_enabled"]),
+                                created_at=created_iso,
+                            )
+                        )
+                    return results
+            except Exception as exc:  # noqa: BLE001
+                print(f"[onepam-api] AuthStore list_users DB fallback: {exc}", file=sys.stderr)
+        return [
+            self._to_user_out(u)
+            for u in sorted(self._users.values(), key=lambda item: item.username)
+        ]
+
+    async def create_user(
+        self,
+        *,
+        username: str,
+        display_name: str,
+        role: str,
+        zones: list[str],
+        password: str,
+    ) -> UserOut:
+        """Create a local user account with Argon2id password hashing and history."""
+        clean_user = username.strip()
+        if not clean_user:
+            raise ValueError("Username must not be empty")
+        if await self.get_user(clean_user) is not None:
+            raise FileExistsError(f"User '{clean_user}' already exists")
+        self.validate_password_complexity(password)
+        pw_hash = hash_password(password)
+        user = StoredUser(
+            id=str(uuid.uuid4()),
+            username=clean_user,
+            display_name=display_name.strip() or clean_user,
+            role=role,
+            zones=list(zones or ["*"]),
+            password_hash=pw_hash,
+        )
+        self._users[clean_user] = user
+        self._password_history[clean_user] = [pw_hash]
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_users (
+                        id, username, display_name, role, zones, password_hash,
+                        totp_encrypted_secret, totp_enabled, recovery_hashes
+                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, '', FALSE, '[]'::jsonb)
+                    """,
+                    uuid.UUID(user.id),
+                    user.username,
+                    user.display_name,
+                    user.role,
+                    json.dumps(user.zones),
+                    user.password_hash,
+                )
+                await conn.execute(
+                    "INSERT INTO pam_password_history (username, password_hash) VALUES ($1, $2)",
+                    user.username,
+                    user.password_hash,
+                )
+        return self._to_user_out(user)
+
+    async def upsert_bootstrap_admin(
+        self,
+        *,
+        username: str,
+        password: str,
+        display_name: str = "Airlock System Administrator",
+    ) -> UserOut:
+        """Create or update the initial ``SystemAdmin`` account during first-boot setup."""
+        self.validate_password_complexity(password)
+        existing = await self.get_user(username)
+        if existing is None:
+            return await self.create_user(
+                username=username,
+                display_name=display_name,
+                role="SystemAdmin",
+                zones=["*"],
+                password=password,
+            )
+        new_hash = hash_password(password)
+        updated = existing.model_copy(
+            update={"role": "SystemAdmin", "zones": ["*"], "password_hash": new_hash}
+        )
+        self._users[username] = updated
+        self._password_history[username] = [new_hash]
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE pam_users
+                    SET password_hash = $2, role = 'SystemAdmin', zones = '["*"]'::jsonb
+                    WHERE username = $1
+                    """,
+                    username,
+                    new_hash,
+                )
+                await conn.execute(
+                    "INSERT INTO pam_password_history (username, password_hash) VALUES ($1, $2)",
+                    username,
+                    new_hash,
+                )
+        return self._to_user_out(updated)
+
+    async def update_user(
+        self,
+        username: str,
+        *,
+        display_name: str | None = None,
+        role: str | None = None,
+        zones: list[str] | None = None,
+        password: str | None = None,
+    ) -> UserOut:
+        """Update mutable user profile attributes and optionally rotate password."""
+        existing = await self.get_user(username)
+        if existing is None:
+            raise KeyError(f"User '{username}' not found")
+        if password is not None and password != "":
+            await self.rotate_local_password(username, password)
+            existing = await self.get_user(username) or existing
+
+        new_display = display_name.strip() if display_name is not None else existing.display_name
+        new_role = role if role is not None else existing.role
+        new_zones = list(zones) if zones is not None else list(existing.zones)
+        updated = existing.model_copy(
+            update={"display_name": new_display, "role": new_role, "zones": new_zones}
+        )
+        self._users[username] = updated
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE pam_users
+                    SET display_name = $2, role = $3, zones = $4::jsonb
+                    WHERE username = $1
+                    """,
+                    username,
+                    new_display,
+                    new_role,
+                    json.dumps(new_zones),
+                )
+        return self._to_user_out(updated)
+
+    async def delete_user(self, username: str) -> bool:
+        """Delete a local user account from memory and PG18 ``pam_users``."""
+        existed = self._users.pop(username, None) is not None
+        self._password_history.pop(username, None)
+        self._passkeys = [p for p in self._passkeys if p.username != username]
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                res = await conn.execute("DELETE FROM pam_users WHERE username = $1", username)
+                if isinstance(res, str) and res.endswith("1"):
+                    existed = True
+        return existed
+
+    async def reset_mfa(self, username: str) -> bool:
+        """Clear TOTP secret, recovery hashes, and disable MFA for a user."""
+        user = await self.get_user(username)
+        if user is None:
+            return False
+        if username in self._users:
+            self._users[username].totp_encrypted_secret = ""
+            self._users[username].totp_enabled = False
+            self._users[username].recovery_hashes = []
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE pam_users
+                    SET totp_encrypted_secret = '',
+                        totp_enabled = FALSE,
+                        recovery_hashes = '[]'::jsonb
+                    WHERE username = $1
+                    """,
+                    username,
+                )
+        return True
+
+    async def get_passkey_owner(self, cred_id: str) -> str | None:
+        """Resolve the owning username of a FIDO2 passkey by credential_id or UUID."""
+        for p in self._passkeys:
+            if p.credential_id == cred_id or p.id == cred_id:
+                return p.username
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        """
+                        SELECT username FROM pam_passkeys
+                        WHERE credential_id = $1 OR id::text = $1
+                        """,
+                        cred_id,
+                    )
+                if row is not None:
+                    return str(row["username"])
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[onepam-api] AuthStore passkey owner lookup fallback: {exc}",
+                    file=sys.stderr,
+                )
+        return None
+
+    async def delete_passkey(self, cred_id: str) -> bool:
+        """Delete a registered FIDO2 passkey by credential_id or UUID."""
+        before = len(self._passkeys)
+        removed_cred_ids = {
+            p.credential_id for p in self._passkeys if p.credential_id == cred_id or p.id == cred_id
+        }
+        self._passkeys = [
+            p for p in self._passkeys if p.credential_id != cred_id and p.id != cred_id
+        ]
+        existed = len(self._passkeys) < before
+        for cid in removed_cred_ids or {cred_id}:
+            self._passkey_cose.pop(cid, None)
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                res = await conn.execute(
+                    "DELETE FROM pam_passkeys WHERE credential_id = $1 OR id::text = $1",
+                    cred_id,
+                )
+                if isinstance(res, str) and res.endswith("1"):
+                    existed = True
+        return existed

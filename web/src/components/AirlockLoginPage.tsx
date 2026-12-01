@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   Cpu,
+  Globe,
   KeyRound,
   Lock,
   Moon,
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -26,6 +28,8 @@ import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 
+type AuthMode = "local" | "oidc" | "saml" | "ldap" | "radius" | "cas";
+
 export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => void }) {
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -33,11 +37,72 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const metaQuery = useMetaQuery();
   const meta = metaQuery.data ?? null;
 
+  const [authMode, setAuthMode] = useState<AuthMode>("local");
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ssoNotice, setSsoNotice] = useState<string | null>(null);
+
+  // Enterprise IdP states
+  const [ssoProviderId, setSsoProviderId] = useState("idp-corp-ldap");
+  const [ssoUsername, setSsoUsername] = useState("");
+  const [ssoPassword, setSsoPassword] = useState("");
+  const [radiusChallengeState, setRadiusChallengeState] = useState("");
+  const [radiusChallengeMsg, setRadiusChallengeMsg] = useState("");
+  const [samlResponse, setSamlResponse] = useState("");
+  const [casTicket, setCasTicket] = useState("");
+  const [oidcCode, setOidcCode] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const state = params.get("state");
+    const ticket = params.get("ticket");
+    if (code) {
+      const verifier = window.sessionStorage.getItem("airlock_oidc_verifier") || "";
+      const providerId =
+        window.sessionStorage.getItem("airlock_oidc_provider") || "idp-entra-oidc";
+      if (verifier) {
+        setAuthMode("oidc");
+        setSubmitting(true);
+        void fetch("/api/backend/api/v1/auth/oidc/callback", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider_id: providerId,
+            code,
+            code_verifier: verifier,
+            state: state || undefined,
+          }),
+        })
+          .then(async (res) => {
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(String(body.detail || `OIDC callback HTTP ${res.status}`));
+            }
+            window.sessionStorage.removeItem("airlock_oidc_verifier");
+            window.sessionStorage.removeItem("airlock_oidc_provider");
+            await refreshPrincipal();
+            onAuthenticated?.();
+          })
+          .catch((err) => {
+            setError(err instanceof Error ? err.message : "OIDC callback failed");
+          })
+          .finally(() => setSubmitting(false));
+      } else {
+        setAuthMode("oidc");
+        setOidcCode(code);
+      }
+    } else if (ticket) {
+      setAuthMode("cas");
+      setSsoProviderId("idp-legacy-cas");
+      setCasTicket(ticket);
+    }
+  }, [onAuthenticated, refreshPrincipal]);
 
   const handlePasskeySignIn = async () => {
     setSubmitting(true);
@@ -64,6 +129,179 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const switchMode = (next: AuthMode) => {
+    setAuthMode(next);
+    setError(null);
+    setSsoNotice(null);
+    setRadiusChallengeState("");
+    setRadiusChallengeMsg("");
+    if (next === "oidc") setSsoProviderId("idp-entra-oidc");
+    if (next === "saml") setSsoProviderId("idp-eu-saml");
+    if (next === "ldap") setSsoProviderId("idp-corp-ldap");
+    if (next === "radius") setSsoProviderId("idp-ot-radius");
+    if (next === "cas") setSsoProviderId("idp-legacy-cas");
+  };
+
+  const handleOidcPkceStart = async () => {
+    setSubmitting(true);
+    setError(null);
+    setSsoNotice(null);
+    try {
+      const res = await fetch(
+        `/api/backend/api/v1/auth/oidc/pkce?provider_id=${encodeURIComponent(ssoProviderId.trim() || "idp-entra-oidc")}`,
+        { method: "POST", credentials: "include" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(String(data.detail || `OIDC PKCE HTTP ${res.status}`));
+      window.sessionStorage.setItem("airlock_oidc_verifier", String(data.code_verifier || ""));
+      window.sessionStorage.setItem(
+        "airlock_oidc_provider",
+        ssoProviderId.trim() || "idp-entra-oidc"
+      );
+      window.location.assign(String(data.authorize_url));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "OIDC PKCE start failed");
+      setSubmitting(false);
+    }
+  };
+
+  const handleOidcCodeExchange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const verifier = window.sessionStorage.getItem("airlock_oidc_verifier") || "";
+      if (!verifier) throw new Error("Missing PKCE code_verifier in session; initiate PKCE redirect first.");
+      const res = await fetch("/api/backend/api/v1/auth/oidc/callback", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider_id: ssoProviderId.trim() || "idp-entra-oidc",
+          code: oidcCode.trim(),
+          code_verifier: verifier,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(String(data.detail || `OIDC callback HTTP ${res.status}`));
+      await refreshPrincipal();
+      onAuthenticated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "OIDC exchange failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSamlLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/auth/saml/acs", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider_id: ssoProviderId.trim() || "idp-eu-saml",
+          saml_response: samlResponse.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(String(data.detail || `SAML ACS HTTP ${res.status}`));
+      await refreshPrincipal();
+      onAuthenticated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "SAML verification failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLdapLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/auth/ldap/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider_id: ssoProviderId.trim() || "idp-corp-ldap",
+          username: ssoUsername.trim(),
+          password: ssoPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(String(data.detail || `LDAP bind HTTP ${res.status}`));
+      await refreshPrincipal();
+      onAuthenticated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "LDAP bind failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRadiusLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/auth/radius/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider_id: ssoProviderId.trim() || "idp-ot-radius",
+          username: ssoUsername.trim(),
+          password: ssoPassword,
+          challenge_state: radiusChallengeState,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(String(data.detail || `RADIUS HTTP ${res.status}`));
+      if (data.status === "challenge") {
+        setRadiusChallengeState(String(data.challenge_state || ""));
+        setRadiusChallengeMsg(String(data.reply_message || "Enter RADIUS MFA challenge response:"));
+        setSsoPassword("");
+        return;
+      }
+      await refreshPrincipal();
+      onAuthenticated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "RADIUS login failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCasLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/backend/api/v1/auth/cas/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider_id: ssoProviderId.trim() || "idp-legacy-cas",
+          ticket: casTicket.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(String(data.detail || `CAS HTTP ${res.status}`));
+      await refreshPrincipal();
+      onAuthenticated?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "CAS validation failed");
     } finally {
       setSubmitting(false);
     }
@@ -128,7 +366,30 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                 <p className="text-xs text-muted">{t("authModalDesc")}</p>
               </div>
 
-              {mfaStepUpRequired && (
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["local", "Local & Passkey"],
+                    ["oidc", "OIDC PKCE"],
+                    ["saml", "SAML 2.0"],
+                    ["ldap", "LDAPS / AD"],
+                    ["radius", "RADIUS"],
+                    ["cas", "CAS"],
+                  ] as Array<[AuthMode, string]>
+                ).map(([mode, label]) => (
+                  <Button
+                    key={mode}
+                    type="button"
+                    size="sm"
+                    variant={authMode === mode ? "default" : "outline"}
+                    onClick={() => switchMode(mode)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              {mfaStepUpRequired && authMode === "local" && (
                 <Alert>
                   <KeyRound className="size-4" />
                   <AlertDescription>
@@ -138,77 +399,253 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                 </Alert>
               )}
 
+              {ssoNotice && (
+                <Alert variant="info">
+                  <AlertDescription>{ssoNotice}</AlertDescription>
+                </Alert>
+              )}
+
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
 
-              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                <FieldGroup>
+              {authMode === "local" && (
+                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                  <FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="login-page-user">{t("authUsername")}</FieldLabel>
+                      <Input
+                        id="login-page-user"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        autoComplete="username"
+                        required
+                      />
+                    </Field>
+
+                    <Field>
+                      <FieldLabel htmlFor="login-page-pass">{t("authPassword")}</FieldLabel>
+                      <Input
+                        id="login-page-pass"
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete="current-password"
+                        required
+                      />
+                    </Field>
+
+                    <Field>
+                      <div className="flex items-center justify-between">
+                        <FieldLabel htmlFor="login-page-totp">{t("authTotp")}</FieldLabel>
+                        <Badge variant="default">{t("authTotpOptional")}</Badge>
+                      </div>
+                      <Input
+                        id="login-page-totp"
+                        inputMode="numeric"
+                        maxLength={12}
+                        placeholder="123456"
+                        value={totpCode}
+                        onChange={(e) => setTotpCode(e.target.value)}
+                        autoComplete="one-time-code"
+                      />
+                    </Field>
+                  </FieldGroup>
+
+                  <Button type="submit" disabled={submitting} className="w-full">
+                    <KeyRound className="size-4" data-icon="inline-start" />
+                    {submitting
+                      ? t("authVerifying")
+                      : mfaStepUpRequired
+                        ? t("authVerifyMfa")
+                        : t("signIn")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={submitting}
+                    className="w-full"
+                    onClick={() => void handlePasskeySignIn()}
+                  >
+                    <ShieldCheck className="size-4" data-icon="inline-start" />
+                    FIDO2 Passkey / WebAuthn
+                  </Button>
+                </form>
+              )}
+
+              {authMode === "oidc" && (
+                <form onSubmit={handleOidcCodeExchange} className="flex flex-col gap-3">
                   <Field>
-                    <FieldLabel htmlFor="login-page-user">{t("authUsername")}</FieldLabel>
+                    <FieldLabel>OIDC Provider ID</FieldLabel>
                     <Input
-                      id="login-page-user"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      autoComplete="username"
+                      value={ssoProviderId}
+                      onChange={(e) => setSsoProviderId(e.target.value)}
+                      placeholder="idp-entra-oidc"
+                    />
+                  </Field>
+                  <Button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleOidcPkceStart()}
+                  >
+                    <Globe className="size-4" data-icon="inline-start" />
+                    Redirect with OIDC S256 PKCE
+                  </Button>
+                  <Field>
+                    <FieldLabel>Authorization Code (Optional Callback Exchange)</FieldLabel>
+                    <Input
+                      value={oidcCode}
+                      onChange={(e) => setOidcCode(e.target.value)}
+                      placeholder="Paste code if completing manually..."
+                    />
+                  </Field>
+                  {oidcCode.trim() && (
+                    <Button type="submit" variant="outline" disabled={submitting}>
+                      Complete OIDC Exchange
+                    </Button>
+                  )}
+                </form>
+              )}
+
+              {authMode === "saml" && (
+                <form onSubmit={handleSamlLogin} className="flex flex-col gap-3">
+                  <Field>
+                    <FieldLabel>SAML 2.0 Provider ID</FieldLabel>
+                    <Input
+                      value={ssoProviderId}
+                      onChange={(e) => setSsoProviderId(e.target.value)}
+                      placeholder="idp-eu-saml"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Signed SAMLResponse (Base64 / XML)</FieldLabel>
+                    <Textarea
+                      rows={3}
+                      value={samlResponse}
+                      onChange={(e) => setSamlResponse(e.target.value)}
+                      placeholder="Paste Base64 SAMLResponse..."
                       required
                     />
                   </Field>
+                  <div className="flex items-center justify-between gap-2">
+                    <a
+                      href="/api/backend/api/v1/auth/saml/metadata"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-link underline"
+                    >
+                      View SP Metadata XML
+                    </a>
+                    <Button type="submit" disabled={submitting || !samlResponse.trim()}>
+                      Verify SAML Assertion
+                    </Button>
+                  </div>
+                </form>
+              )}
 
+              {authMode === "ldap" && (
+                <form onSubmit={handleLdapLogin} className="flex flex-col gap-3">
                   <Field>
-                    <FieldLabel htmlFor="login-page-pass">{t("authPassword")}</FieldLabel>
+                    <FieldLabel>LDAPS / Active Directory Provider ID</FieldLabel>
                     <Input
-                      id="login-page-pass"
+                      value={ssoProviderId}
+                      onChange={(e) => setSsoProviderId(e.target.value)}
+                      placeholder="idp-corp-ldap"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Directory Username</FieldLabel>
+                    <Input
+                      value={ssoUsername}
+                      onChange={(e) => setSsoUsername(e.target.value)}
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel>Directory Password</FieldLabel>
+                    <Input
                       type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="current-password"
+                      value={ssoPassword}
+                      onChange={(e) => setSsoPassword(e.target.value)}
                       required
                     />
                   </Field>
+                  <Button type="submit" disabled={submitting}>
+                    Bind &amp; Sign In via LDAPS
+                  </Button>
+                </form>
+              )}
 
+              {authMode === "radius" && (
+                <form onSubmit={handleRadiusLogin} className="flex flex-col gap-3">
                   <Field>
-                    <div className="flex items-center justify-between">
-                      <FieldLabel htmlFor="login-page-totp">{t("authTotp")}</FieldLabel>
-                      <Badge variant="default">{t("authTotpOptional")}</Badge>
-                    </div>
+                    <FieldLabel>RADIUS Provider ID</FieldLabel>
                     <Input
-                      id="login-page-totp"
-                      inputMode="numeric"
-                      maxLength={12}
-                      placeholder="123456"
-                      value={totpCode}
-                      onChange={(e) => setTotpCode(e.target.value)}
-                      autoComplete="one-time-code"
+                      value={ssoProviderId}
+                      onChange={(e) => setSsoProviderId(e.target.value)}
+                      placeholder="idp-ot-radius"
                     />
                   </Field>
-                </FieldGroup>
+                  {radiusChallengeMsg && (
+                    <Alert variant="info">
+                      <AlertDescription>{radiusChallengeMsg}</AlertDescription>
+                    </Alert>
+                  )}
+                  <Field>
+                    <FieldLabel>RADIUS Username</FieldLabel>
+                    <Input
+                      value={ssoUsername}
+                      onChange={(e) => setSsoUsername(e.target.value)}
+                      required
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel>
+                      {radiusChallengeState ? "Challenge Response / OTP" : "RADIUS Password"}
+                    </FieldLabel>
+                    <Input
+                      type="password"
+                      value={ssoPassword}
+                      onChange={(e) => setSsoPassword(e.target.value)}
+                      required
+                    />
+                  </Field>
+                  <Button type="submit" disabled={submitting}>
+                    {radiusChallengeState ? "Submit RADIUS Challenge" : "Authenticate via RADIUS"}
+                  </Button>
+                </form>
+              )}
 
-                <Button type="submit" disabled={submitting} className="w-full">
-                  <KeyRound className="size-4" data-icon="inline-start" />
-                  {submitting
-                    ? t("authVerifying")
-                    : mfaStepUpRequired
-                      ? t("authVerifyMfa")
-                      : t("signIn")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={submitting}
-                  className="w-full"
-                  onClick={() => void handlePasskeySignIn()}
-                >
-                  <ShieldCheck className="size-4" data-icon="inline-start" />
-                  FIDO2 Passkey / WebAuthn
-                </Button>
-              </form>
+              {authMode === "cas" && (
+                <form onSubmit={handleCasLogin} className="flex flex-col gap-3">
+                  <Field>
+                    <FieldLabel>CAS Provider ID</FieldLabel>
+                    <Input
+                      value={ssoProviderId}
+                      onChange={(e) => setSsoProviderId(e.target.value)}
+                      placeholder="idp-legacy-cas"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel>CAS Service Ticket</FieldLabel>
+                    <Input
+                      value={casTicket}
+                      onChange={(e) => setCasTicket(e.target.value)}
+                      placeholder="ST-..."
+                      required
+                    />
+                  </Field>
+                  <Button type="submit" disabled={submitting || !casTicket.trim()}>
+                    Validate CAS Ticket
+                  </Button>
+                </form>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-[11px] text-muted">
                 <span>Argon2id + RFC 6238 TOTP + FIDO2</span>
-                <span>OIDC PKCE · SAML 2.0 · LDAP · RADIUS</span>
+                <span>OIDC PKCE · SAML 2.0 · LDAP · RADIUS · CAS</span>
               </div>
             </CardContent>
           </Card>
@@ -256,7 +693,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     Qwen3 + PG18 Hybrid Search
                   </div>
                   <p className="text-[11px] text-muted">
-                    SQL CTE Reciprocal Rank Fusion over session transcripts & MITRE tags.
+                    SQL CTE Reciprocal Rank Fusion over session transcripts &amp; MITRE tags.
                   </p>
                 </div>
 

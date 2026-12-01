@@ -6,6 +6,7 @@ import { Check, GitPullRequest, Plus, Redo2, ShieldOff, Undo2, Workflow, XCircle
 import { AirlockFlowCanvas } from "@/components/shared/AirlockFlowCanvas";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -17,7 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuth } from "@/context/AuthContext";
 import {
+  useAssetsQuery,
   useDecideJitMutation,
   useJitRequestsQuery,
   useSubmitJitMutation,
@@ -115,14 +118,19 @@ function jitStatusVariant(status: JITRequestOut["status"]): "success" | "warning
 }
 
 export function WorkflowBuilderPanel() {
+  const { principal } = useAuth();
   const workflowsQuery = useWorkflowsQuery();
+  const assetsQuery = useAssetsQuery();
   const jitQuery = useJitRequestsQuery();
   const upsertWorkflow = useUpsertWorkflowMutation();
   const submitJit = useSubmitJitMutation();
   const decideJit = useDecideJitMutation();
 
   const workflows = useMemo(() => workflowsQuery.data ?? [], [workflowsQuery.data]);
+  const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
   const [selectedWfId, setSelectedWfId] = useState<string>("wf-ot-4eyes");
+  const [selectedAssetId, setSelectedAssetId] = useState<string>("ast:scada-hmi");
+  const [ticketRef, setTicketRef] = useState<string>("");
   const [history, dispatch] = useReducer(historyReducer, {
     past: [],
     present: null,
@@ -138,7 +146,15 @@ export function WorkflowBuilderPanel() {
     }
   }, [workflows, selectedWfId]);
 
+  useEffect(() => {
+    if (assets.length > 0 && !assets.some((a) => a.id === selectedAssetId)) {
+      setSelectedAssetId(assets[0].id);
+    }
+  }, [assets, selectedAssetId]);
+
   const activeWf = history.present;
+  const activeActor = principal?.authenticated ? principal.username : "admin";
+  const selectedAsset = assets.find((a) => a.id === selectedAssetId);
 
   const flowNodes: Node[] = useMemo(
     () =>
@@ -163,6 +179,21 @@ export function WorkflowBuilderPanel() {
       })),
     [activeWf]
   );
+
+  const mutationError = upsertWorkflow.error || submitJit.error || decideJit.error;
+
+  const handleSubmitJit = () => {
+    if (!activeWf) return;
+    const payload = {
+      requester: activeActor,
+      asset_id: selectedAsset?.id || selectedAssetId,
+      zone: selectedAsset?.zone || activeWf.zone,
+      workflow_id: activeWf.id,
+      reason: jitReason,
+      ...(ticketRef.trim() ? { ticket_ref: ticketRef.trim() } : {}),
+    };
+    submitJit.mutate(payload);
+  };
 
   return (
     <AirlockPanel
@@ -213,6 +244,16 @@ export function WorkflowBuilderPanel() {
         </div>
       }
     >
+      {mutationError && (
+        <Alert variant="destructive" className="mb-3">
+          <AlertDescription>
+            {mutationError instanceof Error
+              ? mutationError.message
+              : "Workflow or JIT action failed."}
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-3 lg:col-span-7">
           <div className="flex flex-wrap items-center gap-2">
@@ -226,7 +267,9 @@ export function WorkflowBuilderPanel() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => newStageLabel.trim() && dispatch({ type: "ADD_STAGE", label: newStageLabel.trim() })}
+              onClick={() =>
+                newStageLabel.trim() && dispatch({ type: "ADD_STAGE", label: newStageLabel.trim() })
+              }
             >
               <Plus className="size-3.5" data-icon="inline-start" />
               Add Stage
@@ -243,17 +286,42 @@ export function WorkflowBuilderPanel() {
             )}
           </div>
 
-          <AirlockFlowCanvas
-            nodes={flowNodes}
-            edges={flowEdges}
-            nodeTypes={WORKFLOW_NODE_TYPES}
-            heightClassName="h-[300px]"
-          />
+          <DataState
+            isLoading={workflowsQuery.isLoading}
+            error={workflowsQuery.error}
+            onRetry={() => workflowsQuery.refetch()}
+          >
+            <AirlockFlowCanvas
+              nodes={flowNodes}
+              edges={flowEdges}
+              nodeTypes={WORKFLOW_NODE_TYPES}
+              heightClassName="h-[300px]"
+            />
+          </DataState>
         </div>
 
         <div className="flex flex-col gap-3 lg:col-span-5">
           <Field>
             <FieldLabel>Request JIT Elevation (ChatOps Slack/Teams Trigger)</FieldLabel>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Select value={selectedAssetId} onValueChange={setSelectedAssetId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select Target Asset" />
+                </SelectTrigger>
+                <SelectContent>
+                  {assets.map((asset) => (
+                    <SelectItem key={asset.id} value={asset.id}>
+                      {asset.name} ({asset.zone})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                value={ticketRef}
+                onChange={(e) => setTicketRef(e.target.value)}
+                placeholder="Ticket Ref (e.g. CHG-1042)"
+              />
+            </div>
             <div className="flex gap-2">
               <Input
                 value={jitReason}
@@ -264,16 +332,7 @@ export function WorkflowBuilderPanel() {
                 type="button"
                 size="sm"
                 disabled={submitJit.isPending || !activeWf}
-                onClick={() =>
-                  activeWf &&
-                  submitJit.mutate({
-                    requester: "marco",
-                    asset_id: activeWf.zone === "ot-scada" ? "ast:scada-hmi" : "ast:pg-core",
-                    zone: activeWf.zone,
-                    workflow_id: activeWf.id,
-                    reason: jitReason,
-                  })
-                }
+                onClick={handleSubmitJit}
               >
                 <GitPullRequest className="size-3.5" data-icon="inline-start" />
                 Request JIT
@@ -283,6 +342,8 @@ export function WorkflowBuilderPanel() {
 
           <DataState
             isLoading={jitQuery.isLoading}
+            error={jitQuery.error}
+            onRetry={() => jitQuery.refetch()}
             isEmpty={(jitQuery.data ?? []).length === 0}
             emptyLabel="No JIT requests queued yet. Submit a request above to test 4-eyes approval."
           >
@@ -300,7 +361,10 @@ export function WorkflowBuilderPanel() {
                       {req.status} ({req.approvers.length}/{req.approvals_required})
                     </Badge>
                   </div>
-                  <p className="text-[11px] text-secondary">{req.reason}</p>
+                  <p className="text-[11px] text-secondary">
+                    {req.reason}
+                    {req.ticket_ref ? ` · ticket=${req.ticket_ref}` : ""}
+                  </p>
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     {req.status === "pending" && (
                       <>
@@ -308,10 +372,11 @@ export function WorkflowBuilderPanel() {
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={decideJit.isPending}
                           onClick={() =>
                             decideJit.mutate({
                               requestId: req.id,
-                              approver: `approver-${req.approvers.length + 1}`,
+                              approver: activeActor,
                               decision: "approve",
                             })
                           }
@@ -323,10 +388,11 @@ export function WorkflowBuilderPanel() {
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={decideJit.isPending}
                           onClick={() =>
                             decideJit.mutate({
                               requestId: req.id,
-                              approver: "soc-lead",
+                              approver: activeActor,
                               decision: "deny",
                             })
                           }
@@ -341,16 +407,17 @@ export function WorkflowBuilderPanel() {
                         type="button"
                         size="sm"
                         variant="destructive"
+                        disabled={decideJit.isPending}
                         onClick={() =>
                           decideJit.mutate({
                             requestId: req.id,
-                            approver: "soc-lead",
+                            approver: activeActor,
                             decision: "revoke",
                           })
                         }
                       >
                         <ShieldOff className="size-3" data-icon="inline-start" />
-                        Revoke & Kill
+                        Revoke &amp; Kill
                       </Button>
                     )}
                   </div>

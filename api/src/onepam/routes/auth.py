@@ -19,8 +19,15 @@ from onepam.auth.passkey import (
     PasskeyRegistrationIn,
 )
 from onepam.auth.radius_client import LiveRADIUSAuthenticator
-from onepam.auth.rbac import Principal, PrincipalDep, has_permission, require_permission
+from onepam.auth.rbac import (
+    ROLE_PERMISSIONS,
+    Principal,
+    PrincipalDep,
+    has_permission,
+    require_permission,
+)
 from onepam.auth.saml_client import VerifiedSAMLValidator
+from onepam.auth.store import UserOut
 from onepam.auth.tokens import issue_token
 from onepam.core.state import StateDep
 
@@ -130,6 +137,38 @@ class CASLoginRequest(BaseModel):
 
     provider_id: str = "idp-legacy-cas"
     ticket: str = Field(min_length=4)
+
+
+class MeOut(Principal):
+    """Caller identity enriched with resolved RBAC permission strings for UI filtering."""
+
+    permissions: list[str] = Field(default_factory=list)
+
+
+class UserCreateIn(BaseModel):
+    """Admin payload creating a local Airlock user account."""
+
+    username: str = Field(min_length=1, max_length=64)
+    display_name: str = Field(default="", max_length=128)
+    role: str = "Operator"
+    zones: list[str] = Field(default_factory=lambda: ["*"])
+    password: str = Field(min_length=12, max_length=256)
+
+
+class UserUpdateIn(BaseModel):
+    """Admin payload updating a local Airlock user account."""
+
+    display_name: str | None = Field(default=None, max_length=128)
+    role: str | None = None
+    zones: list[str] | None = None
+    password: str | None = Field(default=None, max_length=256)
+
+
+class ChangeMyPasswordIn(BaseModel):
+    """Self-service password rotation payload."""
+
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
 
 
 def _issue_session_response(
@@ -336,10 +375,201 @@ async def login_local(
     )
 
 
-@router.get("/me", response_model=Principal)
-async def get_me(principal: PrincipalDep) -> Principal:
-    """Return the active caller principal and zone permissions."""
-    return principal
+@router.get("/me", response_model=MeOut)
+async def get_me(principal: PrincipalDep) -> MeOut:
+    """Return the active caller principal, zone scopes, and resolved permissions."""
+    perms = sorted(ROLE_PERMISSIONS.get(principal.role, frozenset()))
+    return MeOut(**principal.model_dump(), permissions=perms)
+
+
+@router.get(
+    "/users",
+    response_model=list[UserOut],
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
+async def list_users(state: StateDep) -> list[UserOut]:
+    """List local user accounts without exposing password hashes or TOTP secrets."""
+    return await state.auth_store.list_users()
+
+
+@router.post(
+    "/users",
+    response_model=UserOut,
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
+async def create_user(
+    payload: UserCreateIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> UserOut:
+    """Create a new local user with RBAC role and Argon2id password complexity check."""
+    if payload.role not in ROLE_PERMISSIONS:
+        raise HTTPException(status_code=400, detail=f"Invalid role '{payload.role}'")
+    try:
+        user = await state.auth_store.create_user(
+            username=payload.username,
+            display_name=payload.display_name,
+            role=payload.role,
+            zones=payload.zones,
+            password=payload.password,
+        )
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await state.audit_service.record_event(
+        event_category="auth",
+        actor=principal.username,
+        zone="corp",
+        action="USER_CREATED",
+        target=user.username,
+        payload={"role": user.role, "zones": user.zones},
+    )
+    return user
+
+
+@router.patch(
+    "/users/{username}",
+    response_model=UserOut,
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
+async def update_user(
+    username: str,
+    payload: UserUpdateIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> UserOut:
+    """Update a local user's display name, role, zones, or password."""
+    if payload.role is not None and payload.role not in ROLE_PERMISSIONS:
+        raise HTTPException(status_code=400, detail=f"Invalid role '{payload.role}'")
+    try:
+        updated = await state.auth_store.update_user(
+            username,
+            display_name=payload.display_name,
+            role=payload.role,
+            zones=payload.zones,
+            password=payload.password,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await state.audit_service.record_event(
+        event_category="auth",
+        actor=principal.username,
+        zone="corp",
+        action="USER_UPDATED",
+        target=username,
+        payload={"role": updated.role, "zones": updated.zones},
+    )
+    return updated
+
+
+@router.delete(
+    "/users/{username}",
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
+async def delete_user(
+    username: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Delete a local user account (blocks deleting self or the last SystemAdmin)."""
+    if principal.authenticated and principal.username == username:
+        raise HTTPException(status_code=400, detail="Cannot delete the currently logged-in user")
+    target = await state.auth_store.get_user(username)
+    if target is None:
+        raise HTTPException(status_code=404, detail=f"User '{username}' not found")
+    if target.role == "SystemAdmin":
+        admins = [u for u in await state.auth_store.list_users() if u.role == "SystemAdmin"]
+        if len(admins) <= 1:
+            raise HTTPException(status_code=400, detail="Cannot delete the last SystemAdmin user")
+    await state.auth_store.delete_user(username)
+    await state.audit_service.record_event(
+        event_category="auth",
+        actor=principal.username,
+        zone="corp",
+        action="USER_DELETED",
+        target=username,
+        payload={},
+    )
+    return {"deleted": True, "username": username}
+
+
+@router.post(
+    "/users/{username}/reset-mfa",
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
+async def reset_user_mfa(
+    username: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Reset TOTP enrollment and recovery codes for a user account."""
+    ok = await state.auth_store.reset_mfa(username)
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"User '{username}' not found")
+    await state.audit_service.record_event(
+        event_category="auth",
+        actor=principal.username,
+        zone="corp",
+        action="USER_MFA_RESET",
+        target=username,
+        payload={},
+    )
+    return {"reset": True, "username": username, "totp_enabled": False}
+
+
+@router.post("/users/me/password")
+async def change_my_password(
+    payload: ChangeMyPasswordIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Allow an authenticated user to change their own password with history enforcement."""
+    verified = await state.auth_store.verify_local_credentials(
+        principal.username, payload.current_password
+    )
+    if verified is None:
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    try:
+        await state.auth_store.rotate_local_password(principal.username, payload.new_password)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await state.audit_service.record_event(
+        event_category="auth",
+        actor=principal.username,
+        zone="corp",
+        action="USER_PASSWORD_CHANGED",
+        target=principal.username,
+        payload={},
+    )
+    return {"changed": True, "username": principal.username}
+
+
+@router.delete("/passkeys/{cred_id}")
+async def delete_passkey(
+    cred_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Delete a FIDO2 Passkey credential (allowed for passkey owner or ``auth:manage``)."""
+    owner = await state.auth_store.get_passkey_owner(cred_id)
+    if owner is None:
+        raise HTTPException(status_code=404, detail=f"Passkey '{cred_id}' not found")
+    _require_self_or_auth_manage(principal, owner)
+    await state.auth_store.delete_passkey(cred_id)
+    await state.audit_service.record_event(
+        event_category="auth",
+        actor=principal.username,
+        zone="corp",
+        action="PASSKEY_DELETED",
+        target=cred_id,
+        payload={"owner": owner},
+    )
+    return {"deleted": True, "credential_id": cred_id}
 
 
 @router.post("/logout")

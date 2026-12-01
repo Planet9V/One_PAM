@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/context/LanguageContext";
-import { askOperatorCopilot, CopilotAdvice, SessionEvent } from "@/lib/api";
+import { askOperatorCopilot, buildAirlockWsUrl, CopilotAdvice, SessionEvent } from "@/lib/api";
 
 interface LiveTerminalProps {
   mode: "live";
@@ -38,13 +38,6 @@ interface ReplayTerminalProps {
 export type AirlockTerminalProps = LiveTerminalProps | ReplayTerminalProps;
 
 function buildWebSocketUrl(props: LiveTerminalProps): string {
-  const configured = process.env.NEXT_PUBLIC_API_WS_URL;
-  const apiPort = window.location.port === "4610" ? "8610" : "8600";
-  const originBase =
-    configured ||
-    (window.location.protocol === "https:"
-      ? `wss://${window.location.host}`
-      : `ws://${window.location.hostname}:${apiPort}`);
   const params = new URLSearchParams({
     zone: props.zone,
     asset_id: props.assetId,
@@ -53,7 +46,9 @@ function buildWebSocketUrl(props: LiveTerminalProps): string {
   if (props.tokenId) {
     params.set("token_id", props.tokenId);
   }
-  return `${originBase.replace(/\/$/, "")}/ws/terminal/${encodeURIComponent(props.sessionId)}?${params.toString()}`;
+  return buildAirlockWsUrl(
+    `/ws/terminal/${encodeURIComponent(props.sessionId)}?${params.toString()}`
+  );
 }
 
 export function AirlockTerminal(props: AirlockTerminalProps) {

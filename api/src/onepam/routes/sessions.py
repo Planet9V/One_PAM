@@ -62,6 +62,55 @@ async def ingest_session(
 
 
 @router.get(
+    "/active",
+    dependencies=[Depends(require_permission("sessions:read"))],
+)
+async def list_active_sessions(state: StateDep) -> list[dict[str, object]]:
+    """List live active sessions across ``active_session_guards`` and ``koko_active_sessions``."""
+    session_ids: list[str] = []
+    seen: set[str] = set()
+    for sid in list(state.active_session_guards.keys()) + list(state.koko_active_sessions.keys()):
+        if sid not in seen:
+            seen.add(sid)
+            session_ids.append(sid)
+
+    results: list[dict[str, object]] = []
+    for sid in session_ids:
+        guard = state.active_session_guards.get(sid)
+        koko = state.koko_active_sessions.get(sid, {})
+        if guard is not None:
+            countdown = (
+                guard.grace_seconds
+                if guard.phase in ("DUAL_WARNING", "GRACEFUL_EXIT_COUNTDOWN")
+                else 0
+            )
+            results.append(
+                {
+                    "session_id": sid,
+                    "operator": guard.operator or str(koko.get("operator", "")),
+                    "asset_id": str(koko.get("asset_id", "")),
+                    "zone": guard.zone or str(koko.get("zone", "")),
+                    "state": guard.phase,
+                    "countdown_seconds": countdown,
+                    "frozen": guard.phase == "STEP_UP_FREEZE",
+                }
+            )
+        else:
+            results.append(
+                {
+                    "session_id": sid,
+                    "operator": str(koko.get("operator", "")),
+                    "asset_id": str(koko.get("asset_id", "")),
+                    "zone": str(koko.get("zone", "")),
+                    "state": str(koko.get("state", "OBSERVE")),
+                    "countdown_seconds": 0,
+                    "frozen": False,
+                }
+            )
+    return results
+
+
+@router.get(
     "/{session_id}",
     response_model=SessionDetailOut,
     dependencies=[Depends(require_permission("sessions:read"))],

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 import sys
 from typing import Any
 
@@ -11,6 +12,140 @@ import asyncpg
 import httpx
 
 from onepam.core.retry import async_retry
+
+_LEADING_COMMENTS_RE = re.compile(r"^\s*(?:--[^\n]*\n|/\*.*?\*/\s*)*", re.DOTALL)
+_QUOTED_FILTER_RE = re.compile(r"(?:LIKE|=)\s*'([^']+)'", re.IGNORECASE)
+_TOP_SELECT_RE = re.compile(r"\bSELECT\b(?:\s+DISTINCT\b)?", re.IGNORECASE)
+
+
+def _strip_comments_and_strings(sql: str) -> str:
+    """Mask single-quoted literals and SQL comments for structural keyword scanning."""
+    no_comments = re.sub(r"--[^\n]*", " ", re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL))
+    return re.sub(r"'(?:\\.|''|[^'\\])*'", "''", no_comments)
+
+
+def _has_toplevel_order_by(sql: str) -> bool:
+    """Return True if ``sql`` has a top-level ``ORDER BY`` outside parentheses."""
+    scrubbed = _strip_comments_and_strings(sql)
+    depth = 0
+    i = 0
+    upper = scrubbed.upper()
+    while i < len(upper):
+        ch = upper[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and upper.startswith("ORDER", i):
+            prev_ok = i == 0 or not (upper[i - 1].isalnum() or upper[i - 1] == "_")
+            if prev_ok and re.match(r"ORDER\s+BY\b", upper[i:]):
+                return True
+        i += 1
+    return False
+
+
+def _inject_mssql_cte_top(sql: str, limit: int) -> str:
+    """Inject ``TOP (limit)`` into the main ``SELECT`` following a ``WITH`` CTE."""
+    scrubbed = _strip_comments_and_strings(sql)
+    depth = 0
+    seen_paren = False
+    i = 0
+    while i < len(scrubbed):
+        ch = scrubbed[i]
+        if ch == "(":
+            depth += 1
+            seen_paren = True
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and seen_paren:
+            m = _TOP_SELECT_RE.match(scrubbed, i)
+            if m and (i == 0 or not (scrubbed[i - 1].isalnum() or scrubbed[i - 1] == "_")):
+                tail = scrubbed[m.end() :].lstrip().upper()
+                if tail.startswith("TOP"):
+                    return sql
+                return f"{sql[: m.end()]} TOP ({limit}){sql[m.end() :]}"
+        i += 1
+    return sql
+
+
+def bound_readonly_sql(
+    sql: str,
+    *,
+    dialect: str = "postgres",
+    max_rows: int = 100,
+) -> str:
+    """Wrap read-only ``SELECT`` / ``WITH`` SQL in a dialect-safe outer row cap.
+
+    Args:
+        sql: Validated read-only SQL statement.
+        dialect: Target database dialect (``postgres`` or ``mssql``).
+        max_rows: Maximum row count (clamped to ``1..500``).
+
+    Returns:
+        str: SQL statement with an outer row limit applied where syntactically valid.
+    """
+    clean_sql = sql.strip().rstrip(";").strip()
+    if not clean_sql:
+        return clean_sql
+    limit = max(1, min(int(max_rows), 500))
+    head = _LEADING_COMMENTS_RE.sub("", clean_sql).strip()
+    first_word = head.split(None, 1)[0].upper() if head else ""
+
+    if first_word == "EXPLAIN":
+        return clean_sql
+
+    dialect_norm = dialect.strip().lower()
+    limit_str = str(limit)
+    if dialect_norm == "mssql":
+        if first_word == "WITH":
+            return _inject_mssql_cte_top(clean_sql, limit)
+        if first_word == "SELECT" and not _has_toplevel_order_by(clean_sql):
+            return "".join(
+                ("SELECT TOP (", limit_str, ") * FROM (", clean_sql, ") AS _airlock_q")
+            )
+        return clean_sql
+
+    last_line = clean_sql.splitlines()[-1]
+    inner = f"\n{clean_sql}\n" if "--" in last_line else clean_sql
+    return "".join(("SELECT * FROM (", inner, ") AS _airlock_q LIMIT ", limit_str))
+
+
+def _extract_pi_search_query(sql: str) -> str:
+    """Derive a PI Web API search query string from SQL filters or raw query text."""
+    stripped = sql.strip()
+    match = _QUOTED_FILTER_RE.search(stripped)
+    if match:
+        return match.group(1).replace("%", "*").strip() or "*"
+    return stripped
+
+
+def _flatten_pi_items(items: list[Any], *, max_rows: int) -> tuple[list[str], list[dict[str, Any]]]:
+    """Normalize AVEVA PI Web API ``Items`` array into tabular columns and rows."""
+    if not items:
+        return [], []
+    if not isinstance(items[0], dict):
+        return ["value"], [{"value": row} for row in items[:max_rows]]
+
+    rows: list[dict[str, Any]] = []
+    for item in items[:max_rows]:
+        if not isinstance(item, dict):
+            continue
+        nested = item.get("Value")
+        if isinstance(nested, dict):
+            flat: dict[str, Any] = {
+                k: v for k, v in item.items() if k != "Value"
+            }
+            flat["Timestamp"] = nested.get("Timestamp")
+            flat["Value"] = nested.get("Value")
+            if "Good" in nested:
+                flat["Good"] = nested.get("Good")
+            rows.append(flat)
+        else:
+            rows.append(dict(item))
+    if not rows:
+        return [], []
+    columns = list(dict.fromkeys(k for row in rows for k in row.keys()))
+    return columns, rows
 
 
 class HistorianConnectionError(Exception):
@@ -30,12 +165,14 @@ class ExternalPostgresHistorianConnector:
         *,
         dsn: str,
         sql: str,
+        max_rows: int = 100,
         statement_timeout_ms: int = 5000,
     ) -> tuple[list[str], list[dict[str, Any]]]:
-        """Run ``sql`` inside a PostgreSQL ``READ ONLY`` transaction with 3x retry."""
+        """Run ``sql`` inside a bounded PostgreSQL ``READ ONLY`` transaction with 3x retry."""
         cleaned_dsn = dsn.replace("postgresql+asyncpg://", "postgresql://").strip()
         if not cleaned_dsn:
             raise HistorianConnectionError(503, "External PostgreSQL historian DSN is empty.")
+        bounded_sql = bound_readonly_sql(sql, dialect="postgres", max_rows=max_rows)
 
         async def _run() -> tuple[list[str], list[dict[str, Any]]]:
             conn = await asyncpg.connect(
@@ -48,7 +185,7 @@ class ExternalPostgresHistorianConnector:
             )
             try:
                 async with conn.transaction(readonly=True):
-                    records = await conn.fetch(sql)
+                    records = await conn.fetch(bounded_sql)
                     if not records:
                         return [], []
                     columns = list(records[0].keys())
@@ -81,7 +218,7 @@ class PIWebAPIHistorianConnector:
         sql: str,
         max_rows: int = 100,
     ) -> tuple[list[str], list[dict[str, Any]]]:
-        """Query PI Web API ``GET`` streams/search endpoint without mutating verbs."""
+        """Query PI Web API ``search/query`` and ``streamsets/value`` by ``webId``."""
         clean_url = base_url.strip().rstrip("/")
         if not clean_url.lower().startswith(("https://", "http://")):
             raise HistorianConnectionError(503, "PI Web API asset http_url is not configured.")
@@ -98,24 +235,56 @@ class PIWebAPIHistorianConnector:
                     else f"Bearer {auth_secret}"
                 )
 
+        search_q = _extract_pi_search_query(sql)
+        bounded_max = max(1, min(int(max_rows), 500))
+
         async def _fetch() -> tuple[list[str], list[dict[str, Any]]]:
             async with httpx.AsyncClient(timeout=8.0, verify=self.verify_ssl) as client:
-                resp = await client.get(
-                    f"{clean_url}/piwebapi/streamsets/value",
-                    params={"q": sql, "maxCount": str(max_rows)},
+                search_resp = await client.get(
+                    f"{clean_url}/piwebapi/search/query",
+                    params={"q": search_q, "count": str(bounded_max)},
                     headers=headers,
                 )
-                resp.raise_for_status()
-                body = resp.json()
-            items = body.get("Items") or body.get("items") or []
-            if not isinstance(items, list) or not items:
-                return [], []
-            first = items[0]
-            if not isinstance(first, dict):
-                return ["value"], [{"value": row} for row in items[:max_rows]]
-            columns = list(first.keys())
-            rows = [dict(item) for item in items[:max_rows] if isinstance(item, dict)]
-            return columns, rows
+                if getattr(search_resp, "status_code", 200) == 404:
+                    fallback_resp = await client.get(
+                        f"{clean_url}/piwebapi/streamsets/value",
+                        params={"q": search_q, "maxCount": str(bounded_max)},
+                        headers=headers,
+                    )
+                    fallback_resp.raise_for_status()
+                    fb_body = fallback_resp.json()
+                    fb_items = fb_body.get("Items") or fb_body.get("items") or []
+                    return _flatten_pi_items(
+                        fb_items if isinstance(fb_items, list) else [],
+                        max_rows=bounded_max,
+                    )
+
+                search_resp.raise_for_status()
+                body = search_resp.json()
+                items = body.get("Items") or body.get("items") or []
+                if not isinstance(items, list) or not items:
+                    return [], []
+
+                web_ids = [
+                    str(item.get("WebId") or item.get("webId"))
+                    for item in items
+                    if isinstance(item, dict) and (item.get("WebId") or item.get("webId"))
+                ]
+                if not web_ids:
+                    return _flatten_pi_items(items, max_rows=bounded_max)
+
+                stream_resp = await client.get(
+                    f"{clean_url}/piwebapi/streamsets/value",
+                    params=[("webId", wid) for wid in web_ids[:bounded_max]],
+                    headers=headers,
+                )
+                stream_resp.raise_for_status()
+                stream_body = stream_resp.json()
+                stream_items = stream_body.get("Items") or stream_body.get("items") or []
+                return _flatten_pi_items(
+                    stream_items if isinstance(stream_items, list) else [],
+                    max_rows=bounded_max,
+                )
 
         try:
             return await async_retry(
@@ -140,7 +309,7 @@ class MSSQLHistorianConnector:
         sql: str,
         max_rows: int = 100,
     ) -> tuple[list[str], list[dict[str, Any]]]:
-        """Run a read-only ``SELECT`` query via ``pytds`` inside ``READ UNCOMMITTED``."""
+        """Run a bounded read-only ``SELECT``/``WITH`` query via ``pytds``."""
         try:
             import pytds  # type: ignore[import-not-found]
         except ImportError as exc:
@@ -148,6 +317,9 @@ class MSSQLHistorianConnector:
                 503,
                 "Optional MIT driver 'python-tds' is not installed for MSSQL historian queries.",
             ) from exc
+
+        bounded_max = max(1, min(int(max_rows), 500))
+        bounded_sql = bound_readonly_sql(sql, dialect="mssql", max_rows=bounded_max)
 
         def _sync_query() -> tuple[list[str], list[dict[str, Any]]]:
             with pytds.connect(
@@ -161,9 +333,9 @@ class MSSQLHistorianConnector:
                 with conn.cursor() as cur:
                     cur.execute(
                         f"SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; "
-                        f"SET ROWCOUNT {int(max_rows)};"
+                        f"SET ROWCOUNT {bounded_max};"
                     )
-                    cur.execute(sql)
+                    cur.execute(bounded_sql)
                     desc = cur.description or []
                     columns = [str(col[0]) for col in desc]
                     raw_rows = cur.fetchall() or []

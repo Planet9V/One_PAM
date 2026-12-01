@@ -2,9 +2,9 @@
 ! Copy to /etc/keepalived/keepalived.conf and fill NODE_A_IP, NODE_B_IP, VIP_CIDR, IFACE, AUTH_PASS.
 
 vrrp_script chk_airlock_api {
-    script "/usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8600/api/health"
+    script "/opt/airlock/scripts/ha_promote.sh --check"
     interval 3
-    weight -20
+    weight -30
     fall 3
     rise 2
 }
@@ -33,4 +33,6 @@ vrrp_instance AIRLOCK_VIP {
     track_script {
         chk_airlock_api
     }
+
+    notify_master "/opt/airlock/scripts/ha_promote.sh --notify-master"
 }

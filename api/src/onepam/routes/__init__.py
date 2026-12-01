@@ -2,6 +2,7 @@
 
 from onepam.koko_bridge.handshake import router as koko_handshake_router
 from onepam.koko_bridge.router import router as koko_router
+from onepam.routes.admin import router as admin_router
 from onepam.routes.assets import router as assets_router
 from onepam.routes.audits import router as audits_router
 from onepam.routes.auth import router as auth_router
@@ -16,11 +17,13 @@ from onepam.routes.rdp_ws import router as rdp_ws_router
 from onepam.routes.search import router as search_router
 from onepam.routes.sentinel import router as sentinel_router
 from onepam.routes.sessions import router as sessions_router
+from onepam.routes.setup import router as setup_router
 from onepam.routes.system import router as system_router
 from onepam.routes.terminal_ws import router as terminal_ws_router
 from onepam.routes.workflows import router as workflows_router
 
 __all__ = [
+    "admin_router",
     "assets_router",
     "audits_router",
     "auth_router",
@@ -37,6 +40,7 @@ __all__ = [
     "search_router",
     "sentinel_router",
     "sessions_router",
+    "setup_router",
     "system_router",
     "terminal_ws_router",
     "workflows_router",

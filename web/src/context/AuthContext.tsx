@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleUnauthorized = () => {
       setPrincipal(null);
       const path = window.location.pathname;
-      if (path !== "/login" && !path.startsWith("/share/")) {
+      if (path !== "/login" && path !== "/setup" && !path.startsWith("/share/")) {
         window.location.assign("/login");
       }
     };
