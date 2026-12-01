@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Eigenia Airlock v2.1.0 — 60-Minute Hands-On Lab Evaluation Guide</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
+  />
+  <style>
+    @page { size: Letter; margin: 0; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 8.6pt/1.38 Inter, system-ui, -apple-system, sans-serif;
+      color: #141210;
+      background: #ffffff;
+    }
+    .page {
+      width: 8.5in;
+      height: 11in;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: #ffffff;
+      page-break-after: always;
+    }
+    .page:last-child { page-break-after: auto; }
+
+    /* Full-bleed dark top bar (Eigenia palette) */
+    header.topbar {
+      background: #141210;
+      color: #ffffff;
+      padding: 0.14in 0.48in;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 3px solid #e85a0c;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      font-weight: 700;
+      font-size: 11.2pt;
+      letter-spacing: 0.30em;
+      word-spacing: 0.25em;
+      color: #ffffff;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    .topbar-sub {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 7pt;
+      letter-spacing: 0.13em;
+      color: #e5e0d8;
+      text-transform: uppercase;
+    }
+
+    .content {
+      padding: 0.22in 0.48in 0.16in;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      color: #e85a0c;
+      text-transform: uppercase;
+      margin: 0 0 3px;
+    }
+    h1 {
+      font-size: 20pt;
+      line-height: 1.09;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin: 0 0 5px;
+      color: #141210;
+    }
+    h1.subpage {
+      font-size: 16.8pt;
+      margin: 0 0 6px;
+    }
+    .lede {
+      font-size: 9pt;
+      line-height: 1.38;
+      color: #3f3b36;
+      margin: 0 0 10px;
+      max-width: 7.4in;
+    }
+    h2.sec {
+      font-size: 10.8pt;
+      font-weight: 700;
+      margin: 6px 0 6px;
+      color: #141210;
+      letter-spacing: -0.01em;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+    .three-col {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+    }
+
+    .dark-box {
+      background: #141210;
+      color: #ffffff;
+      padding: 10px 13px;
+      border-radius: 3px;
+    }
+    .dark-box h3, .light-box h3 {
+      margin: 0 0 5px;
+      font-size: 9.6pt;
+      font-weight: 700;
+    }
+    .light-box {
+      background: #fbf8f3;
+      border: 1px solid #e5ded2;
+      color: #141210;
+      padding: 10px 13px;
+      border-radius: 3px;
+    }
+    .bullets { list-style: none; padding: 0; margin: 0; }
+    .bullets li {
+      position: relative;
+      padding-left: 12px;
+      margin-bottom: 4.5px;
+      font-size: 7.7pt;
+      line-height: 1.32;
+    }
+    .bullets li:last-child { margin-bottom: 0; }
+    .bullets li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 4.5px;
+      width: 5px;
+      height: 5px;
+      background: #e85a0c;
+      border-radius: 1px;
+    }
+    .dark-box .bullets li { color: #dcd6cd; }
+    .dark-box .bullets li strong { color: #ffffff; }
+    .light-box .bullets li { color: #3f3b36; }
+    .light-box .bullets li strong { color: #141210; }
+
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 7.1pt;
+      background: #f1ece4;
+      color: #141210;
+      padding: 0.5px 3.5px;
+      border-radius: 2px;
+    }
+    .dark-box code {
+      background: #28241f;
+      color: #f29c1f;
+    }
+    pre.cmd {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.8pt;
+      line-height: 1.35;
+      background: #141210;
+      color: #f4efe8;
+      padding: 6px 9px;
+      border-radius: 3px;
+      border-left: 3px solid #e85a0c;
+      margin: 4px 0 6px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 2px 0 7px;
+      font-size: 7.15pt;
+      line-height: 1.25;
+    }
+    th {
+      text-align: left;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.2pt;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #5c564e;
+      border-bottom: 1.5px solid #141210;
+      padding: 3.5px 5px;
+      background: #fbf8f3;
+    }
+    td {
+      padding: 3.3px 5px;
+      border-bottom: 1px solid #e6dfd4;
+      vertical-align: top;
+      color: #2c2824;
+    }
+    td strong { color: #141210; }
+
+    /* Scenario Cards */
+    .sc-card {
+      background: #fbf8f3;
+      border: 1px solid #dfd7ca;
+      border-left: 4px solid #e85a0c;
+      border-radius: 3px;
+      padding: 8px 11px;
+      margin-bottom: 8px;
+    }
+    .sc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e5ded2;
+      padding-bottom: 3.5px;
+      margin-bottom: 4.5px;
+    }
+    .sc-head strong { font-size: 9pt; color: #141210; }
+    .sc-badge {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.2pt;
+      font-weight: 700;
+      background: #141210;
+      color: #f29c1f;
+      padding: 2px 6px;
+      border-radius: 2px;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+    .sc-card p { margin: 0 0 3.5px; font-size: 7.5pt; line-height: 1.32; color: #3f3b36; }
+    .sc-card p:last-child { margin-bottom: 0; }
+    .pass-line {
+      background: #ffffff;
+      border: 1px solid #e5ded2;
+      border-left: 2.5px solid #2b6e5c;
+      padding: 3px 7px;
+      border-radius: 2px;
+      font-size: 7.25pt;
+      color: #1f3b32;
+      margin-top: 3px;
+    }
+
+    /* Lab Architecture SVG */
+    .fig {
+      border: 1px solid #e2d7c5;
+      border-radius: 3px;
+      background: #fbf8f3;
+      padding: 7px 9px 5px;
+      margin: 4px 0 8px;
+      flex-shrink: 0;
+    }
+    .fig svg { display: block; width: 100%; height: auto; }
+    .figcap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.2pt;
+      color: #5c564e;
+      margin: 3px 0 0;
+    }
+    .figcap b { color: #e85a0c; }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .kpi {
+      background: #141210;
+      color: #ffffff;
+      border-top: 2.5px solid #e85a0c;
+      border-radius: 2px;
+      padding: 6px 8px;
+    }
+    .kpi .val {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11pt;
+      font-weight: 700;
+      color: #f29c1f;
+      line-height: 1.1;
+    }
+    .kpi .lbl { font-size: 6.8pt; color: #dcd6cd; margin-top: 2px; }
+
+    .chk {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.8pt;
+      white-space: nowrap;
+      color: #141210;
+    }
+
+    /* Full-bleed Amber-Orange Footer CTA Bar */
+    footer.cta {
+      background: linear-gradient(90deg, #e85a0c 0%, #f29c1f 100%);
+      color: #141210;
+      padding: 0.12in 0.48in;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: auto;
+      flex-shrink: 0;
+    }
+    .cta-left strong { display: block; font-size: 10pt; font-weight: 800; color: #141210; }
+    .cta-left span { font-size: 7.7pt; font-weight: 500; color: #24170e; }
+    .cta-right {
+      text-align: right;
+      font-size: 7.8pt;
+      font-weight: 700;
+      line-height: 1.3;
+      color: #141210;
+    }
+    .cta-pg {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.5pt;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE 1: ARCHITECTURE, PREREQUISITES & PORT MAP -->
+  <section class="page">
+    <header class="topbar">
+      <div class="brand">EIGENIA AIRLOCK</div>
+      <div class="topbar-sub">V2.1.0 · 60-MINUTE OT &amp; CISO LAB EVALUATION GUIDE</div>
+    </header>
+
+    <div class="content">
+      <p class="eyebrow">HANDS-ON TECHNICAL EVALUATION PROTOCOL</p>
+      <h1>Evaluate Eigenia Airlock in 60 minutes on a single 16 GB VM.</h1>
+      <p class="lede">
+        This structured evaluation protocol validates Eigenia Airlock v2.1.0 end-to-end across pure Apache-2.0
+        protocol brokers (SSH/SFTP, HTML5 RDP/VNC, RFC 2217 Serial, Read-Only Historian SQL, Audited HTTPS OT Proxy),
+        phishing-resistant MFA, Sector Packs, Sentinel OT Soft-Exit Freeze, live credential rotation, and &lt;30s 2-node HA failover.
+      </p>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="val">16 GB RAM</div>
+          <div class="lbl">Single-VM Lab Footprint (4 vCPU)</div>
+        </div>
+        <div class="kpi">
+          <div class="val">10 Scenarios</div>
+          <div class="lbl">Timed 60-Min Pass/Fail Protocol</div>
+        </div>
+        <div class="kpi">
+          <div class="val">0 GPLv3</div>
+          <div class="lbl">CycloneDX 1.6 Core License Gate</div>
+        </div>
+        <div class="kpi">
+          <div class="val">&lt;30s RTO</div>
+          <div class="lbl">2-Node Active-Passive HA Failover</div>
+        </div>
+      </div>
+
+      <div class="fig">
+        <svg viewBox="0 0 740 142" style="aspect-ratio: 740 / 142;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Eigenia Airlock v2.1.0 Lab Topology">
+          <rect x="0" y="0" width="740" height="142" fill="#fbf8f3" />
+          <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="6.9" font-weight="700" fill="#141210">TURNKEY LAB TOPOLOGY · docker-compose.yml + docker-compose.lab.yml</text>
+
+          <!-- Left: Operator -->
+          <rect x="8" y="24" width="138" height="104" rx="3" fill="#ffffff" stroke="#d9cfc0" stroke-width="1.2" />
+          <text x="77" y="40" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.6" font-weight="700" fill="#e85a0c">EVALUATOR</text>
+          <text x="77" y="55" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.5" font-weight="700" fill="#141210">Browser &amp; CLI</text>
+          <text x="77" y="71" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.3" fill="#47423c">Web Console :4600</text>
+          <text x="77" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.3" fill="#47423c">REST / WS API :8600</text>
+          <text x="77" y="97" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.3" fill="#47423c">ssh / sftp :2222 / :2224</text>
+          <text x="77" y="114" text-anchor="middle" font-family="Inter, sans-serif" font-size="6.3" fill="#5c564e">Passkey · TOTP · Token</text>
+
+          <line x1="146" y1="76" x2="178" y2="76" stroke="#e85a0c" stroke-width="1.8" />
+          <polygon points="178,72 185,76 178,80" fill="#e85a0c" />
+
+          <!-- Center: Control Plane -->
+          <rect x="185" y="21" width="236" height="110" rx="3" fill="#141210" />
+          <text x="303" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.9" font-weight="700" fill="#f29c1f">EIGENIA AIRLOCK CONTROL PLANE</text>
+          <text x="303" y="51" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.2" fill="#ffffff">onepam-web (:4600) + onepam-api (:8600)</text>
+          <text x="303" y="65" text-anchor="middle" font-family="Inter, sans-serif" font-size="6.9" fill="#dcd6cd">Native asyncssh SSH/SFTP · guacd (:4822) · RFC 2217</text>
+          <text x="303" y="79" text-anchor="middle" font-family="Inter, sans-serif" font-size="6.9" fill="#dcd6cd">Read-Only Historian SQL · SSRF-Guarded HTTPS OT Proxy</text>
+          <text x="303" y="93" text-anchor="middle" font-family="Inter, sans-serif" font-size="6.9" fill="#dcd6cd">Active 3-Tier Sentinel · OT Soft-Exit · Rotator</text>
+          <text x="303" y="110" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#f29c1f">PG18 (pgvector/ltree/audit_events) + Valkey 8</text>
+          <text x="303" y="122" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#a8a096">Pure Apache-2.0 / MIT / BSD / PostgreSQL</text>
+
+          <line x1="421" y1="42" x2="454" y2="34" stroke="#e85a0c" stroke-width="1.4" />
+          <line x1="421" y1="64" x2="454" y2="62" stroke="#e85a0c" stroke-width="1.4" />
+          <line x1="421" y1="88" x2="454" y2="90" stroke="#e85a0c" stroke-width="1.4" />
+          <line x1="421" y1="112" x2="454" y2="118" stroke="#e85a0c" stroke-width="1.4" />
+
+          <!-- Right: 4 Lab Simulators -->
+          <rect x="456" y="21" width="276" height="25" rx="2" fill="#ffffff" stroke="#d9cfc0" />
+          <text x="464" y="36" font-family="JetBrains Mono, monospace" font-size="6.7" font-weight="700" fill="#141210">lab-substation-rtac</text>
+          <text x="724" y="36" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#e85a0c">SSH/SFTP :2225</text>
+
+          <rect x="456" y="49" width="276" height="25" rx="2" fill="#ffffff" stroke="#d9cfc0" />
+          <text x="464" y="64" font-family="JetBrains Mono, monospace" font-size="6.7" font-weight="700" fill="#141210">lab-serial-relay</text>
+          <text x="724" y="64" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#e85a0c">RFC 2217 SEL-451 :2217</text>
+
+          <rect x="456" y="77" width="276" height="25" rx="2" fill="#ffffff" stroke="#d9cfc0" />
+          <text x="464" y="92" font-family="JetBrains Mono, monospace" font-size="6.7" font-weight="700" fill="#141210">lab-historian-pg</text>
+          <text x="724" y="92" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#e85a0c">PG18 10k Tags :5439</text>
+
+          <rect x="456" y="105" width="276" height="25" rx="2" fill="#ffffff" stroke="#d9cfc0" />
+          <text x="464" y="120" font-family="JetBrains Mono, monospace" font-size="6.7" font-weight="700" fill="#141210">lab-hmi-portal</text>
+          <text x="724" y="120" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#e85a0c">OT HTTP HMI :8088</text>
+        </svg>
+        <p class="figcap"><b>ISOLATED LAB OVERLAY.</b> Zero production assets are touched; all targets run as isolated Alpine/PG18 containers alongside Airlock.</p>
+      </div>
+
+      <h2 class="sec">Default Lab Port Map &amp; Prerequisites</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Component</th>
+            <th>Container / Service</th>
+            <th>Port</th>
+            <th>Protocol &amp; Evaluation Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Web Console</strong></td>
+            <td><code>onepam-web</code> (Next.js 16)</td>
+            <td><code>4600</code></td>
+            <td>Browser UI: <code>/graph</code>, <code>/workflows</code>, <code>/workspace</code>, <code>/packs</code>, <code>/sentinel</code></td>
+          </tr>
+          <tr>
+            <td><strong>Control Plane API</strong></td>
+            <td><code>onepam-api</code> (FastAPI / Py 3.14)</td>
+            <td><code>8600</code></td>
+            <td>REST endpoints (<code>/api/v1/*</code>) &amp; WebSockets (<code>/ws/terminal/*</code>, <code>/ws/serial/*</code>, <code>/ws/rdp/*</code>)</td>
+          </tr>
+          <tr>
+            <td><strong>Native SSH/SFTP</strong></td>
+            <td><code>NativeSSHGateway</code> (<code>asyncssh</code>)</td>
+            <td><code>2222</code> / <code>2224</code></td>
+            <td>CLI SSH proxying (<code>operator+asset_id</code>) &amp; SFTP SHA-256 quarantine (<code>2224</code> via <code>--profile gateway</code>)</td>
+          </tr>
+          <tr>
+            <td><strong>Lab RTAC Target</strong></td>
+            <td><code>lab-substation-rtac</code></td>
+            <td><code>2225</code></td>
+            <td>Live OpenSSH target (<code>airlock-ops</code> / <code>DemoTarget!2026</code>) for PTY &amp; live <code>chpasswd</code> rotation</td>
+          </tr>
+          <tr>
+            <td><strong>Lab Serial Relay</strong></td>
+            <td><code>lab-serial-relay</code></td>
+            <td><code>2217</code></td>
+            <td>Telnet IAC + RFC 2217 SEL-451 simulator responding to <code>STA</code>, <code>STATUS</code>, <code>ID</code>, <code>SETTINGS</code>, <code>TRIP</code></td>
+          </tr>
+          <tr>
+            <td><strong>Lab Historian PG18</strong></td>
+            <td><code>lab-historian-pg</code></td>
+            <td><code>5439</code></td>
+            <td>External PG18 with 10,000 <code>substation_tags</code> rows &amp; <code>operator_sessions</code> (<code>operator_token</code>, <code>api_key</code>)</td>
+          </tr>
+          <tr>
+            <td><strong>Lab HMI Portal</strong></td>
+            <td><code>lab-hmi-portal</code></td>
+            <td><code>8088</code></td>
+            <td>HTTP OT console serving <code>GET /api/status</code> &amp; <code>POST /api/setpoint</code> for read-only SIS proxy tests</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="two-col" style="margin-top: auto; margin-bottom: 4px;">
+        <div class="dark-box">
+          <h3>Host Prerequisites (16 GB Single-VM)</h3>
+          <ul class="bullets">
+            <li><strong>Compute:</strong> Linux x86_64/ARM64 VM, 4 vCPU, <strong>16 GB RAM</strong>, 100 GB SSD/NVMe.</li>
+            <li><strong>Tooling:</strong> Docker Engine 24+, Compose v2, Python 3.14+, <code>ssh</code>, <code>sftp</code>, <code>curl</code>.</li>
+            <li><strong>Bootstrap:</strong> <code>cp -n docker/.env.example docker/.env</code> with a 32-byte <code>AIRLOCK_MASTER_KEY</code>.</li>
+          </ul>
+        </div>
+        <div class="light-box">
+          <h3>Automated Pre-Check &amp; Reset Helpers</h3>
+          <ul class="bullets">
+            <li><strong>Live Matrix Script:</strong> <code>uv run python ../scripts/verify_p5_live_matrix.py</code> (from <code>api/</code>).</li>
+            <li><strong>HA Failover Drill:</strong> <code>bash scripts/verify_ha_failover_drill.sh</code> (isolated PG18 pair).</li>
+            <li><strong>Reset State:</strong> <code>bash scripts/reset_demo_scenario.sh</code> restores pristine lab baseline.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="cta">
+      <div class="cta-left">
+        <strong>Eigenia Airlock v2.1.0 · Lab Evaluation Guide</strong>
+        <span>Single-tenant, Apache-2.0, zero vendor lock-in across OT &amp; IT estates.</span>
+      </div>
+      <div class="cta-right">
+        <div>info@eigenia.nl · www.eigenia.nl</div>
+        <div class="cta-pg">PAGE 1 / 4</div>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 2: SCENARIOS 1–5 -->
+  <section class="page">
+    <header class="topbar">
+      <div class="brand">EIGENIA AIRLOCK</div>
+      <div class="topbar-sub">SCENARIOS 1–5 · DEPLOYMENT, IDENTITY, PACKS, SSH/SFTP &amp; SOFT-EXIT</div>
+    </header>
+
+    <div class="content">
+      <p class="eyebrow">MINUTE 0–31 · FOUNDATION, IDENTITY &amp; INTERACTIVE PROTOCOLS</p>
+      <h1 class="subpage">Scenarios 1–5: Core Stack, MFA, Sector Packs &amp; Guarded SSH/PTY</h1>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 1 · Deployment &amp; CycloneDX 1.6 SBOM License Gate</strong>
+          <span class="sc-badge">MIN 0–6 · SUPPLY CHAIN</span>
+        </div>
+        <p>Run the CycloneDX 1.6 SBOM gate to verify zero GPLv3/AGPL/SSPL dependencies, launch the lab stack, and verify API &amp; gateway health:</p>
+        <pre class="cmd">python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --output /tmp/airlock-sbom.json --check
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env up -d --build
+curl -fsS http://127.0.0.1:8600/api/health &amp;&amp; curl -fsS http://127.0.0.1:8600/api/v1/gateways/status</pre>
+        <div class="pass-line"><strong>Pass:</strong> SBOM prints <code>0 violations</code>; <code>/api/health</code> returns <code>"status": "ok"</code>; <code>/api/v1/gateways/status</code> reports <code>koko_retired: true</code> &amp; <code>Apache-2.0</code>.</div>
+      </div>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 2 · Passkey / TOTP / RBAC Enforcement</strong>
+          <span class="sc-badge">MIN 6–12 · IDENTITY &amp; MFA</span>
+        </div>
+        <p>Enroll RFC 6238 6-digit TOTP (<code>/api/v1/auth/totp/enroll</code> -&gt; <code>/verify</code>), test Passkey assertion challenges (<code>/api/v1/auth/passkey/challenge</code>), and confirm 5-role zone-scoped RBAC (<code>SystemAdmin</code>, <code>SecurityAuditor</code>, <code>Approver</code>, <code>Operator</code>, <code>ReadOnly</code>) plus IdP federation (<code>OIDC PKCE</code>, <code>SAML 2.0</code>, <code>LDAPS</code>, <code>RADIUS</code>):</p>
+        <pre class="cmd">curl -fsS -X POST http://127.0.0.1:8600/api/v1/auth/totp/enroll -H "Content-Type: application/json" -d '{"username":"admin"}'</pre>
+        <div class="pass-line"><strong>Pass:</strong> Replayed TOTP codes within the 30s window return <code>401</code>; <code>ReadOnly</code> calling <code>POST /api/v1/packs/activate</code> or <code>/audits/export</code> returns <code>403</code>.</div>
+      </div>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 3 · Sector Pack Switching Across All 4 Profiles</strong>
+          <span class="sc-badge">MIN 12–17 · MODULAR PACKS</span>
+        </div>
+        <p>Switch dynamically across <code>default_ci</code>, <code>electric_coop</code>, <code>critical_manufacturing</code>, and <code>water_utility</code> via <code>POST /api/v1/packs/activate</code>, then inspect <code>GET /api/v1/packs/active</code> and <code>GET /api/v1/graph/topology</code>:</p>
+        <pre class="cmd">for P in electric_coop critical_manufacturing water_utility default_ci; do
+  curl -fsS -X POST http://127.0.0.1:8600/api/v1/packs/activate -H "Content-Type: application/json" -d "{\"pack_id\":\"$P\"}" &gt;/dev/null
+done
+curl -fsS -X POST http://127.0.0.1:8600/api/v1/packs/activate -H "Content-Type: application/json" -d '{"pack_id":"electric_coop"}'</pre>
+        <div class="pass-line"><strong>Pass:</strong> Each pack re-seeds the <code>ltree</code> tree, graph choke points, Sentinel <code>extra_rules</code>, and regulatory controls; <code>SECTOR_PACK_ACTIVATED</code> audited.</div>
+      </div>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 4 · CLI SSH + SFTP SHA-256 Quarantine &amp; <code>.exe</code> Block</strong>
+          <span class="sc-badge">MIN 17–24 · BASTION WIRE</span>
+        </div>
+        <p>Connect to the native <code>asyncssh</code> bastion using <code>operator+asset_id</code> routing (<code>:2222</code> or <code>:2224</code>), upload an IEC 61850 <code>.cid</code> file into SHA-256 quarantine, and verify <code>.exe</code>/<code>.dll</code>/<code>.ps1</code> executables are blocked:</p>
+        <pre class="cmd">ssh -o StrictHostKeyChecking=no -p 2222 admin+ast:sel-rtac@127.0.0.1 "uname -a"
+printf '&lt;SCL/&gt;\n' &gt; /tmp/pilot.cid &amp;&amp; printf 'MZ' &gt; /tmp/malware.exe
+sftp -P 2222 admin+ast:sel-rtac@127.0.0.1 &lt;&lt;&lt; $'put /tmp/pilot.cid /pilot.cid\nput /tmp/malware.exe /malware.exe'</pre>
+        <div class="pass-line"><strong>Pass:</strong> <code>pilot.cid</code> quarantined with SHA-256 digest (<code>SFTP_FILE_QUARANTINED</code>); <code>malware.exe</code> rejected with <code>SFTPPermissionDenied</code> (<code>SFTP_TRANSFER_BLOCKED</code>).</div>
+      </div>
+
+      <div class="sc-card" style="margin-bottom: 4px;">
+        <div class="sc-head">
+          <strong>Scenario 5 · Interactive WS PTY + Sentinel OT Soft-Exit Freeze</strong>
+          <span class="sc-badge">MIN 24–31 · OT SAFE-MODE</span>
+        </div>
+        <p>Open <code>/workspace</code> or WebSocket <code>/ws/terminal/eval-ot-01?zone=ot-substation&amp;asset_id=ast:sel-rtac</code>. Run <code>cd /tmp</code> then <code>pwd</code> (verifying persistent PTY). Trigger two high-risk commands (e.g., <code>dnp3_ctrl breaker_trip</code>) and exercise authorizer recovery:</p>
+        <pre class="cmd">curl -fsS -X POST "http://127.0.0.1:8600/api/v1/sessions/eval-ot-01/pause-exit?extra_seconds=60"
+curl -fsS -X POST "http://127.0.0.1:8600/api/v1/sessions/eval-ot-01/unlock"</pre>
+        <div class="pass-line"><strong>Pass:</strong> Persistent PTY preserves state; Sentinel transitions <code>OBSERVE -&gt; DUAL_WARNING -&gt; STEP_UP_FREEZE</code> (<code>input_locked: true</code>, <code>allow_hard_kill: false</code>) with zero dropped links.</div>
+      </div>
+    </div>
+
+    <footer class="cta">
+      <div class="cta-left">
+        <strong>Eigenia Airlock v2.1.0 · Lab Evaluation Guide</strong>
+        <span>Native Apache-2.0 wire SSH/SFTP &amp; OT-Safe Soft-Exit session protection.</span>
+      </div>
+      <div class="cta-right">
+        <div>info@eigenia.nl · www.eigenia.nl</div>
+        <div class="cta-pg">PAGE 2 / 4</div>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 3: SCENARIOS 6–10 -->
+  <section class="page">
+    <header class="topbar">
+      <div class="brand">EIGENIA AIRLOCK</div>
+      <div class="topbar-sub">SCENARIOS 6–10 · SERIAL, HISTORIAN, HTTPS SIS, ROTATION &amp; HA</div>
+    </header>
+
+    <div class="content">
+      <p class="eyebrow">MINUTE 31–60 · LEGACY OT, READ-ONLY PROXIES, ROTATION &amp; RESILIENCE</p>
+      <h1 class="subpage">Scenarios 6–10: Serial RTU, Historian SQL, SIS Proxy, Rotation &amp; HA</h1>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 6 · RFC 2217 Serial Protective Relay Console</strong>
+          <span class="sc-badge">MIN 31–37 · SERIAL BRIDGE</span>
+        </div>
+        <p>Connect over <code>/ws/serial/eval-serial-01?asset_id=ast:sel-451-relay&amp;zone=ot-substation&amp;host=127.0.0.1&amp;port=2217</code> to <code>lab-serial-relay</code>. Send diagnostic commands (<code>ID</code>, <code>STA</code>, <code>STATUS</code>, <code>SETTINGS</code>), then submit a high-risk <code>breaker_trip</code> / <code>TRIP</code> command.</p>
+        <div class="pass-line"><strong>Pass:</strong> <code>RFC2217Codec</code> negotiates <code>COM-PORT-OPTION (44)</code> &amp; strips Telnet IAC frames; diagnostics succeed (<code>rfc2217-live</code>); unsafe trip held safely at Sentinel without dropping TCP.</div>
+      </div>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 7 · External PG18 Historian Read-Only SQL &amp; Column Masking</strong>
+          <span class="sc-badge">MIN 37–43 · HISTORIAN SQL</span>
+        </div>
+        <p>Query <code>lab-historian-pg</code> (<code>:5439</code>, 10,000 <code>substation_tags</code> rows + <code>operator_sessions</code>) through <code>HistorianQueryProxy</code>, then attempt destructive DML and stacked multi-statement payloads:</p>
+        <pre class="cmd">curl -fsS -X POST http://127.0.0.1:8600/api/v1/proxy/historian/ast:doble-ams/query \
+  -H "Content-Type: application/json" -d '{"sql":"SELECT operator_name, zone, operator_token, api_key FROM operator_sessions","max_rows":10}'
+curl -i -X POST http://127.0.0.1:8600/api/v1/proxy/historian/ast:doble-ams/query \
+  -H "Content-Type: application/json" -d '{"sql":"DELETE FROM substation_tags"}'</pre>
+        <div class="pass-line"><strong>Pass:</strong> <code>SELECT</code> runs in <code>READ ONLY</code> tx with sensitive columns masked as <code>***MASKED***</code>; <code>DELETE</code> and stacked <code>;</code> return HTTP <code>403</code>.</div>
+      </div>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 8 · HTTPS OT Proxy Read-Only SIS Mutation Block</strong>
+          <span class="sc-badge">MIN 43–49 · HTTPS OT PROXY</span>
+        </div>
+        <p>Activate <code>critical_manufacturing</code> (exposing <code>ast:sis-guardlogix</code> in <code>ot-l1-sis</code> with <code>read_only: true</code>) or target <code>lab-hmi-portal</code> (<code>:8088</code>). Verify audited <code>GET</code> vs blocked mutating <code>POST</code> and SSRF metadata rejection:</p>
+        <pre class="cmd">curl -fsS http://127.0.0.1:8600/api/v1/proxy/ot/ast:sis-guardlogix/api/status
+curl -i -X POST http://127.0.0.1:8600/api/v1/proxy/ot/ast:sis-guardlogix/api/setpoint -H "Content-Type: application/json" -d '{"setpoint_kv":14.2}'</pre>
+        <div class="pass-line"><strong>Pass:</strong> <code>GET</code> proxied cleanly with cookie isolation; <code>POST</code>/<code>PUT</code>/<code>PATCH</code>/<code>DELETE</code> on <code>read_only=true</code> or <code>ot-l1-sis</code> returns <code>403</code> + <code>HTTPS_OT_PROXY_READ_ONLY_BLOCKED</code>.</div>
+      </div>
+
+      <div class="sc-card">
+        <div class="sc-head">
+          <strong>Scenario 9 · Break-Glass Live <code>chpasswd</code> Rotation</strong>
+          <span class="sc-badge">MIN 49–54 · LIVE ROTATION</span>
+        </div>
+        <p>Issue a <code>break_glass_rotate</code> grant via <code>POST /api/v1/single-use/issue</code> targeting <code>lab-substation-rtac</code> (<code>:2225</code>, <code>rotation_protocol: "linux_ssh"</code>) and drain the rotator queue; reset lab state afterward:</p>
+        <pre class="cmd">curl -fsS -X POST http://127.0.0.1:8600/api/v1/vault/rotations/drain &amp;&amp; curl -fsS http://127.0.0.1:8600/api/v1/vault/rotations
+bash scripts/reset_demo_scenario.sh</pre>
+        <div class="pass-line"><strong>Pass:</strong> <code>LinuxSSHRotationDriver</code> updates password via stdin <code>chpasswd</code>, verifies SSH login with new secret *before* committing to vault (<code>verified: true</code>), and rejects prior secret.</div>
+      </div>
+
+      <div class="sc-card" style="margin-bottom: 4px;">
+        <div class="sc-head">
+          <strong>Scenario 10 · 1-Click Signed Regulatory Bundle &amp; 2-Node HA Failover Drill</strong>
+          <span class="sc-badge">MIN 54–60 · AUDIT &amp; HA</span>
+        </div>
+        <p>Verify the SHA-256 hash chain, export HMAC-SHA256 signed compliance evidence + Ed25519 Merkle CDT batch, and run the isolated PG18 streaming replication failover drill:</p>
+        <pre class="cmd">curl -fsS http://127.0.0.1:8600/api/v1/audits/verify
+curl -fsS "http://127.0.0.1:8600/api/v1/audits/export?framework=NERC_CIP" &gt; /tmp/nerc-cip-bundle.json
+curl -fsS -X POST http://127.0.0.1:8600/api/v1/audits/cdt-flush &amp;&amp; curl -fsS http://127.0.0.1:8600/api/v1/ha/status
+bash scripts/verify_ha_failover_drill.sh</pre>
+        <div class="pass-line"><strong>Pass:</strong> Chain reports <code>0</code> breaks; signed <code>NERC_CIP</code> / <code>NIS2</code> / <code>IEC62443</code> bundles exported; HA drill promotes standby in <strong>&lt;30s RTO</strong> with <code>0</code> audit chain forks.</div>
+      </div>
+    </div>
+
+    <footer class="cta">
+      <div class="cta-left">
+        <strong>Eigenia Airlock v2.1.0 · Lab Evaluation Guide</strong>
+        <span>Cryptographic audit proof &amp; sub-30-second Active-Passive HA without Kubernetes.</span>
+      </div>
+      <div class="cta-right">
+        <div>info@eigenia.nl · www.eigenia.nl</div>
+        <div class="cta-pg">PAGE 3 / 4</div>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 4: PASS / FAIL SCORECARD & CUTOVER SIGN-OFF -->
+  <section class="page">
+    <header class="topbar">
+      <div class="brand">EIGENIA AIRLOCK</div>
+      <div class="topbar-sub">EVALUATION SCORECARD &amp; DESIGN-PARTNER SIGN-OFF</div>
+    </header>
+
+    <div class="content">
+      <p class="eyebrow">FORMAL EVALUATION RECORD · 10-SCENARIO SCORECARD</p>
+      <h1 class="subpage">60-Minute Hands-On Evaluation Pass / Fail Scorecard</h1>
+      <p class="lede">
+        Record Pass/Fail outcomes and observed telemetry during the live evaluation. Automated verification of Scenarios 4–9
+        can also be executed as a single repeatable matrix via <code>cd api &amp;&amp; uv run python ../scripts/verify_p5_live_matrix.py</code>.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 24px;">#</th>
+            <th style="width: 175px;">Evaluation Scenario</th>
+            <th style="width: 40px;">Time</th>
+            <th>Observed Verification &amp; Key Evidence</th>
+            <th style="width: 90px;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>01</strong></td>
+            <td><strong>Deployment &amp; CycloneDX 1.6 SBOM Gate</strong></td>
+            <td>6m</td>
+            <td><code>generate_sbom_and_check_licenses.py --check</code> (0 violations); <code>/api/health</code> ok; <code>koko_retired: true</code></td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>02</strong></td>
+            <td><strong>Passkey / TOTP / RBAC Enforcement</strong></td>
+            <td>6m</td>
+            <td>6-digit TOTP replay rejected (<code>401</code>); Passkey challenge verified; 5-role zone RBAC blocks unauthorized calls (<code>403</code>)</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>03</strong></td>
+            <td><strong>Sector Pack Switching (4 Profiles)</strong></td>
+            <td>5m</td>
+            <td><code>default_ci</code>, <code>electric_coop</code>, <code>critical_manufacturing</code>, <code>water_utility</code> update <code>ltree</code>, graph &amp; Sentinel</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>04</strong></td>
+            <td><strong>CLI SSH + SFTP SHA-256 Quarantine &amp; <code>.exe</code> Block</strong></td>
+            <td>7m</td>
+            <td><code>ssh -p 2222</code> / <code>2224</code> works; <code>.cid</code> SHA-256 quarantined (<code>SFTP_FILE_QUARANTINED</code>); <code>.exe</code> blocked</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>05</strong></td>
+            <td><strong>Interactive WS PTY + Sentinel Soft-Exit Freeze</strong></td>
+            <td>7m</td>
+            <td>Persistent PTY preserves <code>cd</code>/<code>pwd</code>; OT Safe-Mode hits <code>STEP_UP_FREEZE</code> (<code>input_locked: true</code>, link intact)</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>06</strong></td>
+            <td><strong>RFC 2217 Serial Relay Console</strong></td>
+            <td>6m</td>
+            <td><code>/ws/serial/{id}</code> -&gt; <code>lab-serial-relay:2217</code> returns clean ASCII for <code>STA</code>/<code>ID</code>; unsafe trip held safely</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>07</strong></td>
+            <td><strong>External PG18 Historian RO SQL &amp; Masking</strong></td>
+            <td>6m</td>
+            <td><code>SELECT</code> on <code>lab-historian-pg:5439</code> masks tokens as <code>***MASKED***</code>; <code>DELETE</code> / stacked <code>;</code> -&gt; <code>403</code></td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>08</strong></td>
+            <td><strong>HTTPS OT Proxy Read-Only SIS Block</strong></td>
+            <td>6m</td>
+            <td><code>GET /api/v1/proxy/ot/{id}/...</code> succeeds; <code>POST</code>/<code>PUT</code>/<code>DELETE</code> on <code>ot-l1-sis</code> / <code>read_only=true</code> -&gt; <code>403</code></td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>09</strong></td>
+            <td><strong>Break-Glass Live <code>chpasswd</code> Rotation</strong></td>
+            <td>5m</td>
+            <td><code>LinuxSSHRotationDriver</code> updates <code>lab-substation-rtac:2225</code>, verifies login before commit (<code>verified: true</code>)</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+          <tr>
+            <td><strong>10</strong></td>
+            <td><strong>Signed Compliance Export &amp; HA Failover Drill</strong></td>
+            <td>6m</td>
+            <td><code>/audits/verify</code> (0 breaks); HMAC <code>NERC_CIP</code>/<code>NIS2</code>/<code>IEC62443</code> export; HA drill RTO: _______ s (&lt;30s)</td>
+            <td class="chk">[ ] PASS  [ ] FAIL</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="two-col" style="margin-top: 6px; margin-bottom: 8px;">
+        <div class="light-box">
+          <h3>Companion Walkthroughs &amp; Pilot Templates</h3>
+          <ul class="bullets">
+            <li><strong>15-Min Board Preview:</strong> <code>docs/walkthroughs/01-Executive-Board-Preview-15min.md</code></li>
+            <li><strong>30-Min CISO Deep-Dive:</strong> <code>docs/walkthroughs/02-CISO-Compliance-Deep-Dive-30min.md</code></li>
+            <li><strong>45-Min OT Controls Lab:</strong> <code>docs/walkthroughs/03-OT-Controls-Engineer-Lab-45min.md</code></li>
+            <li><strong>30-Day Pilot Charter:</strong> <code>docs/design-partner/Pilot-Charter-and-Success-Criteria.md</code></li>
+          </ul>
+        </div>
+        <div class="dark-box">
+          <h3>Production Cutover Readiness Highlights</h3>
+          <ul class="bullets">
+            <li><strong>Fail-Closed Overlay:</strong> Deploy <code>docker-compose.prod.yml</code> (<code>AIRLOCK_PRODUCTION_MODE=true</code>, <code>AIRLOCK_AUTH_ENFORCED=true</code>, sandbox off).</li>
+            <li><strong>Non-Blocking SIEM:</strong> Stream OCSF v1.3, Splunk HEC, Sentinel, Elastic, or RFC 5424 TLS without stalling OT sessions.</li>
+            <li><strong>2-Node Active-Passive HA:</strong> Zero Kubernetes; <code>ha_init_standby.sh</code> -&gt; <code>ha_promote.sh</code> (&lt;30s) -&gt; <code>ha_rejoin_standby.sh</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div style="border: 1px solid #dfd7ca; background: #fbf8f3; border-left: 4px solid #141210; border-radius: 3px; padding: 9px 12px; margin-top: auto; margin-bottom: 4px;">
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 6.7pt; font-weight: 700; color: #e85a0c; letter-spacing: 0.12em; margin-bottom: 5px;">EVALUATOR SIGN-OFF &amp; PILOT DISPOSITION</div>
+        <div class="three-col" style="font-size: 7.4pt; color: #2c2824;">
+          <div><strong>OT / Controls Lead:</strong><br /><br />___________________________</div>
+          <div><strong>CISO / Security Lead:</strong><br /><br />___________________________</div>
+          <div><strong>Date &amp; Result:</strong><br /><br />________ · [ ] PASS [ ] HOLD</div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="cta">
+      <div class="cta-left">
+        <strong>Ready for a 30-Day Non-Intrusive DMZ Pilot?</strong>
+        <span>Deploy on one 16 GB Linux VM through Eigenia or your certified OT integrator.</span>
+      </div>
+      <div class="cta-right">
+        <div>info@eigenia.nl · www.eigenia.nl</div>
+        <div class="cta-pg">PAGE 4 / 4</div>
+      </div>
+    </footer>
+  </section>
+
+</body>
+</html>
