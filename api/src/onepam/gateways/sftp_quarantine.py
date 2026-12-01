@@ -1,0 +1,196 @@
+"""Live wire SFTP inspection, policy enforcement, and SHA-256 quarantine server."""
+
+from __future__ import annotations
+
+import hashlib
+import posixpath
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+import asyncssh
+
+DEFAULT_BLOCKED_EXTENSIONS: tuple[str, ...] = (
+    ".exe",
+    ".dll",
+    ".ps1",
+    ".bat",
+    ".cmd",
+    ".vbs",
+    ".msi",
+)
+
+
+def sha256_file_digest(data: bytes) -> str:
+    """Compute SHA-256 hex digest for SFTP relay CID/SCD/setting artifact quarantine."""
+    return hashlib.sha256(data).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class SFTPPolicy:
+    """Policy rules enforced on inbound/outbound SFTP transfers."""
+
+    allow_upload: bool = True
+    allow_download: bool = True
+    max_upload_bytes: int = 25 * 1024 * 1024
+    blocked_extensions: tuple[str, ...] = DEFAULT_BLOCKED_EXTENSIONS
+
+
+@dataclass
+class _StagedSFTPHandle:
+    """In-memory staged SFTP file buffer hashed and policy-checked on close."""
+
+    filename: str
+    is_write: bool
+    buffer: bytearray
+    max_bytes: int
+    upstream_file: Any = None
+    offset_cursor: int = 0
+
+
+class AirlockSFTPQuarantineServer(asyncssh.SFTPServer):
+    """SFTP server intercepting wire transfers for policy enforcement and SHA-256 quarantine."""
+
+    def __init__(
+        self,
+        chan: asyncssh.SSHServerChannel[Any],
+        *,
+        policy: SFTPPolicy | None = None,
+        session_id: str = "sftp-session",
+        operator: str = "operator",
+        upstream_sftp: asyncssh.SFTPClient | None = None,
+        storage_service: Any = None,
+        on_transfer: Callable[[str, str, int], Awaitable[None]] | None = None,
+        on_block: Callable[[str, str], Awaitable[None]] | None = None,
+    ) -> None:
+        super().__init__(chan)
+        self.policy = policy or SFTPPolicy()
+        self.session_id = session_id
+        self.operator = operator
+        self._upstream_sftp = upstream_sftp
+        self._storage_service = storage_service
+        self._on_transfer = on_transfer
+        self._on_block = on_block
+
+    async def quarantine_bytes(self, filename: str, payload: bytes) -> str:
+        """Compute SHA-256 digest for staged file, persist if enabled, and notify audit callback."""
+        digest = sha256_file_digest(payload)
+        if self._storage_service is not None:
+            safe_name = posixpath.basename(filename).replace("..", "_") or "artifact.bin"
+            await self._storage_service.put_bytes_async(
+                object_key=f"quarantine/{self.session_id}/{digest[:12]}_{safe_name}",
+                data=payload,
+                content_type="application/octet-stream",
+            )
+        if self._on_transfer is not None:
+            await self._on_transfer(filename, digest, len(payload))
+        return digest
+
+    @staticmethod
+    def _decode_path(path: bytes | str) -> str:
+        return path.decode("utf-8", errors="replace") if isinstance(path, bytes) else path
+
+    def _is_extension_blocked(self, filename: str) -> bool:
+        lower = posixpath.basename(filename).lower()
+        return any(lower.endswith(ext.lower()) for ext in self.policy.blocked_extensions)
+
+    async def open(
+        self,
+        path: bytes,
+        pflags: int,
+        attrs: asyncssh.SFTPAttrs,
+    ) -> _StagedSFTPHandle:
+        """Validate upload/download ACLs and blocked file extensions on open."""
+        _ = attrs
+        filename = self._decode_path(path)
+        is_write = bool(pflags & (asyncssh.FXF_WRITE | asyncssh.FXF_CREAT | asyncssh.FXF_TRUNC))
+
+        if is_write:
+            if not self.policy.allow_upload:
+                if self._on_block is not None:
+                    await self._on_block(filename, "SFTP upload denied by FileTransferACL")
+                raise asyncssh.SFTPPermissionDenied("SFTP upload denied by FileTransferACL")
+            if self._is_extension_blocked(filename):
+                reason = f"Blocked file extension in quarantine policy: {filename}"
+                if self._on_block is not None:
+                    await self._on_block(filename, reason)
+                raise asyncssh.SFTPPermissionDenied(reason)
+            return _StagedSFTPHandle(
+                filename=filename,
+                is_write=True,
+                buffer=bytearray(),
+                max_bytes=self.policy.max_upload_bytes,
+            )
+
+        if not self.policy.allow_download:
+            if self._on_block is not None:
+                await self._on_block(filename, "SFTP download denied by FileTransferACL")
+            raise asyncssh.SFTPPermissionDenied("SFTP download denied by FileTransferACL")
+
+        if self._upstream_sftp is not None:
+            upstream_file = await self._upstream_sftp.open(filename, "rb")
+            return _StagedSFTPHandle(
+                filename=filename,
+                is_write=False,
+                buffer=bytearray(),
+                max_bytes=self.policy.max_upload_bytes,
+                upstream_file=upstream_file,
+            )
+        raise asyncssh.SFTPNoSuchFile(f"No upstream file available for {filename}")
+
+    async def read(self, file_obj: _StagedSFTPHandle, offset: int, size: int) -> bytes:
+        """Read bytes from proxied upstream SFTP file."""
+        if file_obj.upstream_file is not None:
+            await file_obj.upstream_file.seek(offset)
+            data = await file_obj.upstream_file.read(size)
+            return data.encode("utf-8") if isinstance(data, str) else bytes(data)
+        return b""
+
+    async def write(self, file_obj: _StagedSFTPHandle, offset: int, data: bytes) -> int:
+        """Stage uploaded SFTP bytes cleanly within max_upload_bytes ceiling."""
+        end_pos = offset + len(data)
+        if end_pos > file_obj.max_bytes:
+            if self._on_block is not None:
+                await self._on_block(
+                    file_obj.filename,
+                    f"SFTP upload exceeded limit ({file_obj.max_bytes} bytes)",
+                )
+            raise asyncssh.SFTPPermissionDenied("SFTP upload exceeds policy byte ceiling")
+        if end_pos > len(file_obj.buffer):
+            file_obj.buffer.extend(b"\x00" * (end_pos - len(file_obj.buffer)))
+        file_obj.buffer[offset:end_pos] = data
+        return len(data)
+
+    async def close(self, file_obj: _StagedSFTPHandle) -> None:
+        """Hash staged upload into quarantine ledger and forward upstream if attached."""
+        if file_obj.is_write:
+            payload = bytes(file_obj.buffer)
+            await self.quarantine_bytes(file_obj.filename, payload)
+            if self._upstream_sftp is not None:
+                async with self._upstream_sftp.open(file_obj.filename, "wb") as up_fh:
+                    await up_fh.write(payload)
+        elif file_obj.upstream_file is not None:
+            await file_obj.upstream_file.close()
+
+    async def stat(self, path: bytes) -> asyncssh.SFTPAttrs:
+        """Forward stat or return synthetic directory attrs when no local chroot is used."""
+        filename = self._decode_path(path)
+        if self._upstream_sftp is not None:
+            return await self._upstream_sftp.stat(filename)
+        if filename in {".", "/", ""}:
+            return asyncssh.SFTPAttrs(permissions=0o40755, size=0)
+        raise asyncssh.SFTPNoSuchFile(filename)
+
+    async def lstat(self, path: bytes) -> asyncssh.SFTPAttrs:
+        """Delegate lstat cleanly."""
+        return await self.stat(path)
+
+    async def fstat(self, file_obj: _StagedSFTPHandle) -> asyncssh.SFTPAttrs:
+        """Return size metadata for active staged file handle."""
+        return asyncssh.SFTPAttrs(size=len(file_obj.buffer), permissions=0o100644)
+
+    async def realpath(self, path: bytes) -> bytes:
+        """Normalize remote path cleanly without exposing host local filesystem."""
+        decoded = self._decode_path(path) or "/"
+        norm = posixpath.normpath(decoded if decoded.startswith("/") else f"/{decoded}")
+        return norm.encode("utf-8")

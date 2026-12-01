@@ -1,0 +1,102 @@
+# Eigenia Airlock — Turnkey L1 Evaluation Lab Overlay (Zero GPL/AGPL/SSPL)
+# Usage (alongside core Airlock stack):
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml up -d --build \
+#     lab-substation-rtac lab-serial-relay lab-historian-pg lab-hmi-portal
+# Standalone usage:
+#   docker compose -f docker/docker-compose.lab.yml up -d --build
+
+services:
+  lab-substation-rtac:
+    build:
+      context: .
+      dockerfile: demo-target.Dockerfile
+      args:
+        DEMO_TARGET_SSH_PASSWORD: ${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}
+    container_name: lab-substation-rtac
+    hostname: lab-substation-rtac
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - |
+        sed -i 's/^PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config && \
+        echo "root:${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}" | chpasswd && \
+        exec /usr/sbin/sshd -D -e -p 2222
+    ports:
+      - "${LAB_RTAC_SSH_PORT:-2225}:2222"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/2222'"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+
+  lab-serial-relay:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-serial-relay
+    hostname: lab-serial-relay
+    restart: unless-stopped
+    command: ["python3", "/app/serial_relay_sim.py"]
+    ports:
+      - "${LAB_SERIAL_PORT:-2217}:2217"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; s=socket.create_connection(('127.0.0.1', 2217), 2); s.close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+
+  lab-historian-pg:
+    image: pgvector/pgvector:pg18
+    container_name: lab-historian-pg
+    hostname: lab-historian-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LAB_HISTORIAN_USER:-historian}
+      POSTGRES_DB: ${LAB_HISTORIAN_DB:-historian}
+      POSTGRES_PASSWORD: ${LAB_HISTORIAN_PASSWORD:-Historian!2026}
+    ports:
+      - "${LAB_HISTORIAN_PORT:-5439}:5432"
+    volumes:
+      - lab_historian_pg_data:/var/lib/postgresql
+      - ./lab-simulators/historian_seed.sql:/docker-entrypoint-initdb.d/01-historian-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U ${LAB_HISTORIAN_USER:-historian} -d ${LAB_HISTORIAN_DB:-historian}"]
+      interval: 5s
+      timeout: 3s
+      retries: 8
+      start_period: 5s
+    networks:
+      - airlock_net
+
+  lab-hmi-portal:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-hmi-portal
+    hostname: lab-hmi-portal
+    restart: unless-stopped
+    command: ["python3", "/app/hmi_portal_sim.py"]
+    ports:
+      - "${LAB_HMI_PORT:-8088}:8080"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/status')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+
+volumes:
+  lab_historian_pg_data:
+
+networks:
+  airlock_net:
+    driver: bridge

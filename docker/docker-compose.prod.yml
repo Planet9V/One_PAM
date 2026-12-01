@@ -1,0 +1,25 @@
+# Fail-closed Production Overlay for Eigenia Airlock v2.1.0
+# Usage:
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml --profile rdp --profile ops up -d
+
+services:
+  api:
+    environment:
+      AIRLOCK_PRODUCTION_MODE: "true"
+      AIRLOCK_AUTH_ENFORCED: "true"
+      AIRLOCK_HSTS_ENABLED: "true"
+      AIRLOCK_SANDBOX_FALLBACK_ENABLED: "false"
+      AIRLOCK_NATIVE_SSH_GATEWAY_ENABLED: "true"
+      AIRLOCK_NATIVE_SSH_GATEWAY_HOST: "0.0.0.0"
+      AIRLOCK_NATIVE_SSH_GATEWAY_PORT: "2222"
+      AIRLOCK_MASTER_KEY: ${AIRLOCK_MASTER_KEY:?AIRLOCK_MASTER_KEY is required in production}
+      AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD: ${AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD:?AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD is required in production}
+      AIRLOCK_BOOTSTRAP_TOKEN: ${AIRLOCK_BOOTSTRAP_TOKEN:?AIRLOCK_BOOTSTRAP_TOKEN is required in production}
+      AIRLOCK_PUBLIC_URL: ${AIRLOCK_PUBLIC_URL:?AIRLOCK_PUBLIC_URL is required in production}
+    ports:
+      - "${API_BIND_ADDR:-127.0.0.1}:${API_PORT:-8600}:8600"
+      - "${SSH_PORT:-2222}:2222"
+
+  web:
+    ports:
+      - "${WEB_BIND_ADDR:-127.0.0.1}:${WEB_PORT:-4600}:3000"

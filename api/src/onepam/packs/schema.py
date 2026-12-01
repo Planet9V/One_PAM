@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -33,6 +33,11 @@ class SectorAssetSpec(BaseModel):
     http_url: str = ""
     serial_host: str = ""
     serial_port: int = Field(default=0, ge=0, le=65535)
+    historian_engine: str = ""
+    historian_dsn_ref: str = ""
+    ssh_host_key_fingerprint: str = ""
+    rotation_protocol: str = ""
+    rotation_meta: dict[str, Any] = Field(default_factory=dict)
 
 
 class SectorRuleSpec(BaseModel):

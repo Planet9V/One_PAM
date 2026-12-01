@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -13,7 +15,12 @@ from fastapi import (
     WebSocketDisconnect,
 )
 
-from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket, require_permission
+from onepam.auth.rbac import (
+    Principal,
+    WebSocketAuthError,
+    authenticate_websocket,
+    require_permission,
+)
 from onepam.core.state import AirlockState, StateDep
 from onepam.gateways.historian_sql_proxy import (
     HistorianQueryIn,
@@ -70,13 +77,13 @@ async def gateway_status(state: StateDep) -> dict[str, object]:
 @router.api_route(
     "/api/v1/proxy/ot/{asset_id}/{subpath:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    dependencies=[Depends(require_permission("assets:read"))],
 )
 async def proxy_ot_web_console(
     asset_id: str,
     subpath: str,
     request: Request,
     state: StateDep,
+    principal: Annotated[Principal, Depends(require_permission("assets:read"))],
 ) -> Response:
     """Forward audited HTTPS requests to registered DERMS, RTAC, or Ignition consoles."""
     if state.https_ot_proxy is None:
@@ -92,7 +99,7 @@ async def proxy_ot_web_console(
             headers=dict(request.headers),
             body=body,
             audit_service=state.audit_service,
-            actor="operator",
+            actor=principal.username,
         )
     except HTTPSProxyBlockedError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -108,12 +115,12 @@ async def proxy_ot_web_console(
 @router.post(
     "/api/v1/proxy/historian/{asset_id}/query",
     response_model=HistorianQueryOut,
-    dependencies=[Depends(require_permission("assets:read"))],
 )
 async def query_historian_readonly(
     asset_id: str,
     payload: HistorianQueryIn,
     state: StateDep,
+    principal: Annotated[Principal, Depends(require_permission("assets:read"))],
 ) -> HistorianQueryOut:
     """Execute a read-only, column-masked SELECT query against a registered historian."""
     if state.historian_proxy is None:
@@ -123,9 +130,8 @@ async def query_historian_readonly(
             asset_id=asset_id,
             sql=payload.sql,
             max_rows=payload.max_rows,
-            pg_pool=state.search_store._pool,
             audit_service=state.audit_service,
-            actor="operator",
+            actor=principal.username,
         )
     except HistorianSQLBlockedError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -144,7 +150,7 @@ async def serial_console_ws(
     """Serve an OT-Soft-Exit-guarded interactive Serial/RFC-2217 console WebSocket."""
     state: AirlockState = websocket.app.state.airlock
     try:
-        await authenticate_websocket(
+        principal = await authenticate_websocket(
             websocket,
             state,
             permission="assets:read",
@@ -155,6 +161,14 @@ async def serial_console_ws(
         return
 
     await websocket.accept()
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone=zone,
+        action="SERIAL_SESSION_OPENED",
+        target=session_id,
+        payload={"asset_id": asset_id},
+    )
     target_host = host
     target_port = port
     asset = state.asset_store.get_asset(asset_id)
@@ -200,3 +214,11 @@ async def serial_console_ws(
         pass
     finally:
         await bridge.close()
+        await state.audit_service.record_event(
+            event_category="gateway",
+            actor=principal.username,
+            zone=zone,
+            action="SERIAL_SESSION_CLOSED",
+            target=session_id,
+            payload={"asset_id": asset_id},
+        )

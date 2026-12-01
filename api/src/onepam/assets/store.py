@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import asyncpg
 from pydantic import BaseModel, Field
@@ -35,8 +36,29 @@ ASSET_SCHEMA_STATEMENTS: tuple[str, ...] = (
         protocols JSONB NOT NULL DEFAULT '[]'::jsonb,
         platform TEXT NOT NULL,
         criticality INT NOT NULL DEFAULT 50,
+        read_only BOOLEAN NOT NULL DEFAULT FALSE,
+        http_url TEXT NOT NULL DEFAULT '',
+        serial_host TEXT NOT NULL DEFAULT '',
+        serial_port INT NOT NULL DEFAULT 0,
+        historian_engine TEXT NOT NULL DEFAULT '',
+        historian_dsn_ref TEXT NOT NULL DEFAULT '',
+        ssh_host_key_fingerprint TEXT NOT NULL DEFAULT '',
+        rotation_protocol TEXT NOT NULL DEFAULT '',
+        rotation_meta JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    """,
+    """
+    ALTER TABLE pam_assets
+        ADD COLUMN IF NOT EXISTS read_only BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS http_url TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS serial_host TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS serial_port INT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS historian_engine TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS historian_dsn_ref TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS ssh_host_key_fingerprint TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS rotation_protocol TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS rotation_meta JSONB NOT NULL DEFAULT '{}'::jsonb;
     """,
 )
 
@@ -66,6 +88,11 @@ class AssetOut(BaseModel):
     http_url: str = ""
     serial_host: str = ""
     serial_port: int = 0
+    historian_engine: str = ""
+    historian_dsn_ref: str = ""
+    ssh_host_key_fingerprint: str = ""
+    rotation_protocol: str = ""
+    rotation_meta: dict[str, Any] = Field(default_factory=dict)
 
 
 def _seed_nodes() -> list[AssetTreeNode]:
@@ -179,6 +206,11 @@ class AssetStore:
                 http_url=spec.http_url,
                 serial_host=spec.serial_host,
                 serial_port=spec.serial_port,
+                historian_engine=spec.historian_engine,
+                historian_dsn_ref=spec.historian_dsn_ref,
+                ssh_host_key_fingerprint=spec.ssh_host_key_fingerprint,
+                rotation_protocol=spec.rotation_protocol,
+                rotation_meta=dict(spec.rotation_meta),
             )
             for spec in pack.assets
         }
@@ -187,7 +219,6 @@ class AssetStore:
         """Create ``ltree`` schema and seed baseline nodes and assets."""
         if self._pool is None:
             return
-        import json
 
         async with self._pool.acquire() as conn:
             for stmt in ASSET_SCHEMA_STATEMENTS:
@@ -208,8 +239,14 @@ class AssetStore:
                 await conn.execute(
                     """
                     INSERT INTO pam_assets (
-                        id, node_id, name, address, zone, gateway, protocols, platform, criticality
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
+                        id, node_id, name, address, zone, gateway, protocols, platform, criticality,
+                        read_only, http_url, serial_host, serial_port,
+                        historian_engine, historian_dsn_ref, ssh_host_key_fingerprint,
+                        rotation_protocol, rotation_meta
+                    ) VALUES (
+                        $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9,
+                        $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb
+                    )
                     ON CONFLICT (id) DO NOTHING
                     """,
                     asset.id,
@@ -221,6 +258,15 @@ class AssetStore:
                     json.dumps(asset.protocols),
                     asset.platform,
                     asset.criticality,
+                    asset.read_only,
+                    asset.http_url,
+                    asset.serial_host,
+                    asset.serial_port,
+                    asset.historian_engine,
+                    asset.historian_dsn_ref,
+                    asset.ssh_host_key_fingerprint,
+                    asset.rotation_protocol,
+                    json.dumps(asset.rotation_meta),
                 )
             node_rows = await conn.fetch(
                 "SELECT id, name, path::text AS path, zone FROM pam_asset_nodes ORDER BY path ASC"
@@ -234,7 +280,10 @@ class AssetStore:
                 )
             asset_rows = await conn.fetch(
                 """
-                SELECT id, node_id, name, address, zone, gateway, protocols, platform, criticality
+                SELECT id, node_id, name, address, zone, gateway, protocols, platform, criticality,
+                       read_only, http_url, serial_host, serial_port,
+                       historian_engine, historian_dsn_ref, ssh_host_key_fingerprint,
+                       rotation_protocol, rotation_meta
                 FROM pam_assets
                 ORDER BY created_at ASC, id ASC
                 """
@@ -246,6 +295,12 @@ class AssetStore:
                     if isinstance(raw_proto, str)
                     else list(raw_proto or [])
                 )
+                raw_meta = row.get("rotation_meta") if hasattr(row, "get") else row["rotation_meta"]
+                rotation_meta = (
+                    json.loads(raw_meta)
+                    if isinstance(raw_meta, str)
+                    else dict(raw_meta or {})
+                )
                 self._assets[row["id"]] = AssetOut(
                     id=row["id"],
                     node_id=row["node_id"],
@@ -256,6 +311,31 @@ class AssetStore:
                     protocols=protocols,
                     platform=row["platform"],
                     criticality=row["criticality"],
+                    read_only=bool(row.get("read_only", False))
+                    if hasattr(row, "get")
+                    else bool(row["read_only"]),
+                    http_url=str(row.get("http_url", ""))
+                    if hasattr(row, "get")
+                    else str(row["http_url"] or ""),
+                    serial_host=str(row.get("serial_host", ""))
+                    if hasattr(row, "get")
+                    else str(row["serial_host"] or ""),
+                    serial_port=int(row.get("serial_port", 0))
+                    if hasattr(row, "get")
+                    else int(row["serial_port"] or 0),
+                    historian_engine=str(row.get("historian_engine", ""))
+                    if hasattr(row, "get")
+                    else str(row["historian_engine"] or ""),
+                    historian_dsn_ref=str(row.get("historian_dsn_ref", ""))
+                    if hasattr(row, "get")
+                    else str(row["historian_dsn_ref"] or ""),
+                    ssh_host_key_fingerprint=str(row.get("ssh_host_key_fingerprint", ""))
+                    if hasattr(row, "get")
+                    else str(row["ssh_host_key_fingerprint"] or ""),
+                    rotation_protocol=str(row.get("rotation_protocol", ""))
+                    if hasattr(row, "get")
+                    else str(row["rotation_protocol"] or ""),
+                    rotation_meta=rotation_meta,
                 )
 
     def list_tree(self) -> list[AssetTreeNode]:
@@ -281,14 +361,18 @@ class AssetStore:
             asset = asset.model_copy(update={"id": f"ast:{uuid.uuid4().hex[:8]}"})
         self._assets[asset.id] = asset
         if self._pool is not None:
-            import json
-
             async with self._pool.acquire() as conn:
                 await conn.execute(
                     """
                     INSERT INTO pam_assets (
-                        id, node_id, name, address, zone, gateway, protocols, platform, criticality
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
+                        id, node_id, name, address, zone, gateway, protocols, platform, criticality,
+                        read_only, http_url, serial_host, serial_port,
+                        historian_engine, historian_dsn_ref, ssh_host_key_fingerprint,
+                        rotation_protocol, rotation_meta
+                    ) VALUES (
+                        $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9,
+                        $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb
+                    )
                     ON CONFLICT (id) DO UPDATE SET
                         name = EXCLUDED.name,
                         address = EXCLUDED.address,
@@ -296,7 +380,16 @@ class AssetStore:
                         gateway = EXCLUDED.gateway,
                         protocols = EXCLUDED.protocols,
                         platform = EXCLUDED.platform,
-                        criticality = EXCLUDED.criticality
+                        criticality = EXCLUDED.criticality,
+                        read_only = EXCLUDED.read_only,
+                        http_url = EXCLUDED.http_url,
+                        serial_host = EXCLUDED.serial_host,
+                        serial_port = EXCLUDED.serial_port,
+                        historian_engine = EXCLUDED.historian_engine,
+                        historian_dsn_ref = EXCLUDED.historian_dsn_ref,
+                        ssh_host_key_fingerprint = EXCLUDED.ssh_host_key_fingerprint,
+                        rotation_protocol = EXCLUDED.rotation_protocol,
+                        rotation_meta = EXCLUDED.rotation_meta
                     """,
                     asset.id,
                     asset.node_id,
@@ -307,5 +400,14 @@ class AssetStore:
                     json.dumps(asset.protocols),
                     asset.platform,
                     asset.criticality,
+                    asset.read_only,
+                    asset.http_url,
+                    asset.serial_host,
+                    asset.serial_port,
+                    asset.historian_engine,
+                    asset.historian_dsn_ref,
+                    asset.ssh_host_key_fingerprint,
+                    asset.rotation_protocol,
+                    json.dumps(asset.rotation_meta),
                 )
         return asset

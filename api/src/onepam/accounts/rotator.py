@@ -7,6 +7,7 @@ import secrets
 import sys
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import asyncpg
 from pydantic import BaseModel
@@ -42,11 +43,15 @@ class CredentialRotator:
         audit_service: AuditChainService,
         ssh_ca: SSHCAIssuer | None = None,
         postgres_target_dsn: str = "",
+        asset_store: Any = None,
+        verify_ssl: bool = True,
     ) -> None:
         self.vault_store = vault_store
         self.audit_service = audit_service
         self.ssh_ca = ssh_ca
         self.postgres_target_dsn = postgres_target_dsn
+        self.asset_store = asset_store
+        self.verify_ssl = verify_ssl
         self._pool: asyncpg.Pool | None = None
         self._jobs: list[RotationJobOut] = []
 
@@ -141,6 +146,11 @@ class CredentialRotator:
             last_error = ""
             rotated_ok = False
 
+            asset = (
+                self.asset_store.get_asset(account.asset_id)
+                if self.asset_store is not None
+                else None
+            )
             for attempt in range(1, 4):
                 attempts = attempt
                 try:
@@ -150,6 +160,8 @@ class CredentialRotator:
                         vault_store=self.vault_store,
                         ssh_ca=self.ssh_ca,
                         postgres_target_dsn=self.postgres_target_dsn,
+                        asset=asset,
+                        verify_ssl=self.verify_ssl,
                     )
                     driver_meta = await driver.rotate(account, new_secret)
                     await self.audit_service.record_event(
@@ -183,6 +195,8 @@ class CredentialRotator:
                 vault_store=self.vault_store,
                 ssh_ca=self.ssh_ca,
                 postgres_target_dsn=self.postgres_target_dsn,
+                asset=asset,
+                verify_ssl=self.verify_ssl,
             ).driver_name
             job = RotationJobOut(
                 job_id=job_id,
@@ -217,12 +231,19 @@ async def run_worker_loop() -> None:
     vault_store.attach_pool(pool)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.attach_pool(pool)
+    from onepam.assets.store import AssetStore
+
+    asset_store = AssetStore()
+    asset_store.attach_pool(pool)
+    await asset_store.ensure_schema_and_seed()
     ssh_ca = SSHCAIssuer()
     rotator = CredentialRotator(
         vault_store=vault_store,
         audit_service=audit_service,
         ssh_ca=ssh_ca,
         postgres_target_dsn=cfg.postgres_target_dsn,
+        asset_store=asset_store,
+        verify_ssl=cfg.verify_ssl,
     )
     rotator.attach_pool(pool)
 

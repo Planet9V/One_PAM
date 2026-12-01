@@ -33,6 +33,7 @@ KNOWN_IMAGE_LICENSES: dict[str, str] = {
     "openbao/openbao:latest": "MPL-2.0",
     "caddy:2-alpine": "Apache-2.0",
     "alpine:3.21": "MIT",
+    "python:3.14-alpine": "PSF-2.0",
 }
 
 
@@ -46,8 +47,14 @@ def _parse_python_deps(pyproject_path: Path) -> list[dict[str, str]]:
             continue
         name = match.group(1)
         ver = match.group(2).strip() or "unspecified"
-        lic = "EPL-2.0" if name.lower() == "asyncssh" else (
-            "LGPL-3.0-only" if name.lower() == "ldap3" else "Permissive"
+        lic = (
+            "EPL-2.0"
+            if name.lower() == "asyncssh"
+            else (
+                "LGPL-3.0-only"
+                if name.lower() == "ldap3"
+                else ("MIT" if name.lower() == "python-tds" else "Permissive")
+            )
         )
         components.append(
             {
@@ -107,7 +114,23 @@ def build_cyclonedx_sbom(repo_root: Path) -> tuple[dict[str, object], list[str]]
     """Build CycloneDX 1.6 BOM across API, Web, and Compose images + check policy."""
     py_comps = _parse_python_deps(repo_root / "api" / "pyproject.toml")
     web_comps = _parse_web_deps(repo_root / "web" / "package.json")
-    img_comps, violations = _parse_compose_images(repo_root / "docker" / "docker-compose.yml")
+
+    compose_files = [
+        repo_root / "docker" / "docker-compose.yml",
+        repo_root / "docker" / "docker-compose.prod.yml",
+        repo_root / "docker" / "docker-compose.lab.yml",
+    ]
+    img_comps: list[dict[str, str]] = []
+    violations: list[str] = []
+    seen_images: set[str] = set()
+    for idx, compose_path in enumerate(compose_files):
+        if idx == 0 or compose_path.is_file():
+            cf_imgs, cf_violations = _parse_compose_images(compose_path)
+            violations.extend(cf_violations)
+            for img in cf_imgs:
+                if img["name"] not in seen_images:
+                    seen_images.add(img["name"])
+                    img_comps.append(img)
 
     all_components = [*py_comps, *web_comps, *img_comps]
     for comp in all_components:
@@ -129,7 +152,7 @@ def build_cyclonedx_sbom(repo_root: Path) -> tuple[dict[str, object], list[str]]
             "component": {
                 "type": "application",
                 "name": "eigenia-airlock",
-                "version": "2.0.0",
+                "version": "2.1.0",
                 "licenses": [{"license": {"id": "Apache-2.0"}}],
             },
         },

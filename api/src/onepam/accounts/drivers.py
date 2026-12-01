@@ -4,16 +4,39 @@ from __future__ import annotations
 
 import re
 import sys
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import asyncpg
 
+from onepam.accounts.drivers_targets import (
+    ActiveDirectoryLDAPSRotationDriver,
+    LinuxSSHRotationDriver,
+    MSSQLRotationDriver,
+    NetworkSwitchSSHRotationDriver,
+)
 from onepam.accounts.vault import (
     AccountRecordOut,
     OpenBaoVault,
     SSHCAIssuer,
     VaultAccountStore,
 )
+
+if TYPE_CHECKING:
+    from onepam.assets.store import AssetOut
+
+__all__ = [
+    "ActiveDirectoryLDAPSRotationDriver",
+    "LinuxSSHRotationDriver",
+    "MSSQLRotationDriver",
+    "NetworkSwitchSSHRotationDriver",
+    "OpenBaoDynamicDBDriver",
+    "OpenBaoKV2RotationDriver",
+    "PostgresRoleRotationDriver",
+    "SSHCAKeyRotationDriver",
+    "TargetRotationDriver",
+    "VaultOnlyRotationDriver",
+    "select_rotation_driver",
+]
 
 _PG_ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -128,8 +151,54 @@ def select_rotation_driver(
     vault_store: VaultAccountStore,
     ssh_ca: SSHCAIssuer | None = None,
     postgres_target_dsn: str = "",
+    asset: AssetOut | None = None,
+    verify_ssl: bool = True,
 ) -> TargetRotationDriver:
     """Select the appropriate target rotation driver for an account and asset."""
+    if asset is not None and asset.rotation_protocol:
+        proto = asset.rotation_protocol.strip().lower()
+        meta = asset.rotation_meta or {}
+        if proto == "linux_ssh":
+            return LinuxSSHRotationDriver(
+                vault_store=vault_store,
+                address=asset.address,
+                ssh_host_key_fingerprint=asset.ssh_host_key_fingerprint,
+                rotation_meta=meta,
+            )
+        if proto == "ad_ldaps":
+            return ActiveDirectoryLDAPSRotationDriver(
+                vault_store=vault_store,
+                ldaps_url=str(meta.get("ldaps_url") or asset.address),
+                target_dn=str(meta.get("target_dn") or ""),
+                bind_dn=str(meta.get("bind_dn") or ""),
+                verify_ssl=verify_ssl,
+            )
+        if proto == "network_ssh":
+            return NetworkSwitchSSHRotationDriver(
+                vault_store=vault_store,
+                address=asset.address,
+                vendor=str(meta.get("vendor") or "cisco_ie"),
+                ssh_host_key_fingerprint=asset.ssh_host_key_fingerprint,
+            )
+        if proto == "mssql":
+            return MSSQLRotationDriver(
+                vault_store=vault_store,
+                address=asset.address,
+                database=str(meta.get("database") or "master"),
+            )
+        if proto == "postgres":
+            return PostgresRoleRotationDriver(
+                vault_store=vault_store,
+                target_dsn=str(meta.get("target_dsn") or postgres_target_dsn),
+            )
+        if proto == "ssh_ca" and ssh_ca is not None:
+            return SSHCAKeyRotationDriver(vault_store=vault_store, ssh_ca=ssh_ca)
+        if proto == "openbao_kv2":
+            return OpenBaoKV2RotationDriver(vault_store)
+        if proto == "vault_only":
+            return VaultOnlyRotationDriver(vault_store)
+        raise ValueError(f"Unsupported explicit rotation_protocol: {asset.rotation_protocol!r}")
+
     if isinstance(vault_store.backend, OpenBaoVault):
         return OpenBaoKV2RotationDriver(vault_store)
     if account.asset_id == "ast:pg-core" or account.username.startswith("pg_"):
@@ -139,13 +208,7 @@ def select_rotation_driver(
         )
     if ssh_ca is not None and ("k8s" in account.asset_id or "ssh" in account.username):
         return SSHCAKeyRotationDriver(vault_store=vault_store, ssh_ca=ssh_ca)
-    if not postgres_target_dsn:
-        return VaultOnlyRotationDriver(vault_store)
-    try:
-        return VaultOnlyRotationDriver(vault_store)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-rotator] Driver selection fallback: {exc}", file=sys.stderr)
-        return VaultOnlyRotationDriver(vault_store)
+    return VaultOnlyRotationDriver(vault_store)
 
 
 class OpenBaoDynamicDBDriver:

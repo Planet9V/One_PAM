@@ -1,7 +1,8 @@
-"""Read-Only & Column-Masked SQL Query Proxy for OT Historians, AMS, and LIMS."""
+"""Read-Only & Column-Masked SQL Query Proxy for external OT Historians, AMS, and LIMS."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 from typing import Any
@@ -9,6 +10,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from onepam.assets.store import AssetStore
+from onepam.gateways.historian_connectors import (
+    ExternalPostgresHistorianConnector,
+    HistorianConnectionError,
+    MSSQLHistorianConnector,
+    PIWebAPIHistorianConnector,
+)
+from onepam.koko_bridge.ssh_proxy import parse_host_port
 
 _COMMENT_LINE_RE = re.compile(r"--[^\n]*")
 _COMMENT_BLOCK_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -109,10 +117,30 @@ def mask_sensitive_rows(
 
 
 class HistorianQueryProxy:
-    """Audited Read-Only SQL Proxy for PG18, MSSQL, PI, and LIMS historian targets."""
+    """Audited Read-Only SQL Proxy for external PG18, TimescaleDB, PI Web API, and MSSQL."""
 
-    def __init__(self, *, asset_store: AssetStore) -> None:
+    def __init__(
+        self,
+        *,
+        asset_store: AssetStore,
+        vault_store: Any = None,
+        verify_ssl: bool = True,
+        sandbox_fallback_enabled: bool = True,
+    ) -> None:
         self._asset_store = asset_store
+        self._vault_store = vault_store
+        self._verify_ssl = verify_ssl
+        self._sandbox_fallback_enabled = sandbox_fallback_enabled
+        self._pg_connector = ExternalPostgresHistorianConnector()
+        self._pi_connector = PIWebAPIHistorianConnector(verify_ssl=verify_ssl)
+        self._mssql_connector = MSSQLHistorianConnector()
+
+    async def _resolve_vault_secret(self, secret_ref: str) -> str:
+        if not secret_ref or self._vault_store is None:
+            return ""
+        with contextlib.suppress(Exception):
+            return str(await self._vault_store.reveal_secret(secret_ref))
+        return ""
 
     async def execute(
         self,
@@ -121,10 +149,12 @@ class HistorianQueryProxy:
         sql: str,
         max_rows: int = 100,
         pg_pool: Any = None,
+        external_dsn: str = "",
         audit_service: Any = None,
         actor: str = "operator",
     ) -> HistorianQueryOut:
-        """Validate read-only SQL, execute or simulate safely, mask secrets, and audit."""
+        """Validate read-only SQL, execute against external historian, mask secrets, and audit."""
+        _ = pg_pool  # Deliberately unused: Airlock never executes user SQL on its control-plane DB
         asset = self._asset_store.get_asset(asset_id)
         if asset is None:
             raise HistorianSQLBlockedError(404, f"Asset '{asset_id}' not found.")
@@ -132,44 +162,66 @@ class HistorianQueryProxy:
         clean_sql = HistorianSQLGuard.validate_readonly(sql)
         query_hash = hashlib.sha256(clean_sql.encode()).hexdigest()
 
-        # Execute against live PG18 pool when attached to a PostgreSQL asset and simple read
-        if pg_pool is not None and "POSTGRES" in asset.platform.upper():
-            async with pg_pool.acquire() as conn:
-                async with conn.transaction(readonly=True):
-                    records = await conn.fetch(clean_sql)
-                    if records:
-                        columns = list(records[0].keys())
-                        raw_rows = [dict(r) for r in records]
-                    else:
-                        columns = []
-                        raw_rows = []
-            masked_rows, masked_cols = mask_sensitive_rows(
-                columns, raw_rows, max_rows=max_rows
-            )
-            mode = "postgres-readonly-tx"
-        else:
-            # Deterministic masked demo/sandbox historian telemetry response
-            columns = ["tag_name", "value", "quality", "recorded_at", "operator_token"]
-            raw_rows = [
-                {
-                    "tag_name": f"{asset.zone}.bus1.freq_hz",
-                    "value": 60.01,
-                    "quality": "GOOD",
-                    "recorded_at": "2026-11-30T16:45:00Z",
-                    "operator_token": "tok-should-mask",
-                },
-                {
-                    "tag_name": f"{asset.zone}.relay.breaker_52a",
-                    "value": 1,
-                    "quality": "GOOD",
-                    "recorded_at": "2026-11-30T16:45:01Z",
-                    "operator_token": "tok-should-mask-2",
-                },
-            ]
-            masked_rows, masked_cols = mask_sensitive_rows(
-                columns, raw_rows, max_rows=max_rows
-            )
-            mode = f"historian-readonly-sandbox:{asset.platform.lower()}"
+        dsn_or_secret = external_dsn.strip()
+        if not dsn_or_secret and asset.historian_dsn_ref:
+            dsn_or_secret = await self._resolve_vault_secret(asset.historian_dsn_ref)
+
+        engine = (asset.historian_engine or asset.platform).lower()
+        columns: list[str]
+        raw_rows: list[dict[str, Any]]
+        mode: str
+
+        try:
+            if dsn_or_secret and ("postgres" in engine or "timescale" in engine):
+                columns, raw_rows = await self._pg_connector.execute_readonly(
+                    dsn=dsn_or_secret,
+                    sql=clean_sql,
+                )
+                mode = "external-postgres-readonly-tx"
+            elif ("pi_web" in engine or "aveva" in engine) and asset.http_url.strip():
+                columns, raw_rows = await self._pi_connector.execute_readonly(
+                    base_url=asset.http_url,
+                    auth_secret=dsn_or_secret,
+                    sql=clean_sql,
+                    max_rows=max_rows,
+                )
+                mode = "pi-web-api-readonly"
+            elif ("mssql" in engine or "sql server" in engine) and (
+                dsn_or_secret or self._vault_store is not None
+            ):
+                if not dsn_or_secret and not self._sandbox_fallback_enabled:
+                    raise HistorianSQLBlockedError(
+                        503,
+                        f"Historian asset '{asset.id}' requires historian_dsn_ref (fail-closed).",
+                    )
+                if dsn_or_secret:
+                    host, port = parse_host_port(asset.address, default_port=1433)
+                    user = str((asset.rotation_meta or {}).get("db_username", "airlock_ro"))
+                    db_name = str((asset.rotation_meta or {}).get("database", "master"))
+                    columns, raw_rows = await self._mssql_connector.execute_readonly(
+                        host=host,
+                        port=port,
+                        database=db_name,
+                        username=user,
+                        password=dsn_or_secret,
+                        sql=clean_sql,
+                        max_rows=max_rows,
+                    )
+                    mode = "external-mssql-readonly"
+                else:
+                    columns, raw_rows, mode = self._demo_rows(asset)
+            elif self._sandbox_fallback_enabled:
+                columns, raw_rows, mode = self._demo_rows(asset)
+            else:
+                raise HistorianSQLBlockedError(
+                    503,
+                    f"Historian asset '{asset.id}' has no external historian_dsn_ref "
+                    "configured (fail-closed).",
+                )
+        except HistorianConnectionError as exc:
+            raise HistorianSQLBlockedError(exc.status_code, exc.detail) from exc
+
+        masked_rows, masked_cols = mask_sensitive_rows(columns, raw_rows, max_rows=max_rows)
 
         if audit_service is not None:
             await audit_service.record_event(
@@ -195,3 +247,25 @@ class HistorianQueryProxy:
             row_count=len(masked_rows),
             masked_columns=masked_cols,
         )
+
+    @staticmethod
+    def _demo_rows(asset: Any) -> tuple[list[str], list[dict[str, Any]], str]:
+        columns = ["tag_name", "value", "quality", "recorded_at", "operator_token"]
+        raw_rows = [
+            {
+                "tag_name": f"{asset.zone}.bus1.freq_hz",
+                "value": 60.01,
+                "quality": "GOOD",
+                "recorded_at": "2026-11-30T16:45:00Z",
+                "operator_token": "tok-should-mask",
+            },
+            {
+                "tag_name": f"{asset.zone}.relay.breaker_52a",
+                "value": 1,
+                "quality": "GOOD",
+                "recorded_at": "2026-11-30T16:45:01Z",
+                "operator_token": "tok-should-mask-2",
+            },
+        ]
+        mode = f"historian-readonly-sandbox:{asset.platform.lower()}"
+        return columns, raw_rows, mode

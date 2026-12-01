@@ -192,7 +192,29 @@ async def interactive_terminal_ws(
     if ssh_cfg is not None:
         candidate = SSHTargetProxy(ssh_cfg)
         if await candidate.connect():
+            await candidate.open_pty()
             ssh_proxy = candidate
+
+    if ssh_proxy is None and not state.settings.effective_sandbox_fallback:
+        detail = (
+            f"Upstream SSH target for asset '{asset_id}' is unreachable or unconfigured "
+            "(fail-closed production mode)."
+        )
+        await websocket.send_json(
+            {
+                "type": "error",
+                "ansi": f"\x1b[1;31m[AIRLOCK FAIL-CLOSED] {detail}\x1b[0m\r\n",
+                "detail": detail,
+                "risk_score": 0,
+                "action": "OBSERVE",
+                "guard_phase": "FAIL_CLOSED",
+                "mitre_tactics": [],
+                "reasons": [detail],
+            }
+        )
+        await websocket.close(code=4503, reason="SSH upstream unavailable (fail-closed)")
+        return
+
     mode_label = (
         f"SSH LIVE {ssh_cfg.username}@{ssh_cfg.host}:{ssh_cfg.port}"
         if ssh_proxy is not None and ssh_cfg is not None
@@ -204,10 +226,18 @@ async def interactive_terminal_ws(
         f"| Operator: {effective_operator} | Mode: {mode_label}\r\n"
         "airlock$ "
     )
+    profile = state.sentinel_profile
+    extra_ot_zones = (
+        profile.safe_mode_zones if profile is not None else tuple(state.settings.ot_zones)
+    )
+    extra_high_zones = profile.high_criticality_zones if profile is not None else ()
+    extra_rules = profile.extra_rules if profile is not None else ()
+
     guard = SessionGuardStateMachine(
         session_id=session_id,
         zone=zone,
         operator=effective_operator,
+        active_extra_zones=extra_ot_zones,
     )
     state.active_session_guards[session_id] = guard
     cast_frames: list[tuple[float, str]] = [(0.0, banner)]
@@ -232,13 +262,22 @@ async def interactive_terminal_ws(
             raw = await websocket.receive_text()
             msg_type = "command"
             cmd = raw
+            parsed_dict: dict[str, object] | None = None
             try:
                 parsed = json.loads(raw)
                 if isinstance(parsed, dict):
+                    parsed_dict = parsed
                     msg_type = str(parsed.get("type", "command"))
                     cmd = str(parsed.get("command", ""))
             except json.JSONDecodeError:
                 pass
+
+            if msg_type == "resize" and parsed_dict is not None:
+                if ssh_proxy is not None:
+                    cols = int(parsed_dict.get("cols", 100) or 100)
+                    rows = int(parsed_dict.get("rows", 28) or 28)
+                    ssh_proxy.resize_pty(cols, rows)
+                continue
 
             cmd = cmd.strip()
             if msg_type == "safe_exit" or cmd.lower() in {"exit", "quit", "safe_exit"}:
@@ -297,12 +336,15 @@ async def interactive_terminal_ws(
                 )
                 continue
 
-            break_glass_mode = is_ot_zone(zone)
+            break_glass_mode = is_ot_zone(zone, extra_zones=extra_ot_zones)
             try:
                 assessment, normalized, _ = evaluate_tier1a(
                     cmd,
                     zone=zone,
                     break_glass_safe_mode=break_glass_mode,
+                    extra_rules=extra_rules,
+                    extra_high_criticality_zones=extra_high_zones,
+                    extra_ot_zones=extra_ot_zones,
                 )
             except ValueError:
                 continue
@@ -481,12 +523,28 @@ async def interactive_terminal_ws(
 
             if ssh_proxy is not None and ssh_proxy.connected:
                 try:
-                    simulated = await ssh_proxy.run_command(cmd)
+                    simulated = await ssh_proxy.run_pty_command(cmd)
                 except Exception as exc:  # noqa: BLE001
                     print(
-                        f"[onepam-api] SSH command failed, falling back to sandbox: {exc}",
+                        f"[onepam-api] SSH command failed: {exc}",
                         file=sys.stderr,
                     )
+                    if not state.settings.effective_sandbox_fallback:
+                        err_ansi = f"\r\n\x1b[1;31m[SSH UPSTREAM ERROR] {exc}\x1b[0m\r\n"
+                        cast_frames.append((time.time() - start_ts, err_ansi))
+                        await websocket.send_json(
+                            {
+                                "type": "error",
+                                "ansi": err_ansi,
+                                "risk_score": risk_score,
+                                "action": action,
+                                "guard_phase": transition.phase,
+                                "mitre_tactics": mitres,
+                                "reasons": [str(exc)],
+                            }
+                        )
+                        await websocket.close(code=4503, reason="SSH upstream error")
+                        break
                     simulated = _simulate_command_output(cmd, effective_operator, asset_id, zone)
             else:
                 simulated = _simulate_command_output(cmd, effective_operator, asset_id, zone)

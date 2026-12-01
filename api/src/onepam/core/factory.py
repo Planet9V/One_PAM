@@ -29,6 +29,7 @@ from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
 from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
 from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
+from onepam.gateways.ssh_host_keys import HostKeyStore
 from onepam.gateways.ssh_server import NativeSSHGateway
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.graph.sync import start_graph_invalidation_subscriber
@@ -110,6 +111,7 @@ def create_app(
         FastAPI: Configured ASGI application with modular domain routers.
     """
     cfg = settings or get_settings()
+    cfg.validate_production_security()
     crypto = EnvelopeCrypto(cfg.master_key)
     embedder = Qwen3Embedder(
         base_url=cfg.embed_base_url,
@@ -143,8 +145,13 @@ def create_app(
         allowed_hosts=tuple(cfg.https_proxy_allowed_hosts),
         verify_ssl=cfg.verify_ssl,
     )
-    historian_proxy = HistorianQueryProxy(asset_store=asset_store)
     vault_store = VaultAccountStore(backend=build_vault_backend(cfg, crypto))
+    historian_proxy = HistorianQueryProxy(
+        asset_store=asset_store,
+        vault_store=vault_store,
+        verify_ssl=cfg.verify_ssl,
+        sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
+    )
     ssh_ca = SSHCAIssuer()
     single_use = SingleUseAccessManager(
         vault_store=vault_store,
@@ -194,6 +201,7 @@ def create_app(
             payload=payload,
         )
 
+    host_key_store = HostKeyStore(crypto=crypto, storage_dir=cfg.storage_dir)
     native_ssh_gateway = NativeSSHGateway(
         host=cfg.native_ssh_gateway_host,
         port=cfg.native_ssh_gateway_port,
@@ -202,12 +210,23 @@ def create_app(
         extra_high_criticality_zones=sentinel_profile.high_criticality_zones,
         extra_ot_zones=sentinel_profile.safe_mode_zones,
         audit_callback=_ssh_audit_cb,
+        auth_store=auth_store,
+        single_use_store=single_use,
+        asset_store=asset_store,
+        vault_store=vault_store,
+        ssh_ca=ssh_ca,
+        policy_store=policy_store,
+        storage_service=storage_service,
+        host_key_store=host_key_store,
+        sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
     )
     rotator = CredentialRotator(
         vault_store=vault_store,
         audit_service=audit_service,
         ssh_ca=ssh_ca,
         postgres_target_dsn=cfg.postgres_target_dsn,
+        asset_store=asset_store,
+        verify_ssl=cfg.verify_ssl,
     )
     login_limiter = LoginRateLimiter(
         redis_url=cfg.redis_url,
@@ -242,6 +261,7 @@ def create_app(
             koko_verifier.attach_pool(pool)
             sequence_monitor.vector_guard.attach_pool(pool)
             operator_copilot.attach_pool(pool)
+            host_key_store.attach_pool(pool)
 
         startup_steps = (
             (

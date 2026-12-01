@@ -80,6 +80,8 @@ class AirlockSettings(BaseSettings):
     verify_ssl: bool = True
     log_level: str = "INFO"
     auth_enforced: bool = False
+    production_mode: bool = False
+    sandbox_fallback_enabled: bool | None = None
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str = "AirlockAdmin!2026"
     bootstrap_token: str = "airlock-bootstrap-token-dev"
@@ -197,6 +199,56 @@ class AirlockSettings(BaseSettings):
         if not value or "*" in value:
             raise ValueError("allowed_hosts must contain explicit hostnames without '*'")
         return value
+
+    @property
+    def effective_sandbox_fallback(self) -> bool:
+        """Return whether sandbox command/query fallbacks are permitted at runtime.
+
+        Production mode always disables sandbox fallbacks. Outside production mode,
+        ``sandbox_fallback_enabled`` takes precedence when set, defaulting to ``True``
+        so isolated dev/RBAC test environments without downstream targets keep working.
+        """
+        if self.production_mode:
+            return False
+        if self.sandbox_fallback_enabled is not None:
+            return self.sandbox_fallback_enabled
+        return True
+
+    def validate_production_security(self) -> None:
+        """Fail closed at startup if ``production_mode=True`` with insecure dev defaults.
+
+        Raises:
+            RuntimeError: If any development secret, disabled auth gate, wildcard CORS,
+                or sandbox fallback flag is left active in production mode.
+        """
+        if not self.production_mode:
+            return
+        if not self.auth_enforced:
+            raise RuntimeError(
+                "AIRLOCK_PRODUCTION_MODE=true requires AIRLOCK_AUTH_ENFORCED=true"
+            )
+        if (
+            self.bootstrap_admin_password == "AirlockAdmin!2026"
+            or len(self.bootstrap_admin_password) < 12
+        ):
+            raise RuntimeError(
+                "AIRLOCK_PRODUCTION_MODE=true forbids the default or short "
+                "AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD (minimum 12 chars)"
+            )
+        if (
+            self.bootstrap_token == "airlock-bootstrap-token-dev"
+            or len(self.bootstrap_token) < 16
+        ):
+            raise RuntimeError(
+                "AIRLOCK_PRODUCTION_MODE=true forbids the default or short "
+                "AIRLOCK_BOOTSTRAP_TOKEN (minimum 16 chars)"
+            )
+        if self.sandbox_fallback_enabled is True:
+            raise RuntimeError(
+                "AIRLOCK_PRODUCTION_MODE=true forbids AIRLOCK_SANDBOX_FALLBACK_ENABLED=true"
+            )
+        if "*" in self.cors_origins:
+            raise RuntimeError("AIRLOCK_PRODUCTION_MODE=true forbids wildcard CORS origins")
 
 
 @lru_cache
