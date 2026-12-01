@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import hmac
 import secrets
+import sys
 import time
+from typing import Any
 
+import pyotp
+import redis.asyncio as aioredis
 from pydantic import BaseModel
 
 from onepam.core.crypto import (
@@ -42,9 +47,100 @@ class TOTPEnrollmentBundle(BaseModel):
 class ReplayGuardedTOTP:
     """Enforces 6-digit TOTP verification while preventing 30-second window code replay."""
 
+    _TOTP_STEP_TTL_SECONDS = 90
+
     def __init__(self) -> None:
-        """Initialize the in-memory consumed time-step cache."""
+        """Initialize in-memory, Redis, and PostgreSQL 18 replay-guard state."""
         self._consumed_steps: dict[str, int] = {}
+        self._pool: Any | None = None
+        self._redis_url: str = ""
+        self._schema_ensured: bool = False
+
+    def attach_pool(self, pool: Any | None) -> None:
+        """Attach a PostgreSQL 18 asyncpg pool for durable TOTP replay protection."""
+        self._pool = pool
+        self._schema_ensured = False
+
+    def attach_redis(self, redis_url: str | None) -> None:
+        """Attach a Valkey/Redis URL for atomic cross-replica TOTP step locking."""
+        self._redis_url = (redis_url or "").strip()
+
+    async def ensure_schema(self) -> None:
+        """Create ``pam_totp_consumed_steps`` table if a PostgreSQL pool is attached."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pam_totp_consumed_steps (
+                    username TEXT NOT NULL,
+                    time_step BIGINT NOT NULL,
+                    consumed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (username, time_step)
+                );
+                """
+            )
+        self._schema_ensured = True
+
+    @staticmethod
+    def _find_matched_step(secret: str, code: str, effective_ts: int) -> int | None:
+        """Validate a 6-digit TOTP code and return the matching 30-second step index."""
+        cleaned = code.strip().replace(" ", "")
+        if not verify_totp_code(secret, cleaned, valid_window=1, for_time=effective_ts):
+            return None
+        totp = pyotp.TOTP(secret)
+        base_step = effective_ts // 30
+        for offset in (0, -1, 1):
+            candidate_step = base_step + offset
+            if candidate_step >= 0 and hmac.compare_digest(
+                totp.at(candidate_step * 30), cleaned
+            ):
+                return candidate_step
+        return base_step
+
+    async def _claim_redis_step(self, username: str, step: int) -> bool | None:
+        """Attempt atomic Redis SETNX claim; returns None if Redis is unavailable."""
+        if not self._redis_url:
+            return None
+        client = None
+        try:
+            client = aioredis.from_url(
+                self._redis_url,
+                socket_connect_timeout=1.0,
+                socket_timeout=1.0,
+            )
+            key = f"airlock:totp_step:{username}:{step}"
+            claimed = await client.set(key, "1", ex=self._TOTP_STEP_TTL_SECONDS, nx=True)
+            return bool(claimed)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-api] TOTP Redis replay-guard fallback: {exc}", file=sys.stderr)
+            return None
+        finally:
+            if client is not None:
+                await client.aclose()
+
+    async def _claim_pg_step(self, username: str, step: int) -> bool | None:
+        """Attempt atomic PostgreSQL step claim; returns None if DB is unavailable."""
+        if self._pool is None:
+            return None
+        try:
+            if not self._schema_ensured:
+                await self.ensure_schema()
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO pam_totp_consumed_steps (username, time_step)
+                    VALUES ($1, $2)
+                    ON CONFLICT (username, time_step) DO NOTHING
+                    RETURNING time_step
+                    """,
+                    username,
+                    step,
+                )
+            return row is not None
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-api] TOTP PG18 replay-guard fallback: {exc}", file=sys.stderr)
+            return None
 
     def enroll(
         self,
@@ -107,13 +203,55 @@ class ReplayGuardedTOTP:
         """
         secret = crypto.decrypt_secret(encrypted_secret, aad=f"onepam:totp:{username}")
         effective_ts = now_ts if now_ts is not None else int(time.time())
-        if not verify_totp_code(secret, code, valid_window=1, for_time=effective_ts):
+        matched_step = self._find_matched_step(secret, code, effective_ts)
+        if matched_step is None:
             return False
-        current_step = effective_ts // 30
         last_step = self._consumed_steps.get(username)
-        if last_step is not None and last_step >= current_step:
+        if last_step is not None and last_step >= matched_step:
             return False
-        self._consumed_steps[username] = current_step
+        self._consumed_steps[username] = matched_step
+        return True
+
+    async def verify_with_replay_guard_async(
+        self,
+        *,
+        username: str,
+        encrypted_secret: str,
+        code: str,
+        crypto: EnvelopeCrypto,
+        now_ts: int | None = None,
+    ) -> bool:
+        """Verify 6-digit TOTP code and enforce replay guard across Redis and PG18.
+
+        Args:
+            username: Username owning the secret.
+            encrypted_secret: Encrypted base32 TOTP envelope.
+            code: 6-digit numeric TOTP input.
+            crypto: Deployment ``EnvelopeCrypto`` instance.
+            now_ts: Optional UNIX timestamp override for deterministic tests.
+
+        Returns:
+            bool: ``True`` when valid and atomically claimed across active backends.
+        """
+        secret = crypto.decrypt_secret(encrypted_secret, aad=f"onepam:totp:{username}")
+        effective_ts = now_ts if now_ts is not None else int(time.time())
+        matched_step = self._find_matched_step(secret, code, effective_ts)
+        if matched_step is None:
+            return False
+
+        last_step = self._consumed_steps.get(username)
+        if last_step is not None and last_step >= matched_step:
+            return False
+
+        redis_claimed = await self._claim_redis_step(username, matched_step)
+        if redis_claimed is False:
+            return False
+
+        pg_claimed = await self._claim_pg_step(username, matched_step)
+        if pg_claimed is False:
+            return False
+
+        self._consumed_steps[username] = matched_step
         return True
 
     @staticmethod

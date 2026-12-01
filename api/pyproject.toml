@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "onepam-api"
-version = "2.1.0"
+version = "2.1.1"
 description = "Eigenia Airlock — Local AI-Security-Monitored Privileged Access Management Control Plane"
 requires-python = ">=3.14"
 license = { text = "Apache-2.0" }

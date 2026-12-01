@@ -8,7 +8,7 @@ import secrets
 import struct
 import sys
 import time
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import asyncpg
 import httpx
@@ -154,8 +154,31 @@ class SSHCAIssuer:
 
     CERT_TYPE_STR = "ssh-ed25519-cert-v01@openssh.com"
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        host_key_store: Any | None = None,
+        key_id: str = "ssh-user-ca",
+    ) -> None:
+        self._host_key_store = host_key_store
+        self._key_id = key_id
         self._ca_key = Ed25519PrivateKey.generate()
+        self._loaded = False
+
+    def attach_host_key_store(self, host_key_store: Any | None) -> None:
+        """Attach persistent ``HostKeyStore`` for Ed25519 user CA durability."""
+        self._host_key_store = host_key_store
+
+    async def ensure_loaded(self) -> None:
+        """Load or create the persistent Ed25519 SSH user CA key via ``host_key_store``."""
+        if self._host_key_store is None:
+            return
+        pem, _ = await self._host_key_store.load_or_create_ed25519(self._key_id)
+        loaded = serialization.load_pem_private_key(pem.encode("utf-8"), password=None)
+        if not isinstance(loaded, Ed25519PrivateKey):
+            raise ValueError(f"Expected Ed25519 private key for {self._key_id}")
+        self._ca_key = loaded
+        self._loaded = True
 
     def ca_public_key_openssh(self) -> str:
         """Return the CA public key formatted for ``TrustedUserCAKeys``."""
@@ -464,9 +487,88 @@ class VaultAccountStore:
         await self._persist_account(record, ref)
         return record
 
+    async def _refresh_account_from_pg(
+        self, account_id: str
+    ) -> tuple[AccountRecordOut, str] | None:
+        """Hydrate the latest vaulted account metadata and secret_ref from PG18."""
+        if self._pool is None:
+            return self._accounts.get(account_id)
+        try:
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, asset_id, username, privileged, auto_rotate_after_use,
+                           vault_backend, secret_ref, rotation_pending
+                    FROM pam_accounts
+                    WHERE id = $1
+                    """,
+                    account_id,
+                )
+            for row in rows or ():
+                if str(row["id"]) == account_id:
+                    record = AccountRecordOut(
+                        id=str(row["id"]),
+                        asset_id=str(row["asset_id"]),
+                        username=str(row["username"]),
+                        privileged=bool(row["privileged"]),
+                        auto_rotate_after_use=bool(row["auto_rotate_after_use"]),
+                        rotation_pending=bool(row["rotation_pending"]),
+                        vault_backend=str(row["vault_backend"]),
+                    )
+                    entry = (record, str(row["secret_ref"]))
+                    self._accounts[account_id] = entry
+                    return entry
+        except Exception as exc:  # noqa: BLE001
+            print(
+                f"[onepam-api] VaultAccountStore PG refresh skipped for {account_id}: {exc}",
+                file=sys.stderr,
+            )
+        return self._accounts.get(account_id)
+
+    async def get_account(self, account_id: str) -> AccountRecordOut | None:
+        """Return fresh sanitized account metadata, refreshing from PG18 when attached."""
+        entry = await self._refresh_account_from_pg(account_id)
+        return entry[0] if entry is not None else None
+
+    async def list_accounts_async(
+        self, *, asset_id: str | None = None
+    ) -> list[AccountRecordOut]:
+        """Refresh accounts from PG18 when attached and list sanitized metadata."""
+        if self._pool is not None:
+            with_err = False
+            try:
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch(
+                        """
+                        SELECT id, asset_id, username, privileged, auto_rotate_after_use,
+                               vault_backend, secret_ref, rotation_pending
+                        FROM pam_accounts
+                        ORDER BY id ASC
+                        """
+                    )
+                for row in rows or ():
+                    rec = AccountRecordOut(
+                        id=str(row["id"]),
+                        asset_id=str(row["asset_id"]),
+                        username=str(row["username"]),
+                        privileged=bool(row["privileged"]),
+                        auto_rotate_after_use=bool(row["auto_rotate_after_use"]),
+                        rotation_pending=bool(row["rotation_pending"]),
+                        vault_backend=str(row["vault_backend"]),
+                    )
+                    self._accounts[rec.id] = (rec, str(row["secret_ref"]))
+            except Exception as exc:  # noqa: BLE001
+                with_err = True
+                print(
+                    f"[onepam-api] VaultAccountStore list refresh skipped: {exc}",
+                    file=sys.stderr,
+                )
+            _ = with_err
+        return self.list_accounts(asset_id=asset_id)
+
     async def reveal_secret(self, account_id: str) -> str:
         """Decrypt the credential for authorized KoKo brokering or Break-Glass checkout."""
-        entry = self._accounts.get(account_id)
+        entry = await self._refresh_account_from_pg(account_id)
         if entry is None:
             raise KeyError(f"Vaulted account '{account_id}' not found")
         record, ref = entry
@@ -479,7 +581,7 @@ class VaultAccountStore:
 
     async def mark_rotated(self, account_id: str, new_secret: str) -> AccountRecordOut:
         """Rotate credential after Break-Glass session closure."""
-        entry = self._accounts.get(account_id)
+        entry = await self._refresh_account_from_pg(account_id)
         if entry is None:
             raise KeyError(f"Vaulted account '{account_id}' not found")
         record, _ = entry

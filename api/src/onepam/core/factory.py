@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from contextlib import asynccontextmanager, suppress
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -128,7 +129,10 @@ def create_app(
     graph_engine = build_demo_critical_infra_graph()
     auth_store = AuthStore(crypto=crypto)
     totp_manager = ReplayGuardedTOTP()
-    passkey_manager = PasskeyManager(allowed_origins=cfg.cors_origins)
+    if cfg.redis_url:
+        totp_manager.attach_redis(cfg.redis_url)
+    rp_id = urlparse(cfg.public_url).hostname or "localhost"
+    passkey_manager = PasskeyManager(rp_id=rp_id, allowed_origins=cfg.cors_origins)
     active_pack = load_sector_pack(cfg.sector_pack, pack_file=cfg.sector_pack_file)
     sentinel_profile = build_sentinel_profile(active_pack)
     if not cfg.ot_zones:
@@ -152,7 +156,8 @@ def create_app(
         verify_ssl=cfg.verify_ssl,
         sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
     )
-    ssh_ca = SSHCAIssuer()
+    host_key_store = HostKeyStore(crypto=crypto, storage_dir=cfg.storage_dir)
+    ssh_ca = SSHCAIssuer(host_key_store=host_key_store)
     single_use = SingleUseAccessManager(
         vault_store=vault_store,
         ssh_ca=ssh_ca,
@@ -201,7 +206,6 @@ def create_app(
             payload=payload,
         )
 
-    host_key_store = HostKeyStore(crypto=crypto, storage_dir=cfg.storage_dir)
     native_ssh_gateway = NativeSSHGateway(
         host=cfg.native_ssh_gateway_host,
         port=cfg.native_ssh_gateway_port,
@@ -216,9 +220,11 @@ def create_app(
         vault_store=vault_store,
         ssh_ca=ssh_ca,
         policy_store=policy_store,
+        workflow_store=workflow_store,
         storage_service=storage_service,
         host_key_store=host_key_store,
         sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
+        production_mode=cfg.production_mode,
     )
     rotator = CredentialRotator(
         vault_store=vault_store,
@@ -227,6 +233,7 @@ def create_app(
         postgres_target_dsn=cfg.postgres_target_dsn,
         asset_store=asset_store,
         verify_ssl=cfg.verify_ssl,
+        production_mode=cfg.production_mode,
     )
     login_limiter = LoginRateLimiter(
         redis_url=cfg.redis_url,
@@ -249,6 +256,7 @@ def create_app(
         pool = getattr(store, "_pool", None)
         if pool is not None and not hasattr(pool, "assert_awaited_once"):
             auth_store.attach_pool(pool)
+            totp_manager.attach_pool(pool)
             asset_store.attach_pool(pool)
             vault_store.attach_pool(pool)
             single_use.attach_pool(pool)
@@ -256,12 +264,42 @@ def create_app(
             board_store.attach_pool(pool)
             workflow_store.attach_pool(pool)
             policy_store.attach_pool(pool)
+            mcp_oauth.attach_pool(pool)
             audit_service.attach_pool(pool)
             rotator.attach_pool(pool)
             koko_verifier.attach_pool(pool)
             sequence_monitor.vector_guard.attach_pool(pool)
             operator_copilot.attach_pool(pool)
             host_key_store.attach_pool(pool)
+
+            try:
+                from onepam.routes.packs import load_persisted_sector_pack
+
+                persisted_pack_id = await load_persisted_sector_pack(pool)
+                if persisted_pack_id and persisted_pack_id != _app.state.airlock.active_pack.id:
+                    restored_pack = load_sector_pack(persisted_pack_id)
+                    restored_profile = build_sentinel_profile(restored_pack)
+                    cfg.sector_pack = restored_pack.id
+                    cfg.ot_zones = list(restored_pack.safe_mode_zones)
+                    asset_store.apply_sector_pack(restored_pack)
+                    graph_engine.configure_sector_zones(
+                        high_risk_zones=restored_pack.high_risk_zones,
+                        approval_zone_prefixes=restored_pack.approval_zone_prefixes,
+                    )
+                    audit_service.attach_compliance_controls(restored_pack.compliance_controls)
+                    native_ssh_gateway.default_zone = restored_pack.safe_mode_zones[0]
+                    native_ssh_gateway.extra_rules = restored_profile.extra_rules
+                    native_ssh_gateway.extra_high_criticality_zones = (
+                        restored_profile.high_criticality_zones
+                    )
+                    native_ssh_gateway.extra_ot_zones = restored_profile.safe_mode_zones
+                    _app.state.airlock.active_pack = restored_pack
+                    _app.state.airlock.sentinel_profile = restored_profile
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[onepam-api] Startup persisted sector pack restore skipped: {exc}",
+                    file=sys.stderr,
+                )
 
         startup_steps = (
             (
@@ -271,6 +309,8 @@ def create_app(
                     bootstrap_password=cfg.bootstrap_admin_password,
                 ),
             ),
+            ("totp_manager", totp_manager.ensure_schema()),
+            ("ssh_ca", ssh_ca.ensure_loaded()),
             ("asset_store", asset_store.ensure_schema_and_seed()),
             ("vault_store", vault_store.ensure_schema_and_load()),
             ("single_use", single_use.ensure_schema_and_load()),
@@ -278,6 +318,7 @@ def create_app(
             ("board_store", board_store.ensure_schema_and_seed()),
             ("workflow_store", workflow_store.ensure_schema_and_seed()),
             ("policy_store", policy_store.ensure_schema_and_load()),
+            ("mcp_oauth", mcp_oauth.ensure_schema_and_load()),
             ("audit_service", audit_service.ensure_loaded_or_seed()),
             ("rotator", rotator.ensure_schema()),
             ("koko_verifier", koko_verifier.ensure_schema_and_load()),
@@ -319,6 +360,8 @@ def create_app(
                     await workflow_store.reap_expired_grants(
                         koko_active_sessions=_app.state.airlock.koko_active_sessions,
                         koko_kill_queue=_app.state.airlock.koko_kill_queue,
+                        active_session_guards=_app.state.airlock.active_session_guards,
+                        active_session_closers=_app.state.airlock.active_session_closers,
                     )
                 except asyncio.CancelledError:
                     raise

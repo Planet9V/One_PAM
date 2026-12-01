@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 
 import defusedxml.ElementTree as DefusedET
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from onepam.core.retry import async_retry
 
@@ -32,6 +32,24 @@ class AuthProviderConfig(BaseModel):
     client_id: str = ""
     group_role_map: dict[str, str] = Field(default_factory=dict)
     mfa_challenge_enabled: bool = False
+    idp_x509_cert_pem: str = ""
+    token_endpoint: str = ""
+    jwks_uri: str = ""
+    issuer: str = ""
+    radius_shared_secret: str = ""
+
+    @field_validator(
+        "idp_x509_cert_pem",
+        "token_endpoint",
+        "jwks_uri",
+        "issuer",
+        "radius_shared_secret",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_none_to_empty(cls, value: Any) -> str:
+        """Normalize optional None string fields to empty string."""
+        return "" if value is None else str(value)
 
 
 class LDAPConnector:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Annotated
 
@@ -68,6 +69,7 @@ class AirlockState:
     koko_registrations: list[dict[str, object]] = field(default_factory=list)
     koko_active_sessions: dict[str, dict[str, str]] = field(default_factory=dict)
     active_session_guards: dict[str, SessionGuardStateMachine] = field(default_factory=dict)
+    active_session_closers: dict[str, Callable[[], Awaitable[None]]] = field(default_factory=dict)
     session_alerts: list[dict[str, object]] = field(default_factory=list)
     telemetry_shipper: TelemetryShipper | None = None
     ticket_provider: TicketProvider | None = None

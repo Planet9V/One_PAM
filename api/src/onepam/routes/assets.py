@@ -10,7 +10,7 @@ from onepam.accounts.rotator import RotationJobOut
 from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUseTokenOut
 from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
 from onepam.assets.store import AssetOut, AssetTreeNode
-from onepam.auth.rbac import require_permission
+from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.storage.service import StoredFileOut
@@ -121,8 +121,28 @@ async def upsert_vault_account(
 async def issue_single_use_access(
     payload: SingleUseIssueIn,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> SingleUseTokenOut:
     """Issue a single-use token, Break-Glass auto-rotate grant, or ephemeral SSH CA cert."""
+    if principal.authenticated and not has_permission(principal.role, "*"):
+        if payload.username != principal.username:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Authenticated user '{principal.username}' cannot issue single-use access "
+                    f"for '{payload.username}'"
+                ),
+            )
+        asset = state.asset_store.get_asset(payload.asset_id)
+        if (
+            asset is not None
+            and "*" not in principal.zones
+            and asset.zone not in principal.zones
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Role '{principal.role}' not permitted in zone '{asset.zone}'",
+            )
     return await state.single_use.issue_token(payload)
 
 
@@ -148,8 +168,24 @@ async def consume_single_use_access(
     response_model=GuestShareOut,
     dependencies=[Depends(require_permission("single_use:issue"))],
 )
-async def issue_guest_share(payload: GuestShareCreateIn, state: StateDep) -> GuestShareOut:
+async def issue_guest_share(
+    payload: GuestShareCreateIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> GuestShareOut:
     """Create an audited single-use guest/vendor session share link."""
+    if (
+        principal.authenticated
+        and not has_permission(principal.role, "*")
+        and payload.host_username != principal.username
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Authenticated user '{principal.username}' cannot issue guest share "
+                f"as '{payload.host_username}'"
+            ),
+        )
     return await state.single_use.issue_guest_share_async(
         session_id=payload.session_id,
         host_username=payload.host_username,

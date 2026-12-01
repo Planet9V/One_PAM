@@ -6,7 +6,7 @@ import sys
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from onepam.auth.rbac import require_permission
+from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.workflows.chatops import ChatOpsDispatcher
@@ -60,8 +60,24 @@ async def list_jit_requests(state: StateDep) -> list[JITRequestOut]:
     response_model=JITRequestOut,
     dependencies=[Depends(require_permission("jit:request"))],
 )
-async def create_jit_request(payload: JITRequestIn, state: StateDep) -> JITRequestOut:
+async def create_jit_request(
+    payload: JITRequestIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> JITRequestOut:
     """Submit a time-boxed privileged elevation request and dispatch ChatOps card."""
+    if (
+        principal.authenticated
+        and not has_permission(principal.role, "*")
+        and payload.requester != principal.username
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Authenticated user '{principal.username}' cannot spoof requester "
+                f"'{payload.requester}'"
+            ),
+        )
     if state.ticket_provider is not None:
         try:
             ver = await verify_with_ot_break_glass(
@@ -75,10 +91,17 @@ async def create_jit_request(payload: JITRequestIn, state: StateDep) -> JITReque
             )
             if ver.break_glass_bypass:
                 await state.audit_service.record_event(
+                    event_category="workflow",
                     actor=payload.requester,
+                    zone=payload.zone,
                     action="JIT_BREAK_GLASS_TICKET_BYPASS",
                     target=payload.asset_id,
-                    detail=f"zone={payload.zone} ticket={payload.ticket_ref}: {ver.summary}",
+                    payload={
+                        "ticket_ref": payload.ticket_ref,
+                        "reason": payload.reason,
+                        "summary": ver.summary,
+                        "bypass": "ot_emergency",
+                    },
                 )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -109,8 +132,28 @@ async def decide_jit_request(
     request_id: str,
     payload: JITDecisionIn,
     state: StateDep,
+    principal: PrincipalDep,
 ) -> JITRequestOut:
     """Apply an approval (handling dual-control 4-eyes), denial, or instant revocation."""
+    if principal.authenticated and not has_permission(principal.role, "*"):
+        if payload.approver != principal.username:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Authenticated user '{principal.username}' cannot spoof approver "
+                    f"'{payload.approver}'"
+                ),
+            )
+        if payload.decision == "approve":
+            existing = next(
+                (r for r in state.workflow_store.list_requests() if r.id == request_id),
+                None,
+            )
+            if existing is not None and existing.requester == principal.username:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Requesters cannot approve their own JIT elevation request",
+                )
     try:
         updated = await state.workflow_store.decide_request_async(request_id, payload)
     except KeyError as exc:

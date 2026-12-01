@@ -14,7 +14,49 @@ export interface AirlockRdpCanvasProps {
   onClose?: () => void;
 }
 
-function buildRdpWsUrl(props: AirlockRdpCanvasProps): string {
+export type RdpConnectionStatus = "connecting" | "ready" | "offline" | "closed";
+
+interface GuacDisplayHandle {
+  getElement(): HTMLElement;
+  showCursor?(show: boolean): void;
+}
+
+interface GuacTunnelLike {
+  onerror: ((status: { code?: number; message?: string }) => void) | null;
+}
+
+interface GuacClientLike {
+  onstatechange: ((state: number) => void) | null;
+  onerror: ((status: { code?: number; message?: string }) => void) | null;
+  connect(data?: string): void;
+  disconnect(): void;
+  getDisplay(): GuacDisplayHandle;
+  sendMouseState(state: unknown, applyDisplayScale?: boolean): void;
+  sendKeyEvent(pressed: number, keysym: number): void;
+}
+
+interface GuacMouseLike {
+  onEach?(events: string[], callback: (event: { state: unknown }) => void): void;
+  reset?(): void;
+}
+
+interface GuacKeyboardLike {
+  onkeydown: ((keysym: number) => boolean) | null;
+  onkeyup: ((keysym: number) => void) | null;
+  reset(): void;
+}
+
+export interface GuacRuntimeLike {
+  WebSocketTunnel: new (tunnelUrl: string) => GuacTunnelLike;
+  Client: new (tunnel: GuacTunnelLike) => GuacClientLike;
+  Mouse?: new (element: HTMLElement) => GuacMouseLike;
+  Keyboard?: new (element: HTMLElement | Document) => GuacKeyboardLike;
+}
+
+export function buildRdpTunnelEndpoint(props: AirlockRdpCanvasProps): {
+  baseUrl: string;
+  query: string;
+} {
   const configured = process.env.NEXT_PUBLIC_API_WS_URL;
   const apiPort = window.location.port === "4610" ? "8610" : "8600";
   const originBase =
@@ -23,73 +65,135 @@ function buildRdpWsUrl(props: AirlockRdpCanvasProps): string {
       ? `wss://${window.location.host}`
       : `ws://${window.location.hostname}:${apiPort}`);
   const params = new URLSearchParams({
+    mode: "guac",
     zone: props.zone,
     asset_id: props.assetId,
     protocol: props.protocol || "rdp",
   });
-  return `${originBase.replace(/\/$/, "")}/ws/rdp/${encodeURIComponent(props.sessionId)}?${params.toString()}`;
+  return {
+    baseUrl: `${originBase.replace(/\/$/, "")}/ws/rdp/${encodeURIComponent(props.sessionId)}`,
+    query: params.toString(),
+  };
+}
+
+export function buildRdpWsUrl(props: AirlockRdpCanvasProps): string {
+  const { baseUrl, query } = buildRdpTunnelEndpoint(props);
+  return `${baseUrl}?${query}`;
+}
+
+export function connectGuacamoleSession(options: {
+  guac: GuacRuntimeLike;
+  props: AirlockRdpCanvasProps;
+  container: HTMLElement;
+  onStatusChange: (status: RdpConnectionStatus, detail: string) => void;
+}): () => void {
+  const { guac, props, container, onStatusChange } = options;
+  const { baseUrl, query } = buildRdpTunnelEndpoint(props);
+  const tunnel = new guac.WebSocketTunnel(baseUrl);
+  const client = new guac.Client(tunnel);
+
+  const display = client.getDisplay();
+  const displayEl = display.getElement();
+  container.replaceChildren(displayEl);
+
+  const mouse = guac.Mouse ? new guac.Mouse(displayEl) : null;
+  mouse?.onEach?.(["mousedown", "mouseup", "mousemove"], (event) => {
+    display.showCursor?.(true);
+    client.sendMouseState(event.state, true);
+  });
+
+  const keyboard = guac.Keyboard ? new guac.Keyboard(container) : null;
+  if (keyboard) {
+    keyboard.onkeydown = (keysym: number) => {
+      client.sendKeyEvent(1, keysym);
+      return false;
+    };
+    keyboard.onkeyup = (keysym: number) => {
+      client.sendKeyEvent(0, keysym);
+    };
+  }
+
+  let closedWithError = false;
+  tunnel.onerror = (statusObj) => {
+    closedWithError = true;
+    onStatusChange(
+      "offline",
+      statusObj?.message || "guacd offline or tunnel rejected by Airlock ACL"
+    );
+  };
+  client.onerror = (statusObj) => {
+    closedWithError = true;
+    onStatusChange(
+      "offline",
+      statusObj?.message || "Guacamole protocol error on RDP/VNC session"
+    );
+  };
+  client.onstatechange = (stateCode: number) => {
+    if (stateCode === 3) {
+      onStatusChange(
+        "ready",
+        `Connected · ${props.assetId} (${(props.protocol || "rdp").toUpperCase()})`
+      );
+    } else if (stateCode === 4 || stateCode === 5) {
+      onStatusChange(
+        closedWithError ? "offline" : "closed",
+        closedWithError ? "guacd session disconnected" : "Session closed"
+      );
+    } else {
+      onStatusChange("connecting", `Negotiating ${props.protocol || "rdp"} display channel...`);
+    }
+  };
+
+  onStatusChange("connecting", "Negotiating ACL-guarded guacd display channel...");
+  client.connect(query);
+
+  return () => {
+    if (keyboard) {
+      keyboard.onkeydown = null;
+      keyboard.onkeyup = null;
+      keyboard.reset();
+    }
+    mouse?.reset?.();
+    client.disconnect();
+    container.replaceChildren();
+  };
 }
 
 export function AirlockRdpCanvas(props: AirlockRdpCanvasProps) {
   const { t } = useLanguage();
   const displayRef = useRef<HTMLDivElement | null>(null);
-  const [status, setStatus] = useState<"connecting" | "ready" | "offline" | "closed">("connecting");
+  const [status, setStatus] = useState<RdpConnectionStatus>("connecting");
   const [detail, setDetail] = useState<string>("");
 
   useEffect(() => {
     let active = true;
-    let ws: WebSocket | null = null;
     let clientDispose: (() => void) | null = null;
 
     const connect = async () => {
       try {
-        const GuacamoleMod = await import("guacamole-common-js");
-        if (!active) return;
-        const Guac = GuacamoleMod.default || GuacamoleMod;
-        if (Guac?.WebSocketTunnel) {
-          // Verify Guacamole runtime constructor is available client-side
-          void Guac.WebSocketTunnel;
+        const guacMod = await import("guacamole-common-js");
+        if (!active || !displayRef.current) return;
+        const raw = (guacMod.default || guacMod) as unknown as Partial<GuacRuntimeLike>;
+        if (!raw.WebSocketTunnel || !raw.Client) {
+          setStatus("offline");
+          setDetail("guacamole-common-js runtime unavailable");
+          return;
         }
-      } catch {
-        // Fallback smoothly to native WebSocket status frame below
-      }
-
-      ws = new WebSocket(buildRdpWsUrl(props));
-      ws.onopen = () => {
-        if (!active) return;
-        setStatus("ready");
-      };
-      ws.onmessage = (event) => {
-        if (!active) return;
-        try {
-          const frame = JSON.parse(String(event.data)) as {
-            type?: string;
-            guacd_target?: string;
-            detail?: string;
-          };
-          if (frame.type === "status") {
-            setStatus("ready");
-            setDetail(`Target: ${frame.guacd_target || "guacd:4822"} (${props.zone})`);
-          } else if (frame.type === "guacd_offline") {
-            setStatus("offline");
-            setDetail(frame.detail || "guacd offline (start compose with --profile rdp)");
-          }
-        } catch {
-          // Non-JSON Guacamole protocol instruction frame received
-          setStatus("ready");
-        }
-      };
-      ws.onerror = () => {
+        clientDispose = connectGuacamoleSession({
+          guac: raw as GuacRuntimeLike,
+          props,
+          container: displayRef.current,
+          onStatusChange: (nextStatus, nextDetail) => {
+            if (!active) return;
+            setStatus(nextStatus);
+            setDetail(nextDetail);
+          },
+        });
+      } catch (err) {
         if (!active) return;
         setStatus("offline");
-        setDetail("RDP WebSocket channel unavailable");
-      };
-      ws.onclose = () => {
-        if (!active) return;
-        setStatus((prev) => (prev === "offline" ? "offline" : "closed"));
-      };
-
-      clientDispose = () => ws?.close();
+        setDetail(err instanceof Error ? err.message : "Failed to initialize Guacamole client");
+      }
     };
 
     void connect();
@@ -119,16 +223,23 @@ export function AirlockRdpCanvas(props: AirlockRdpCanvasProps) {
         )}
       </div>
 
-      <div
-        ref={displayRef}
-        className="flex h-[260px] w-full flex-col items-center justify-center gap-2 rounded-md border border-hairline bg-[#090b10] p-4 text-center"
-      >
-        <p className="font-mono text-xs text-slate-300">
-          guacamole-common-js · {props.assetId} ({props.protocol || "rdp"})
-        </p>
-        <p className="text-xs text-slate-400">
-          {detail || "Negotiating ACL-guarded guacd display channel..."}
-        </p>
+      <div className="relative h-[320px] w-full overflow-hidden rounded-md border border-hairline bg-[#090b10]">
+        <div
+          ref={displayRef}
+          tabIndex={0}
+          onClick={() => displayRef.current?.focus()}
+          className="flex h-full w-full items-center justify-center outline-none"
+        />
+        {status !== "ready" && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <p className="font-mono text-xs text-slate-300">
+              guacamole-common-js · {props.assetId} ({props.protocol || "rdp"})
+            </p>
+            <p className="text-xs text-slate-400">
+              {detail || "Negotiating ACL-guarded guacd display channel..."}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

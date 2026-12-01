@@ -45,6 +45,7 @@ class CredentialRotator:
         postgres_target_dsn: str = "",
         asset_store: Any = None,
         verify_ssl: bool = True,
+        production_mode: bool = False,
     ) -> None:
         self.vault_store = vault_store
         self.audit_service = audit_service
@@ -52,6 +53,7 @@ class CredentialRotator:
         self.postgres_target_dsn = postgres_target_dsn
         self.asset_store = asset_store
         self.verify_ssl = verify_ssl
+        self.production_mode = production_mode
         self._pool: asyncpg.Pool | None = None
         self._jobs: list[RotationJobOut] = []
 
@@ -162,6 +164,7 @@ class CredentialRotator:
                         postgres_target_dsn=self.postgres_target_dsn,
                         asset=asset,
                         verify_ssl=self.verify_ssl,
+                        production_mode=self.production_mode,
                     )
                     driver_meta = await driver.rotate(account, new_secret)
                     await self.audit_service.record_event(
@@ -197,6 +200,7 @@ class CredentialRotator:
                 postgres_target_dsn=self.postgres_target_dsn,
                 asset=asset,
                 verify_ssl=self.verify_ssl,
+                production_mode=self.production_mode,
             ).driver_name
             job = RotationJobOut(
                 job_id=job_id,
@@ -232,11 +236,14 @@ async def run_worker_loop() -> None:
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.attach_pool(pool)
     from onepam.assets.store import AssetStore
+    from onepam.gateways.ssh_host_keys import HostKeyStore
 
     asset_store = AssetStore()
     asset_store.attach_pool(pool)
     await asset_store.ensure_schema_and_seed()
-    ssh_ca = SSHCAIssuer()
+    host_key_store = HostKeyStore(crypto=crypto, storage_dir=cfg.storage_dir, pool=pool)
+    ssh_ca = SSHCAIssuer(host_key_store=host_key_store)
+    await ssh_ca.ensure_loaded()
     rotator = CredentialRotator(
         vault_store=vault_store,
         audit_service=audit_service,
@@ -244,6 +251,7 @@ async def run_worker_loop() -> None:
         postgres_target_dsn=cfg.postgres_target_dsn,
         asset_store=asset_store,
         verify_ssl=cfg.verify_ssl,
+        production_mode=cfg.production_mode,
     )
     rotator.attach_pool(pool)
 
@@ -251,6 +259,7 @@ async def run_worker_loop() -> None:
         await audit_service.ensure_loaded_or_seed()
         await rotator.ensure_schema()
         while True:
+            await asset_store.ensure_schema_and_seed()
             await vault_store.ensure_schema_and_load()
             jobs = await rotator.drain_pending()
             if jobs:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -113,6 +114,7 @@ class OIDCCallbackRequest(BaseModel):
     code_verifier: str = Field(min_length=20)
     token_endpoint: str | None = None
     jwks_uri: str | None = None
+    state: str | None = None
 
 
 class SAMLACSRequest(BaseModel):
@@ -120,7 +122,7 @@ class SAMLACSRequest(BaseModel):
 
     provider_id: str = "idp-eu-saml"
     saml_response: str = Field(min_length=16)
-    idp_x509_cert_pem: str = Field(min_length=32)
+    idp_x509_cert_pem: str | None = None
 
 
 class CASLoginRequest(BaseModel):
@@ -167,6 +169,64 @@ def _issue_session_response(
     )
 
 
+_OIDC_STATE_TTL_SECONDS = 600.0
+_OIDC_MAX_PENDING_STATES = 1024
+_OIDC_PENDING_STATES: dict[str, tuple[str, float]] = {}
+
+
+def _issue_oidc_state(provider_id: str) -> str:
+    """Create and record a short-lived server-side OIDC CSRF state token."""
+    now = time.monotonic()
+    expired = [k for k, (_, exp) in _OIDC_PENDING_STATES.items() if exp <= now]
+    for key in expired:
+        _OIDC_PENDING_STATES.pop(key, None)
+    while len(_OIDC_PENDING_STATES) >= _OIDC_MAX_PENDING_STATES:
+        oldest = next(iter(_OIDC_PENDING_STATES))
+        _OIDC_PENDING_STATES.pop(oldest, None)
+    token = secrets.token_urlsafe(16)
+    _OIDC_PENDING_STATES[token] = (provider_id, now + _OIDC_STATE_TTL_SECONDS)
+    return token
+
+
+def _consume_oidc_state(state_token: str, provider_id: str) -> None:
+    """Validate and consume a server-side OIDC CSRF state token."""
+    entry = _OIDC_PENDING_STATES.pop(state_token, None)
+    now = time.monotonic()
+    if entry is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid, expired, or already consumed OIDC state",
+        )
+    stored_provider, expires_at = entry
+    if expires_at <= now or stored_provider != provider_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid, expired, or already consumed OIDC state",
+        )
+
+
+async def _enforce_login_gates(
+    *,
+    request: Request,
+    state: StateDep,
+    username: str,
+) -> str:
+    """Enforce LoginACL IP rules and brute-force rate limiting for login endpoints."""
+    client_ip = request.client.host if request.client else "unknown"
+    ip_allowed, ip_reason = state.policy_store.evaluate_login_ip(client_ip)
+    if not ip_allowed:
+        raise HTTPException(status_code=403, detail=ip_reason)
+
+    allowed, retry_after = await state.login_limiter.check_allowed(username, client_ip)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed login attempts",
+            headers={"Retry-After": str(retry_after)},
+        )
+    return client_ip
+
+
 async def _handle_failed_login(
     *,
     state: StateDep,
@@ -200,18 +260,9 @@ async def login_local(
     state: StateDep,
 ) -> LoginResponse:
     """Authenticate local Argon2id credentials and optional built-in 6-digit TOTP."""
-    client_ip = request.client.host if request.client else "unknown"
-    ip_allowed, ip_reason = state.policy_store.evaluate_login_ip(client_ip)
-    if not ip_allowed:
-        raise HTTPException(status_code=403, detail=ip_reason)
-
-    allowed, retry_after = await state.login_limiter.check_allowed(payload.username, client_ip)
-    if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many failed login attempts",
-            headers={"Retry-After": str(retry_after)},
-        )
+    client_ip = await _enforce_login_gates(
+        request=request, state=state, username=payload.username
+    )
 
     user = await state.auth_store.verify_local_credentials(payload.username, payload.password)
     if user is None:
@@ -241,7 +292,7 @@ async def login_local(
                 role=user.role,
                 mfa_required=True,
             )
-        if not state.totp_manager.verify_with_replay_guard(
+        if not await state.totp_manager.verify_with_replay_guard_async(
             username=user.username,
             encrypted_secret=user.totp_encrypted_secret,
             code=payload.totp_code,
@@ -347,7 +398,7 @@ async def verify_phone_authenticator(
     user = await state.auth_store.get_user(payload.username)
     if user is None or not user.totp_encrypted_secret:
         raise HTTPException(status_code=404, detail="TOTP enrollment not found for user")
-    valid = state.totp_manager.verify_with_replay_guard(
+    valid = await state.totp_manager.verify_with_replay_guard_async(
         username=payload.username,
         encrypted_secret=user.totp_encrypted_secret,
         code=payload.code,
@@ -408,11 +459,20 @@ async def verify_passkey_login(
     state: StateDep,
 ) -> LoginResponse:
     """Verify cryptographic FIDO2 Passkey signature & sign_count and issue Airlock session."""
+    client_ip = await _enforce_login_gates(
+        request=request, state=state, username=payload.username
+    )
     cred_row = await state.auth_store.get_passkey_key_and_count(
         username=payload.username,
         credential_id=payload.credential_id,
     )
     if cred_row is None:
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="passkey_not_found",
+        )
         raise HTTPException(status_code=404, detail="Registered Passkey not found")
     cose_key_b64, prev_count = cred_row
     try:
@@ -422,8 +482,15 @@ async def verify_passkey_login(
             previous_sign_count=prev_count,
         )
     except Exception as exc:  # noqa: BLE001
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="invalid_passkey",
+        )
         raise HTTPException(status_code=401, detail=f"FIDO2 verification failed: {exc}") from exc
 
+    await state.login_limiter.reset(payload.username, client_ip)
     await state.auth_store.update_passkey_sign_count(payload.credential_id, next_count)
     user = await state.auth_store.get_user(payload.username)
     role = user.role if user else "Operator"
@@ -482,15 +549,23 @@ async def generate_oidc_pkce_authorize_url(
     cfg = providers.get(provider_id)
     if cfg is None or cfg.kind != "oidc":
         raise HTTPException(status_code=404, detail="OIDC provider not found")
+    if not cfg.enabled:
+        raise HTTPException(status_code=403, detail="Identity provider is disabled")
     public_base = state.settings.public_url.rstrip("/")
     connector = OIDCConnector(cfg, redirect_uri=f"{public_base}/auth/callback")
     verifier, challenge = connector.generate_pkce_pair()
+    oidc_state = _issue_oidc_state(cfg.id)
     auth_url = connector.build_authorize_url(
         auth_endpoint=f"{cfg.endpoint.rstrip('/')}/authorize",
-        state=secrets.token_urlsafe(16),
+        state=oidc_state,
         code_challenge=challenge,
     )
-    return {"code_verifier": verifier, "code_challenge": challenge, "authorize_url": auth_url}
+    return {
+        "code_verifier": verifier,
+        "code_challenge": challenge,
+        "state": oidc_state,
+        "authorize_url": auth_url,
+    }
 
 
 @router.get("/saml/metadata")
@@ -513,14 +588,34 @@ async def login_with_ldap(
     state: StateDep,
 ) -> LoginResponse:
     """Authenticate an operator against configured LDAPS / Active Directory servers."""
+    client_ip = await _enforce_login_gates(
+        request=request, state=state, username=payload.username
+    )
     providers = {p.id: p for p in await state.auth_store.list_providers()}
     cfg = providers.get(payload.provider_id)
     if cfg is None or cfg.kind != "ldap":
         raise HTTPException(status_code=404, detail="LDAP provider not found")
+    if not cfg.enabled:
+        raise HTTPException(status_code=403, detail="Identity provider is disabled")
+    if not payload.password.strip():
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="empty_ldap_password",
+        )
+        raise HTTPException(status_code=401, detail="Password must not be empty")
     auth_client = LiveLDAPAuthenticator(cfg)
     result = await auth_client.authenticate(payload.username, payload.password)
     if not result.authenticated:
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="ldap_bind_failed",
+        )
         raise HTTPException(status_code=401, detail=result.error or "LDAP bind failed")
+    await state.login_limiter.reset(payload.username, client_ip)
     return _issue_session_response(
         request=request,
         response=response,
@@ -539,11 +634,25 @@ async def login_with_radius(
     state: StateDep,
 ) -> dict[str, object]:
     """Authenticate or continue Challenge-Response MFA against UDP RADIUS servers."""
+    client_ip = await _enforce_login_gates(
+        request=request, state=state, username=payload.username
+    )
     providers = {p.id: p for p in await state.auth_store.list_providers()}
     cfg = providers.get(payload.provider_id)
     if cfg is None or cfg.kind != "radius":
         raise HTTPException(status_code=404, detail="RADIUS provider not found")
-    auth_client = LiveRADIUSAuthenticator(cfg, shared_secret=payload.shared_secret)
+    if not cfg.enabled:
+        raise HTTPException(status_code=403, detail="Identity provider is disabled")
+    if not payload.password.strip():
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="empty_radius_password",
+        )
+        raise HTTPException(status_code=401, detail="Password must not be empty")
+    effective_secret = cfg.radius_shared_secret.strip() or payload.shared_secret
+    auth_client = LiveRADIUSAuthenticator(cfg, shared_secret=effective_secret)
     res = await auth_client.authenticate(
         username=payload.username,
         password=payload.password,
@@ -557,7 +666,14 @@ async def login_with_radius(
             "challenge_state": res.challenge_state,
         }
     if res.status != "accept":
+        await _handle_failed_login(
+            state=state,
+            username=payload.username,
+            client_ip=client_ip,
+            reason="radius_rejected",
+        )
         raise HTTPException(status_code=401, detail=res.reply_message or "RADIUS rejected")
+    await state.login_limiter.reset(payload.username, client_ip)
     login_out = _issue_session_response(
         request=request,
         response=response,
@@ -577,21 +693,39 @@ async def complete_oidc_callback(
     state: StateDep,
 ) -> LoginResponse:
     """Exchange OIDC PKCE authorization code, verify JWKS id_token, and issue Airlock session."""
+    if payload.token_endpoint is not None or payload.jwks_uri is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Caller-supplied OIDC token_endpoint or jwks_uri overrides are forbidden",
+        )
+    rate_key = f"idp:{payload.provider_id}"
+    client_ip = await _enforce_login_gates(request=request, state=state, username=rate_key)
     providers = {p.id: p for p in await state.auth_store.list_providers()}
     cfg = providers.get(payload.provider_id)
     if cfg is None or cfg.kind != "oidc":
         raise HTTPException(status_code=404, detail="OIDC provider not found")
+    if not cfg.enabled:
+        raise HTTPException(status_code=403, detail="Identity provider is disabled")
+    if payload.state is not None:
+        _consume_oidc_state(payload.state, cfg.id)
     redirect_uri = f"{state.settings.public_url.rstrip('/')}/auth/callback"
     client = LiveOIDCAuthenticator(cfg, redirect_uri=redirect_uri)
     try:
         verified = await client.exchange_and_verify(
             code=payload.code,
             code_verifier=payload.code_verifier,
-            token_endpoint=payload.token_endpoint,
-            jwks_uri=payload.jwks_uri,
+            token_endpoint=cfg.token_endpoint or None,
+            jwks_uri=cfg.jwks_uri or None,
         )
     except Exception as exc:  # noqa: BLE001
+        await _handle_failed_login(
+            state=state,
+            username=rate_key,
+            client_ip=client_ip,
+            reason="oidc_verification_failed",
+        )
         raise HTTPException(status_code=401, detail=f"OIDC verification failed: {exc}") from exc
+    await state.login_limiter.reset(rate_key, client_ip)
     return _issue_session_response(
         request=request,
         response=response,
@@ -610,20 +744,42 @@ async def complete_saml_acs(
     state: StateDep,
 ) -> LoginResponse:
     """Verify signed SAML 2.0 XMLDSig assertion with defusedxml and issue Airlock session."""
+    if payload.idp_x509_cert_pem is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Caller-supplied IdP certificate is forbidden",
+        )
+    rate_key = f"idp:{payload.provider_id}"
+    client_ip = await _enforce_login_gates(request=request, state=state, username=rate_key)
     providers = {p.id: p for p in await state.auth_store.list_providers()}
     cfg = providers.get(payload.provider_id)
     if cfg is None or cfg.kind != "saml":
         raise HTTPException(status_code=404, detail="SAML provider not found")
+    if not cfg.enabled:
+        raise HTTPException(status_code=403, detail="Identity provider is disabled")
+    pinned_cert = cfg.idp_x509_cert_pem.strip()
+    if not pinned_cert:
+        raise HTTPException(
+            status_code=400,
+            detail="SAML provider missing pinned IdP X.509 certificate",
+        )
     validator = VerifiedSAMLValidator(
         entity_id="urn:eigenia:airlock:sp",
         acs_url=f"{state.settings.public_url.rstrip('/')}/api/v1/auth/saml/acs",
-        expected_issuer=cfg.endpoint,
-        idp_x509_cert_pem=payload.idp_x509_cert_pem,
+        expected_issuer=cfg.issuer.strip() or cfg.endpoint,
+        idp_x509_cert_pem=pinned_cert,
     )
     try:
         attrs = validator.verify_and_extract(saml_response_b64_or_xml=payload.saml_response)
     except ValueError as exc:
+        await _handle_failed_login(
+            state=state,
+            username=rate_key,
+            client_ip=client_ip,
+            reason="saml_verification_failed",
+        )
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    await state.login_limiter.reset(rate_key, client_ip)
     return _issue_session_response(
         request=request,
         response=response,
@@ -642,17 +798,28 @@ async def login_with_cas(
     state: StateDep,
 ) -> LoginResponse:
     """Validate a CAS 2.0/3.0 ticket and issue an Airlock session."""
+    rate_key = f"idp:{payload.provider_id}"
+    client_ip = await _enforce_login_gates(request=request, state=state, username=rate_key)
     providers = {p.id: p for p in await state.auth_store.list_providers()}
     cfg = providers.get(payload.provider_id)
     if cfg is None or cfg.kind != "cas":
         raise HTTPException(status_code=404, detail="CAS provider not found")
+    if not cfg.enabled:
+        raise HTTPException(status_code=403, detail="Identity provider is disabled")
     cas_client = LiveCASAuthenticator(
         cfg, service_url=f"{state.settings.public_url.rstrip('/')}/login"
     )
     try:
         username = await cas_client.validate_ticket(payload.ticket)
     except ValueError as exc:
+        await _handle_failed_login(
+            state=state,
+            username=rate_key,
+            client_ip=client_ip,
+            reason="cas_validation_failed",
+        )
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    await state.login_limiter.reset(rate_key, client_ip)
     return _issue_session_response(
         request=request,
         response=response,

@@ -14,6 +14,7 @@ from onepam.core.config import AirlockSettings, generate_master_key
 from onepam.core.factory import create_app
 from onepam.gateways.guac_inspector import GuacInstructionParser, GuacPolicyEnforcer
 from onepam.policies.store import ClipboardACL, FileTransferACL
+from onepam.workflows.models import JITDecisionIn, JITRequestIn
 
 
 def test_gateway_routes_record_authenticated_actor_username() -> None:
@@ -62,6 +63,25 @@ def test_gateway_routes_record_authenticated_actor_username() -> None:
             json={"sql": "SELECT tag_name, value FROM tags"},
         )
         assert hist_resp.status_code == 200
+
+        # Seed approved 4-eyes JIT grant for elena in ot-scada (P0-4 AssetAccessACL)
+        wf_store = client.app.state.airlock.workflow_store
+        jit_req = wf_store.submit_request(
+            JITRequestIn(
+                requester="elena",
+                asset_id="ast:sub-hmi",
+                zone="ot-scada",
+                workflow_id="wf-ot-4eyes",
+                ticket_ref="CHG-OT-99",
+                reason="Authorized setpoint verification",
+            )
+        )
+        wf_store.decide_request(
+            jit_req.id, JITDecisionIn(approver="sec-lead", decision="approve")
+        )
+        wf_store.decide_request(
+            jit_req.id, JITDecisionIn(approver="ot-lead", decision="approve")
+        )
 
         upstream_resp = MagicMock()
         upstream_resp.status_code = 200

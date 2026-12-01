@@ -182,13 +182,35 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
             assert acc.status_code == 200
             assert acc.json()["status"] == "authenticated"
 
-        # 3. OIDC PKCE + real JWKS signature verification (authlib)
+        # 3. OIDC PKCE + real JWKS signature verification (authlib) with pinned IdP endpoints
+        client.cookies.clear()
+        oidc_pin = client.post(
+            "/api/v1/auth/providers",
+            json={
+                "id": "idp-entra-oidc",
+                "name": "Microsoft Entra ID (EU OIDC + PKCE)",
+                "kind": "oidc",
+                "endpoint": "https://login.microsoftonline.com/eigenia-tenant/v2.0",
+                "client_id": "eigenia-airlock-sp",
+                "group_role_map": {"Airlock-Admins": "SystemAdmin", "OT-Leads": "Approver"},
+                "token_endpoint": "https://idp.eigenia.eu/token",
+                "jwks_uri": "https://idp.eigenia.eu/jwks",
+                "issuer": "https://idp.eigenia.eu",
+            },
+        )
+        assert oidc_pin.status_code == 200
         rsa_key = JsonWebKey.generate_key("RSA", 2048, is_private=True)
         pub_jwk = rsa_key.as_dict(is_private=False)
         pub_jwk["kid"] = "test-kid-1"
         id_tok = jwt.encode(
             {"alg": "RS256", "kid": "test-kid-1"},
-            {"sub": "sre-alice", "email": "alice@eigenia.eu", "groups": ["Airlock-Admins"]},
+            {
+                "sub": "sre-alice",
+                "email": "alice@eigenia.eu",
+                "groups": ["Airlock-Admins"],
+                "iss": "https://idp.eigenia.eu",
+                "aud": "eigenia-airlock-sp",
+            },
             rsa_key,
         ).decode("utf-8")
 
@@ -208,21 +230,43 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
             )
         )
         with patch("onepam.auth.oidc_client.httpx.AsyncClient", return_value=fake_http):
+            forged_oidc = client.post(
+                "/api/v1/auth/oidc/callback",
+                json={
+                    "code": "auth-code-123",
+                    "code_verifier": "v" * 44,
+                    "token_endpoint": "https://evil.attacker.tld/token",
+                    "jwks_uri": "https://evil.attacker.tld/jwks",
+                },
+            )
+            assert forged_oidc.status_code == 400
+
             oidc_res = client.post(
                 "/api/v1/auth/oidc/callback",
                 json={
                     "code": "auth-code-123",
                     "code_verifier": "v" * 44,
-                    "token_endpoint": "https://idp.eigenia.eu/token",
-                    "jwks_uri": "https://idp.eigenia.eu/jwks",
                 },
             )
             assert oidc_res.status_code == 200
             assert oidc_res.json()["username"] == "alice@eigenia.eu"
             assert oidc_res.json()["role"] == "SystemAdmin"
 
-        # 4. SAML 2.0 real XMLDSig signed assertion via signxml + defusedxml
+        # 4. SAML 2.0 real XMLDSig signed assertion via signxml + defusedxml with pinned cert
+        client.cookies.clear()
         priv_pem, cert_pem = _make_self_signed_rsa_cert()
+        saml_pin = client.post(
+            "/api/v1/auth/providers",
+            json={
+                "id": "idp-eu-saml",
+                "name": "Enterprise Okta / ADFS (SAML 2.0)",
+                "kind": "saml",
+                "endpoint": "https://sso.eigenia.internal/idp/saml2",
+                "client_id": "urn:eigenia:airlock:sp",
+                "idp_x509_cert_pem": cert_pem,
+            },
+        )
+        assert saml_pin.status_code == 200
         raw_saml = etree.fromstring(
             b'<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" '
             b'xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_resp1">'
@@ -233,9 +277,17 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
         )
         signed_doc = XMLSigner().sign(raw_saml, key=priv_pem, cert=cert_pem)
         signed_xml = etree.tostring(signed_doc, encoding="unicode")
-        saml_res = client.post(
+
+        # Caller-supplied certificate override must be rejected
+        forged_saml = client.post(
             "/api/v1/auth/saml/acs",
             json={"saml_response": signed_xml, "idp_x509_cert_pem": cert_pem},
+        )
+        assert forged_saml.status_code == 400
+
+        saml_res = client.post(
+            "/api/v1/auth/saml/acs",
+            json={"saml_response": signed_xml},
         )
         assert saml_res.status_code == 200
         assert saml_res.json()["username"] == "saml.operator@eigenia.eu"
@@ -244,7 +296,7 @@ def test_enterprise_ldap_radius_oidc_saml_cas_and_fido2_passkey() -> None:
         tampered = signed_xml.replace("saml.operator@eigenia.eu", "evil@attacker.tld")
         bad_saml = client.post(
             "/api/v1/auth/saml/acs",
-            json={"saml_response": tampered, "idp_x509_cert_pem": cert_pem},
+            json={"saml_response": tampered},
         )
         assert bad_saml.status_code == 401
 

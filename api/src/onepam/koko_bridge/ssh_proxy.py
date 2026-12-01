@@ -45,14 +45,21 @@ def _normalize_fingerprint(fp: str) -> str:
 def verify_host_key_fingerprint(
     conn: asyncssh.SSHClientConnection,
     expected_fingerprint: str,
+    *,
+    production_mode: bool = False,
 ) -> None:
     """Verify upstream SSH server host key SHA-256 fingerprint fail-closed.
 
     Raises:
-        ValueError: If the server host key is unavailable or does not match.
+        ValueError: If the server host key is unavailable, does not match, or is
+            missing in ``production_mode=True``.
     """
     expected_norm = _normalize_fingerprint(expected_fingerprint)
     if not expected_norm:
+        if production_mode:
+            raise ValueError(
+                "SSH upstream host key SHA-256 fingerprint is required in production_mode"
+            )
         return
     server_key = conn.get_server_host_key() if hasattr(conn, "get_server_host_key") else None
     if server_key is None:
@@ -63,6 +70,28 @@ def verify_host_key_fingerprint(
             f"SSH host key fingerprint mismatch (expected SHA256:{expected_norm}, "
             f"got SHA256:{actual_norm})"
         )
+
+
+class PinnedHostKeySSHClient(asyncssh.SSHClient):
+    """``asyncssh.SSHClient`` verifying SHA-256 host key fingerprint BEFORE userauth."""
+
+    def __init__(self, expected_fingerprint: str) -> None:
+        super().__init__()
+        self._expected_norm = _normalize_fingerprint(expected_fingerprint)
+
+    def validate_host_public_key(
+        self,
+        host: str,
+        addr: str,
+        port: int,
+        key: asyncssh.SSHKey,
+    ) -> bool:
+        """Verify host key SHA-256 digest before sending credentials (VULN-09)."""
+        _ = host, addr, port
+        if not self._expected_norm:
+            return False
+        actual_norm = _normalize_fingerprint(key.get_fingerprint("sha256"))
+        return hmac.compare_digest(actual_norm, self._expected_norm)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +107,7 @@ class SSHTargetConfig:
     client_keys: tuple[Any, ...] = ()
     expected_host_key_fingerprint: str = ""
     use_pty: bool = True
+    production_mode: bool = False
 
 
 class SSHTargetProxy:
@@ -101,20 +131,47 @@ class SSHTargetProxy:
 
     async def connect(self) -> bool:
         """Establish SSH transport to target host with optional host-key fingerprint pinning."""
+        if (
+            self.config.production_mode
+            and not _normalize_fingerprint(self.config.expected_host_key_fingerprint)
+            and self.config.known_hosts is None
+        ):
+            print(
+                f"[onepam-api] SSH target proxy refused connection to "
+                f"{self.config.host}:{self.config.port}: missing host key fingerprint "
+                f"in production_mode (fail-closed)",
+                file=sys.stderr,
+            )
+            self._conn = None
+            return False
+
         try:
+            expected_fp = _normalize_fingerprint(self.config.expected_host_key_fingerprint)
             connect_kwargs: dict[str, Any] = {
                 "port": self.config.port,
                 "username": self.config.username,
                 "password": self.config.password or None,
-                "known_hosts": self.config.known_hosts,
+                "known_hosts": (
+                    ()
+                    if expected_fp and self.config.known_hosts is None
+                    else self.config.known_hosts
+                ),
                 "connect_timeout": self.config.timeout_seconds,
             }
+            if expected_fp and self.config.known_hosts is None:
+                connect_kwargs["client_factory"] = lambda fp=expected_fp: PinnedHostKeySSHClient(fp)
             if self.config.client_keys:
                 connect_kwargs["client_keys"] = list(self.config.client_keys)
             conn = await asyncssh.connect(self.config.host, **connect_kwargs)
-            if self.config.expected_host_key_fingerprint:
+            if self.config.expected_host_key_fingerprint or (
+                self.config.production_mode and self.config.known_hosts is None
+            ):
                 try:
-                    verify_host_key_fingerprint(conn, self.config.expected_host_key_fingerprint)
+                    verify_host_key_fingerprint(
+                        conn,
+                        self.config.expected_host_key_fingerprint,
+                        production_mode=self.config.production_mode,
+                    )
                 except Exception:
                     conn.close()
                     await conn.wait_closed()
@@ -353,4 +410,5 @@ async def resolve_ssh_target(state: AirlockState, asset_id: str) -> SSHTargetCon
         password=password,
         timeout_seconds=cfg.ssh_connect_timeout_seconds,
         expected_host_key_fingerprint=expected_fp,
+        production_mode=cfg.production_mode,
     )

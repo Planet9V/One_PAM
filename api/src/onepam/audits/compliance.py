@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import asyncpg
@@ -137,6 +139,7 @@ class AuditChainService:
         self._siem: Any | None = None
         self._events: list[AuditEventRecord] = []
         self._compliance_controls: list[dict[str, str]] = []
+        self._lock = asyncio.Lock()
 
     def attach_compliance_controls(self, controls: list[Any]) -> None:
         """Store Sector Pack compliance control mappings for signed evidence exports."""
@@ -159,40 +162,8 @@ class AuditChainService:
         """Attach optional SIEM forwarder for outbound event shipping."""
         self._siem = siem
 
-    async def ensure_loaded_or_seed(self) -> None:
-        """Hydrate hash-chained audit events from PostgreSQL or seed initial genesis links."""
-        if self._pool is None:
-            self.seed_defaults()
-            return
-        async with self._pool.acquire() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT id, occurred_at, event_category, actor, zone,
-                       action, target, payload, prev_hash, event_hash
-                FROM audit_events
-                ORDER BY occurred_at ASC, id ASC
-                """
-            )
-        if not rows:
-            self._events = []
-            await self.record_event(
-                event_category="system",
-                actor="eigenia-airlock",
-                zone="corp",
-                action="airlock_boot",
-                target="pg18-audit-ledger",
-                payload={"single_tenant": True, "fips_cipher": "AES-256-GCM"},
-            )
-            await self.record_event(
-                event_category="sentinel",
-                actor="sentinel-tier1",
-                zone="eu-prod",
-                action="AUTO_KILL",
-                target="SES-PG-2026-002",
-                payload={"mitre": "T1048", "risk_score": 100},
-            )
-            return
-
+    def _order_rows(self, rows: list[Any]) -> list[AuditEventRecord]:
+        """Convert database rows into hash-chain ordered ``AuditEventRecord`` objects."""
         records: list[AuditEventRecord] = []
         for row in rows:
             raw_payload = row["payload"]
@@ -215,7 +186,6 @@ class AuditChainService:
                     event_hash=row["event_hash"],
                 )
             )
-        # Reorder strictly along prev_hash -> event_hash chain so verify_chain() holds
         by_prev: dict[str, AuditEventRecord] = {rec.prev_hash: rec for rec in records}
         ordered: list[AuditEventRecord] = []
         seen_ids: set[str] = set()
@@ -230,7 +200,44 @@ class AuditChainService:
         for rec in records:
             if rec.id not in seen_ids:
                 ordered.append(rec)
-        self._events = ordered
+        return ordered
+
+    async def ensure_loaded_or_seed(self) -> None:
+        """Hydrate hash-chained audit events from PostgreSQL or seed initial genesis links."""
+        if self._pool is None:
+            self.seed_defaults()
+            return
+        async with self._lock:
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, occurred_at, event_category, actor, zone,
+                           action, target, payload, prev_hash, event_hash
+                    FROM audit_events
+                    ORDER BY occurred_at ASC, id ASC
+                    """
+                )
+            if not rows:
+                self._events = []
+                await self._record_event_locked(
+                    event_category="system",
+                    actor="eigenia-airlock",
+                    zone="corp",
+                    action="airlock_boot",
+                    target="pg18-audit-ledger",
+                    payload={"single_tenant": True, "fips_cipher": "AES-256-GCM"},
+                )
+                await self._record_event_locked(
+                    event_category="sentinel",
+                    actor="sentinel-tier1",
+                    zone="eu-prod",
+                    action="AUTO_KILL",
+                    target="SES-PG-2026-002",
+                    payload={"mitre": "T1048", "risk_score": 100},
+                )
+                return
+
+            self._events = self._order_rows(list(rows))
 
     def seed_defaults(self) -> None:
         """Populate initial audit genesis events when empty."""
@@ -291,6 +298,118 @@ class AuditChainService:
         self._events.append(record)
         return record
 
+    async def _record_event_locked(
+        self,
+        *,
+        event_category: str,
+        actor: str,
+        zone: str,
+        action: str,
+        target: str,
+        payload: dict[str, Any] | None = None,
+    ) -> AuditEventRecord:
+        """Append a chained event while holding ``self._lock`` and PG18 advisory xact lock."""
+        if self._pool is None:
+            return self.record_event_sync(
+                event_category=event_category,
+                actor=actor,
+                zone=zone,
+                action=action,
+                target=target,
+                payload=payload,
+            )
+
+        data = payload or {}
+        async with self._pool.acquire() as conn:
+            tx_ctx = (
+                conn.transaction() if hasattr(conn, "transaction") else contextlib.nullcontext()
+            )
+            async with tx_ctx:
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext('airlock_audit_chain'))"
+                )
+                head_row = await conn.fetchrow(
+                    """
+                    SELECT event_hash, occurred_at
+                    FROM audit_events
+                    ORDER BY occurred_at DESC, id DESC
+                    LIMIT 1
+                    """
+                )
+                now_dt = datetime.now(UTC)
+                local_head = self._events[-1].event_hash if self._events else self.GENESIS_HASH
+                if head_row is not None and head_row["event_hash"]:
+                    prev = str(head_row["event_hash"])
+                    head_dt = head_row["occurred_at"]
+                    if isinstance(head_dt, datetime):
+                        head_utc = (
+                            head_dt.astimezone(UTC)
+                            if head_dt.tzinfo
+                            else head_dt.replace(tzinfo=UTC)
+                        )
+                        if now_dt <= head_utc:
+                            now_dt = head_utc + timedelta(microseconds=1)
+                else:
+                    prev = local_head
+
+                ts = now_dt.isoformat()
+                ev_hash = _compute_event_hash(
+                    prev_hash=prev,
+                    occurred_at=ts,
+                    event_category=event_category,
+                    actor=actor,
+                    zone=zone,
+                    action=action,
+                    target=target,
+                    payload=data,
+                )
+                record = AuditEventRecord(
+                    id=str(uuid.uuid4()),
+                    occurred_at=ts,
+                    event_category=event_category,
+                    actor=actor,
+                    zone=zone,
+                    action=action,
+                    target=target,
+                    payload=data,
+                    prev_hash=prev,
+                    event_hash=ev_hash,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO audit_events (
+                        id, occurred_at, event_category, actor, zone,
+                        action, target, payload, prev_hash, event_hash
+                    ) VALUES (
+                        $1, $2::timestamptz, $3, $4, $5, $6, $7, $8::jsonb, $9, $10
+                    )
+                    """,
+                    uuid.UUID(record.id),
+                    now_dt,
+                    record.event_category,
+                    record.actor,
+                    record.zone,
+                    record.action,
+                    record.target,
+                    json.dumps(record.payload),
+                    record.prev_hash,
+                    record.event_hash,
+                )
+                if prev != local_head:
+                    rows = await conn.fetch(
+                        """
+                        SELECT id, occurred_at, event_category, actor, zone,
+                               action, target, payload, prev_hash, event_hash
+                        FROM audit_events
+                        ORDER BY occurred_at ASC, id ASC
+                        """
+                    )
+                    if rows:
+                        self._events = self._order_rows(list(rows))
+                        return record
+                self._events.append(record)
+                return record
+
     async def record_event(
         self,
         *,
@@ -302,42 +421,21 @@ class AuditChainService:
         payload: dict[str, Any] | None = None,
     ) -> AuditEventRecord:
         """Append an immutable hash-chained event and flush to PostgreSQL partitioned ledger."""
-        record = self.record_event_sync(
-            event_category=event_category,
-            actor=actor,
-            zone=zone,
-            action=action,
-            target=target,
-            payload=payload,
-        )
-        if self._pool is not None:
-            async with self._pool.acquire() as conn:
-                await conn.execute(
-                    """
-                    INSERT INTO audit_events (
-                        id, occurred_at, event_category, actor, zone,
-                        action, target, payload, prev_hash, event_hash
-                    ) VALUES (
-                        $1, $2::timestamptz, $3, $4, $5, $6, $7, $8::jsonb, $9, $10
-                    )
-                    """,
-                    uuid.UUID(record.id),
-                    datetime.fromisoformat(record.occurred_at),
-                    record.event_category,
-                    record.actor,
-                    record.zone,
-                    record.action,
-                    record.target,
-                    json.dumps(record.payload),
-                    record.prev_hash,
-                    record.event_hash,
-                )
+        async with self._lock:
+            record = await self._record_event_locked(
+                event_category=event_category,
+                actor=actor,
+                zone=zone,
+                action=action,
+                target=target,
+                payload=payload,
+            )
         if self._siem is not None:
-            payload = record.model_dump()
+            siem_payload = record.model_dump()
             if hasattr(self._siem, "enqueue"):
-                await self._siem.enqueue(payload)
+                await self._siem.enqueue(siem_payload)
             else:
-                await self._siem.forward_event(payload)
+                await self._siem.forward_event(siem_payload)
         return record
 
     def verify_chain(self) -> dict[str, object]:

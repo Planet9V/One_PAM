@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 
 import asyncpg
 
@@ -134,6 +137,7 @@ class WorkflowStore:
         }
         self._requests: dict[str, JITRequestOut] = {}
         self._warned_requests: set[str] = set()
+        self._reaped_revoked_requests: set[str] = set()
 
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach shared PostgreSQL pool."""
@@ -298,6 +302,8 @@ class WorkflowStore:
         elif payload.decision == "revoke":
             updated = req.model_copy(update={"status": "revoked", "expires_at": ts})
         else:
+            if payload.approver == req.requester:
+                raise ValueError("Requester cannot approve their own JIT request")
             if payload.approver in req.approvers:
                 raise ValueError("Same approver cannot satisfy dual-control twice")
             new_approvers = [*req.approvers, payload.approver]
@@ -381,19 +387,160 @@ class WorkflowStore:
         await self.persist_request(updated)
         return updated
 
+    def has_active_approved_grant(
+        self,
+        *,
+        requester: str,
+        zone: str,
+        asset_id: str | None = None,
+        now_ts: int | None = None,
+    ) -> bool:
+        """Return ``True`` when ``requester`` holds an active, unexpired approved JIT grant."""
+        ts = now_ts if now_ts is not None else int(time.time())
+        req_user = requester.strip()
+        req_zone = zone.strip()
+        for req in self._requests.values():
+            if req.status != "approved":
+                continue
+            if req.requester.strip() != req_user:
+                continue
+            if req.zone not in (req_zone, "*"):
+                continue
+            if asset_id is not None and req.asset_id not in (asset_id, "*"):
+                continue
+            if req.expires_at is not None and req.expires_at <= ts:
+                continue
+            return True
+        return False
+
+    async def has_active_approved_grant_async(
+        self,
+        *,
+        requester: str,
+        zone: str,
+        asset_id: str | None = None,
+        now_ts: int | None = None,
+    ) -> bool:
+        """Check PG18 (when attached) or local cache for an active approved JIT grant."""
+        ts = now_ts if now_ts is not None else int(time.time())
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        """
+                        SELECT id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
+                               status, approvals_required, approvers, break_glass_auto_rotate,
+                               created_at, expires_at
+                        FROM pam_jit_requests
+                        WHERE requester = $1
+                          AND status = 'approved'
+                          AND (zone = $2 OR zone = '*')
+                          AND ($3::text IS NULL OR asset_id = $3 OR asset_id = '*')
+                          AND (expires_at IS NULL OR expires_at > $4)
+                        ORDER BY expires_at DESC NULLS LAST
+                        LIMIT 1
+                        """,
+                        requester.strip(),
+                        zone.strip(),
+                        asset_id,
+                        ts,
+                    )
+                if row is not None:
+                    raw_approvers = row["approvers"]
+                    approvers = (
+                        json.loads(raw_approvers)
+                        if isinstance(raw_approvers, str)
+                        else list(raw_approvers or [])
+                    )
+                    hydrated = JITRequestOut(
+                        id=str(row["id"]),
+                        requester=row["requester"],
+                        asset_id=row["asset_id"],
+                        zone=row["zone"],
+                        workflow_id=row["workflow_id"],
+                        ticket_ref=row["ticket_ref"],
+                        reason=row["reason"],
+                        status=row["status"],
+                        approvals_required=row["approvals_required"],
+                        approvers=approvers,
+                        break_glass_auto_rotate=row["break_glass_auto_rotate"],
+                        created_at=row["created_at"].isoformat(),
+                        expires_at=row["expires_at"],
+                    )
+                    self._requests[hydrated.id] = hydrated
+                    return True
+                return False
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[onepam-jit] Grant lookup fallback to memory: {exc}",
+                    file=sys.stderr,
+                )
+        return self.has_active_approved_grant(
+            requester=requester,
+            zone=zone,
+            asset_id=asset_id,
+            now_ts=ts,
+        )
+
+    async def _sync_active_requests_from_pool(self) -> None:
+        """Refresh active or newly revoked requests from PG18 when pool is attached."""
+        if self._pool is None:
+            return
+        try:
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
+                           status, approvals_required, approvers, break_glass_auto_rotate,
+                           created_at, expires_at
+                    FROM pam_jit_requests
+                    WHERE status IN ('approved', 'revoked')
+                    ORDER BY created_at ASC
+                    """
+                )
+            for row in rows:
+                raw_approvers = row["approvers"]
+                approvers = (
+                    json.loads(raw_approvers)
+                    if isinstance(raw_approvers, str)
+                    else list(raw_approvers or [])
+                )
+                req = JITRequestOut(
+                    id=str(row["id"]),
+                    requester=row["requester"],
+                    asset_id=row["asset_id"],
+                    zone=row["zone"],
+                    workflow_id=row["workflow_id"],
+                    ticket_ref=row["ticket_ref"],
+                    reason=row["reason"],
+                    status=row["status"],
+                    approvals_required=row["approvals_required"],
+                    approvers=approvers,
+                    break_glass_auto_rotate=row["break_glass_auto_rotate"],
+                    created_at=row["created_at"].isoformat(),
+                    expires_at=row["expires_at"],
+                )
+                self._requests[req.id] = req
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-jit] Reaper PG18 sync skipped: {exc}", file=sys.stderr)
+
     async def reap_expired_grants(
         self,
         *,
         koko_active_sessions: dict[str, dict[str, str]] | None = None,
         koko_kill_queue: set[str] | None = None,
+        active_session_guards: dict[str, Any] | None = None,
+        active_session_closers: dict[str, Callable[[], Awaitable[None]]] | None = None,
         soft_exit_grace_seconds: int = 60,
         now_ts: int | None = None,
     ) -> dict[str, object]:
-        """Warn before OT expiry and queue soft exits (never blind OT hard kills)."""
+        """Warn before OT expiry, soft-exit/freeze OT sessions, and terminate expired sessions."""
+        await self._sync_active_requests_from_pool()
         ts = now_ts if now_ts is not None else int(time.time())
         warned_ids: list[str] = []
         soft_exit_session_ids: list[str] = []
         killed_sessions: list[str] = []
+        closed_sessions: list[str] = []
 
         # Phase 1: Issue pre-expiry warnings on OT grants within 120 seconds of expiry
         for req_id, req in list(self._requests.items()):
@@ -407,26 +554,93 @@ class WorkflowStore:
                 self._warned_requests.add(req_id)
                 warned_ids.append(req_id)
 
-        # Phase 2: Reap elapsed grants; OT zones transition through soft-exit rather than blind kill
+        # Phase 2: Reap elapsed grants and newly revoked grants
         expired_ids = self.expire_stale_requests(now_ts=ts)
-        for req_id in expired_ids:
+        newly_revoked_ids: list[str] = []
+        for req_id, req in list(self._requests.items()):
+            if req.status == "revoked" and req_id not in self._reaped_revoked_requests:
+                self._reaped_revoked_requests.add(req_id)
+                newly_revoked_ids.append(req_id)
+
+        for req_id in [*expired_ids, *newly_revoked_ids]:
             req = self._requests[req_id]
-            try:
-                await self.persist_request(req)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-jit] Persist expired grant skipped: {exc}", file=sys.stderr)
-            if koko_active_sessions:
-                for sid, meta in list(koko_active_sessions.items()):
-                    if meta.get("user") == req.requester and meta.get("asset") == req.asset_id:
-                        if is_ot_zone(req.zone):
+            if req_id in expired_ids:
+                try:
+                    await self.persist_request(req)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[onepam-jit] Persist expired grant skipped: {exc}", file=sys.stderr)
+                if koko_active_sessions:
+                    for sid, meta in list(koko_active_sessions.items()):
+                        if meta.get("user") == req.requester and meta.get("asset") == req.asset_id:
+                            if is_ot_zone(req.zone):
+                                soft_exit_session_ids.append(sid)
+                            elif koko_kill_queue is not None:
+                                koko_kill_queue.add(sid)
+                                killed_sessions.append(sid)
+
+            if self.has_active_approved_grant(
+                requester=req.requester,
+                zone=req.zone,
+                asset_id=req.asset_id,
+                now_ts=ts,
+            ):
+                continue
+
+            if active_session_guards:
+                for sid, guard in list(active_session_guards.items()):
+                    guard_op = getattr(guard, "operator", None)
+                    guard_zone = getattr(guard, "zone", None)
+                    guard_asset = getattr(guard, "asset_id", None)
+                    if guard_op != req.requester:
+                        continue
+                    if req.zone != "*" and guard_zone != req.zone:
+                        continue
+                    if guard_asset and req.asset_id not in ("*", guard_asset):
+                        continue
+                    if hasattr(guard, "evaluate_ttl"):
+                        guard.evaluate_ttl(0)
+                    if getattr(guard, "ot_safe_mode", False):
+                        if sid not in soft_exit_session_ids:
                             soft_exit_session_ids.append(sid)
-                        elif koko_kill_queue is not None:
-                            koko_kill_queue.add(sid)
+                    else:
+                        if sid not in killed_sessions:
                             killed_sessions.append(sid)
+                        if koko_kill_queue is not None:
+                            koko_kill_queue.add(sid)
+                    if active_session_closers and sid in active_session_closers:
+                        closer = active_session_closers[sid]
+                        with contextlib.suppress(Exception):
+                            await closer()
+                        if sid not in closed_sessions:
+                            closed_sessions.append(sid)
+
+            if active_session_closers:
+                for sid, closer in list(active_session_closers.items()):
+                    if sid in closed_sessions:
+                        continue
+                    meta = getattr(closer, "_session_meta", None)
+                    if not isinstance(meta, dict):
+                        continue
+                    if meta.get("operator") != req.requester:
+                        continue
+                    if req.zone != "*" and meta.get("zone") != req.zone:
+                        continue
+                    if meta.get("asset_id") and req.asset_id not in ("*", meta.get("asset_id")):
+                        continue
+                    with contextlib.suppress(Exception):
+                        await closer()
+                    closed_sessions.append(sid)
+                    if is_ot_zone(req.zone):
+                        if sid not in soft_exit_session_ids:
+                            soft_exit_session_ids.append(sid)
+                    elif sid not in killed_sessions:
+                        killed_sessions.append(sid)
+
         return {
             "warned_request_ids": warned_ids,
             "expired_request_ids": expired_ids,
             "soft_exit_session_ids": soft_exit_session_ids,
             "soft_exit_grace_seconds": soft_exit_grace_seconds,
             "killed_session_ids": killed_sessions,
+            "closed_session_ids": closed_sessions,
         }

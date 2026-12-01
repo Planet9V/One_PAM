@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from onepam.packs.schema import SectorPack, SentinelPolicyProfile
 
 _PACKS_DIR = Path(__file__).resolve().parent
+_SAFE_PACK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 BUILTIN_PACK_IDS: tuple[str, ...] = (
     "default_ci",
     "electric_coop",
@@ -24,7 +26,12 @@ def load_sector_pack(pack_id: str = "default_ci", *, pack_file: str = "") -> Sec
         return SectorPack.model_validate(json.loads(raw))
 
     clean_id = pack_id.strip() or "default_ci"
-    target = _PACKS_DIR / f"{clean_id}.json"
+    if not _SAFE_PACK_ID_RE.fullmatch(clean_id):
+        raise ValueError(f"Invalid sector pack ID '{clean_id}'")
+    packs_root = _PACKS_DIR.resolve()
+    target = (packs_root / f"{clean_id}.json").resolve()
+    if not target.is_relative_to(packs_root):
+        raise ValueError(f"Invalid sector pack path '{clean_id}'")
     if not target.is_file():
         raise ValueError(
             f"Unknown sector pack '{clean_id}'. Built-in options: {', '.join(BUILTIN_PACK_IDS)}"

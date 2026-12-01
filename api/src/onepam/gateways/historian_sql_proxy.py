@@ -16,20 +16,27 @@ from onepam.gateways.historian_connectors import (
     MSSQLHistorianConnector,
     PIWebAPIHistorianConnector,
 )
+from onepam.gateways.https_ot_proxy import HTTPSProxyBlockedError, validate_ot_proxy_url
 from onepam.koko_bridge.ssh_proxy import parse_host_port
 
 _COMMENT_LINE_RE = re.compile(r"--[^\n]*")
 _COMMENT_BLOCK_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
-_STRING_LITERAL_RE = re.compile(r"'(?:''|[^'])*'")
+_STRING_LITERAL_RE = re.compile(r"'(?:\\.|''|[^'\\])*'")
+_DOLLAR_QUOTED_RE = re.compile(r"\$([A-Za-z0-9_]*)\$.*?\$\1\$", re.DOTALL)
+_DOLLAR_TAG_RE = re.compile(r"\$[A-Za-z0-9_]*\$")
 _FORBIDDEN_VERBS_RE = re.compile(
     r"\b(?:"
     r"INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|EXEC|EXECUTE|"
     r"MERGE|GRANT|REVOKE|COPY|CALL|COMMIT|ROLLBACK|SAVEPOINT|LOCK|VACUUM|"
-    r"ATTACH|DETACH|PRAGMA|XP_CMDSHELL|SP_CONFIGURE|OPENROWSET|BULK"
+    r"ATTACH|DETACH|PRAGMA|XP_CMDSHELL|SP_CONFIGURE|OPENROWSET|OPENQUERY|BULK|"
+    r"PG_SLEEP|PG_READ_FILE|PG_READ_BINARY_FILE|DBLINK|WAITFOR"
     r")\b",
     re.IGNORECASE,
 )
-_INTO_OUTFILE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b", re.IGNORECASE)
+_INTO_OUTFILE_RE = re.compile(
+    r"\bINTO\s+(?:OUTFILE|DUMPFILE|TABLE|TEMP|TEMPORARY)\b",
+    re.IGNORECASE,
+)
 _SENSITIVE_COL_RE = re.compile(
     r"(?:password|passwd|secret|token|ssn|api_key|credential|private_key|hash|salt)",
     re.IGNORECASE,
@@ -74,7 +81,16 @@ class HistorianSQLGuard:
         if not raw:
             raise HistorianSQLBlockedError(400, "SQL query must not be empty.")
         no_comments = _COMMENT_BLOCK_RE.sub(" ", _COMMENT_LINE_RE.sub(" ", raw))
-        scrubbed = _STRING_LITERAL_RE.sub("''", no_comments).strip()
+        scrubbed_dollars = _DOLLAR_QUOTED_RE.sub("''", no_comments)
+        if _DOLLAR_TAG_RE.search(scrubbed_dollars):
+            raise HistorianSQLBlockedError(
+                403, "Unclosed PostgreSQL dollar-quoted SQL literal is prohibited."
+            )
+        scrubbed = _STRING_LITERAL_RE.sub("''", scrubbed_dollars).strip()
+        if "'" in scrubbed:
+            raise HistorianSQLBlockedError(
+                403, "Unclosed or escaped SQL string literal is prohibited."
+            )
         if scrubbed.endswith(";"):
             scrubbed = scrubbed[:-1].strip()
         if ";" in scrubbed:
@@ -126,11 +142,13 @@ class HistorianQueryProxy:
         vault_store: Any = None,
         verify_ssl: bool = True,
         sandbox_fallback_enabled: bool = True,
+        allowed_hosts: tuple[str, ...] = (),
     ) -> None:
         self._asset_store = asset_store
         self._vault_store = vault_store
         self._verify_ssl = verify_ssl
         self._sandbox_fallback_enabled = sandbox_fallback_enabled
+        self._allowed_hosts = allowed_hosts
         self._pg_connector = ExternalPostgresHistorianConnector()
         self._pi_connector = PIWebAPIHistorianConnector(verify_ssl=verify_ssl)
         self._mssql_connector = MSSQLHistorianConnector()
@@ -179,8 +197,15 @@ class HistorianQueryProxy:
                 )
                 mode = "external-postgres-readonly-tx"
             elif ("pi_web" in engine or "aveva" in engine) and asset.http_url.strip():
+                try:
+                    safe_pi_url = validate_ot_proxy_url(
+                        asset.http_url,
+                        allowed_hosts=self._allowed_hosts,
+                    )
+                except HTTPSProxyBlockedError as exc:
+                    raise HistorianSQLBlockedError(exc.status_code, exc.detail) from exc
                 columns, raw_rows = await self._pi_connector.execute_readonly(
-                    base_url=asset.http_url,
+                    base_url=safe_pi_url,
                     auth_secret=dsn_or_secret,
                     sql=clean_sql,
                     max_rows=max_rows,

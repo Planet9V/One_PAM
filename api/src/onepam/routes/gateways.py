@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Annotated
 
 from fastapi import (
@@ -19,6 +20,7 @@ from onepam.auth.rbac import (
     Principal,
     WebSocketAuthError,
     authenticate_websocket,
+    has_permission,
     require_permission,
 )
 from onepam.core.state import AirlockState, StateDep
@@ -27,10 +29,18 @@ from onepam.gateways.historian_sql_proxy import (
     HistorianQueryOut,
     HistorianSQLBlockedError,
 )
-from onepam.gateways.https_ot_proxy import HTTPSProxyBlockedError
+from onepam.gateways.https_ot_proxy import HTTPSProxyBlockedError, validate_ot_proxy_url
 from onepam.gateways.serial_bridge import SerialConsoleBridge
+from onepam.policies.enforcer import (
+    SessionAuthorizationError,
+    authorize_session_access,
+    validate_websocket_origin,
+)
+from onepam.sentinel.session_guard import SessionGuardStateMachine
 
 router = APIRouter(tags=["gateways"])
+
+_MUTATING_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 @router.get(
@@ -89,6 +99,34 @@ async def proxy_ot_web_console(
     if state.https_ot_proxy is None:
         raise HTTPException(status_code=503, detail="HTTPS OT proxy is not initialized.")
 
+    asset = state.asset_store.get_asset(asset_id)
+    if request.method.upper() in _MUTATING_HTTP_METHODS:
+        target_zone = asset.zone if asset is not None else None
+        if not has_permission(
+            principal.role,
+            "sessions:connect",
+            zones=principal.zones,
+            target_zone=target_zone,
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Role '{principal.role}' lacks permission 'sessions:connect' for OT mutation"
+                ),
+            )
+        if asset is not None:
+            try:
+                await authorize_session_access(
+                    state,
+                    principal,
+                    zone=asset.zone,
+                    asset_id=asset_id,
+                    action="connect",
+                    protocol="https",
+                )
+            except SessionAuthorizationError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
     body = await request.body()
     try:
         result = await state.https_ot_proxy.forward(
@@ -104,11 +142,17 @@ async def proxy_ot_web_console(
     except HTTPSProxyBlockedError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
+    resp_headers = dict(result.headers)
+    media_lower = (result.content_type or "").lower()
+    if any(kind in media_lower for kind in ("html", "svg", "xml")):
+        resp_headers["Content-Security-Policy"] = "sandbox allow-scripts allow-forms;"
+        resp_headers["X-Content-Type-Options"] = "nosniff"
+
     return Response(
         content=result.body,
         status_code=result.status_code,
         media_type=result.content_type,
-        headers=result.headers,
+        headers=resp_headers,
     )
 
 
@@ -120,11 +164,36 @@ async def query_historian_readonly(
     asset_id: str,
     payload: HistorianQueryIn,
     state: StateDep,
-    principal: Annotated[Principal, Depends(require_permission("assets:read"))],
+    principal: Annotated[Principal, Depends(require_permission("sessions:connect"))],
 ) -> HistorianQueryOut:
     """Execute a read-only, column-masked SELECT query against a registered historian."""
     if state.historian_proxy is None:
         raise HTTPException(status_code=503, detail="Historian proxy is not initialized.")
+
+    asset = state.asset_store.get_asset(asset_id)
+    if asset is not None:
+        if not has_permission(
+            principal.role,
+            "sessions:connect",
+            zones=principal.zones,
+            target_zone=asset.zone,
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Role '{principal.role}' lacks access to zone '{asset.zone}'",
+            )
+        try:
+            await authorize_session_access(
+                state,
+                principal,
+                zone=asset.zone,
+                asset_id=asset_id,
+                action="connect",
+                protocol="historian",
+            )
+        except SessionAuthorizationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
     try:
         return await state.historian_proxy.execute(
             asset_id=asset_id,
@@ -150,15 +219,63 @@ async def serial_console_ws(
     """Serve an OT-Soft-Exit-guarded interactive Serial/RFC-2217 console WebSocket."""
     state: AirlockState = websocket.app.state.airlock
     try:
+        validate_websocket_origin(websocket, state)
         principal = await authenticate_websocket(
             websocket,
             state,
-            permission="assets:read",
+            permission="sessions:connect",
             target_zone=zone,
         )
-    except WebSocketAuthError:
-        await websocket.close(code=1008)
+        await authorize_session_access(
+            state,
+            principal,
+            zone=zone,
+            asset_id=asset_id,
+            action="connect",
+            protocol="serial",
+        )
+    except WebSocketAuthError as exc:
+        await websocket.close(code=exc.code, reason=exc.reason)
         return
+    except SessionAuthorizationError as exc:
+        await websocket.close(code=exc.ws_code, reason=exc.reason)
+        return
+
+    asset = state.asset_store.get_asset(asset_id)
+    allowed_hosts = tuple(state.settings.https_proxy_allowed_hosts)
+    requested_host = host.strip()
+    if asset is not None and asset.serial_host:
+        if (
+            requested_host
+            and requested_host != asset.serial_host
+            and requested_host not in allowed_hosts
+        ):
+            await websocket.close(
+                code=4403,
+                reason="Serial host override prohibited for registered asset",
+            )
+            return
+        target_host = asset.serial_host
+        target_port = asset.serial_port or port
+    else:
+        target_host = requested_host
+        target_port = port
+        if target_host and state.settings.production_mode and target_host not in allowed_hosts:
+            await websocket.close(
+                code=4403,
+                reason="Arbitrary serial host prohibited in production mode",
+            )
+            return
+
+    if target_host:
+        try:
+            validate_ot_proxy_url(
+                f"http://{target_host}:{target_port}",
+                allowed_hosts=allowed_hosts,
+            )
+        except HTTPSProxyBlockedError as exc:
+            await websocket.close(code=4403, reason=exc.detail)
+            return
 
     await websocket.accept()
     await state.audit_service.record_event(
@@ -169,12 +286,6 @@ async def serial_console_ws(
         target=session_id,
         payload={"asset_id": asset_id},
     )
-    target_host = host
-    target_port = port
-    asset = state.asset_store.get_asset(asset_id)
-    if asset is not None and not target_host and asset.serial_host:
-        target_host = asset.serial_host
-        target_port = asset.serial_port or port
 
     profile = state.sentinel_profile
     bridge = SerialConsoleBridge(
@@ -193,6 +304,31 @@ async def serial_console_ws(
     )
     if target_host:
         await bridge.connect()
+
+    guard = SessionGuardStateMachine(
+        session_id=session_id,
+        zone=zone,
+        operator=principal.username,
+        active_extra_zones=(
+            profile.safe_mode_zones if profile is not None else tuple(state.settings.ot_zones)
+        ),
+    )
+    state.active_session_guards[session_id] = guard
+    closers = getattr(state, "active_session_closers", None)
+
+    async def _close_serial_session() -> None:
+        with contextlib.suppress(Exception):
+            await bridge.close()
+        with contextlib.suppress(Exception):
+            await websocket.close(code=4403, reason="Serial session closed by JIT reaper")
+
+    _close_serial_session._session_meta = {  # type: ignore[attr-defined]
+        "operator": principal.username,
+        "zone": zone,
+        "asset_id": asset_id,
+    }
+    if isinstance(closers, dict):
+        closers[session_id] = _close_serial_session
 
     try:
         await websocket.send_json(
@@ -213,6 +349,9 @@ async def serial_console_ws(
     except WebSocketDisconnect:
         pass
     finally:
+        state.active_session_guards.pop(session_id, None)
+        if isinstance(closers, dict):
+            closers.pop(session_id, None)
         await bridge.close()
         await state.audit_service.record_event(
             event_category="gateway",

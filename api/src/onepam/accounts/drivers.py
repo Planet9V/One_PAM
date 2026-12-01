@@ -153,51 +153,66 @@ def select_rotation_driver(
     postgres_target_dsn: str = "",
     asset: AssetOut | None = None,
     verify_ssl: bool = True,
+    production_mode: bool = False,
 ) -> TargetRotationDriver:
-    """Select the appropriate target rotation driver for an account and asset."""
-    if asset is not None and asset.rotation_protocol:
-        proto = asset.rotation_protocol.strip().lower()
-        meta = asset.rotation_meta or {}
-        if proto == "linux_ssh":
-            return LinuxSSHRotationDriver(
-                vault_store=vault_store,
-                address=asset.address,
-                ssh_host_key_fingerprint=asset.ssh_host_key_fingerprint,
-                rotation_meta=meta,
-            )
-        if proto == "ad_ldaps":
-            return ActiveDirectoryLDAPSRotationDriver(
-                vault_store=vault_store,
-                ldaps_url=str(meta.get("ldaps_url") or asset.address),
-                target_dn=str(meta.get("target_dn") or ""),
-                bind_dn=str(meta.get("bind_dn") or ""),
-                verify_ssl=verify_ssl,
-            )
-        if proto == "network_ssh":
-            return NetworkSwitchSSHRotationDriver(
-                vault_store=vault_store,
-                address=asset.address,
-                vendor=str(meta.get("vendor") or "cisco_ie"),
-                ssh_host_key_fingerprint=asset.ssh_host_key_fingerprint,
-            )
-        if proto == "mssql":
-            return MSSQLRotationDriver(
-                vault_store=vault_store,
-                address=asset.address,
-                database=str(meta.get("database") or "master"),
-            )
-        if proto == "postgres":
-            return PostgresRoleRotationDriver(
-                vault_store=vault_store,
-                target_dsn=str(meta.get("target_dsn") or postgres_target_dsn),
-            )
-        if proto == "ssh_ca" and ssh_ca is not None:
-            return SSHCAKeyRotationDriver(vault_store=vault_store, ssh_ca=ssh_ca)
-        if proto == "openbao_kv2":
-            return OpenBaoKV2RotationDriver(vault_store)
-        if proto == "vault_only":
-            return VaultOnlyRotationDriver(vault_store)
-        raise ValueError(f"Unsupported explicit rotation_protocol: {asset.rotation_protocol!r}")
+    """Select the appropriate target rotation driver for an account and asset.
+
+    When ``asset`` specifies ``rotation_protocol`` (or ``protocol``), the target driver
+    is ALWAYS selected first so target-system rotation executes before syncing to
+    ``VaultAccountStore`` / OpenBao.
+    """
+    if asset is not None:
+        raw_rot_proto = str(getattr(asset, "rotation_protocol", "") or "").strip().lower()
+        raw_proto = str(getattr(asset, "protocol", "") or "").strip().lower()
+        proto = raw_rot_proto or raw_proto
+        if proto:
+            meta = getattr(asset, "rotation_meta", None) or {}
+            host_fp = str(getattr(asset, "ssh_host_key_fingerprint", "") or "")
+            if proto in {"linux_ssh", "ssh"}:
+                return LinuxSSHRotationDriver(
+                    vault_store=vault_store,
+                    address=asset.address,
+                    ssh_host_key_fingerprint=host_fp,
+                    rotation_meta=meta,
+                    production_mode=production_mode,
+                )
+            if proto in {"ad_ldaps", "ldaps"}:
+                return ActiveDirectoryLDAPSRotationDriver(
+                    vault_store=vault_store,
+                    ldaps_url=str(meta.get("ldaps_url") or asset.address),
+                    target_dn=str(meta.get("target_dn") or ""),
+                    bind_dn=str(meta.get("bind_dn") or ""),
+                    verify_ssl=verify_ssl,
+                )
+            if proto == "network_ssh":
+                return NetworkSwitchSSHRotationDriver(
+                    vault_store=vault_store,
+                    address=asset.address,
+                    vendor=str(meta.get("vendor") or "cisco_ie"),
+                    ssh_host_key_fingerprint=host_fp,
+                    production_mode=production_mode,
+                )
+            if proto == "mssql":
+                return MSSQLRotationDriver(
+                    vault_store=vault_store,
+                    address=asset.address,
+                    database=str(meta.get("database") or "master"),
+                )
+            if proto in {"postgres", "postgresql"}:
+                return PostgresRoleRotationDriver(
+                    vault_store=vault_store,
+                    target_dsn=str(meta.get("target_dsn") or postgres_target_dsn),
+                )
+            if proto == "ssh_ca" and ssh_ca is not None:
+                return SSHCAKeyRotationDriver(vault_store=vault_store, ssh_ca=ssh_ca)
+            if proto == "openbao_kv2":
+                return OpenBaoKV2RotationDriver(vault_store)
+            if proto == "vault_only":
+                return VaultOnlyRotationDriver(vault_store)
+            if raw_rot_proto:
+                raise ValueError(
+                    f"Unsupported explicit rotation_protocol: {asset.rotation_protocol!r}"
+                )
 
     if isinstance(vault_store.backend, OpenBaoVault):
         return OpenBaoKV2RotationDriver(vault_store)
@@ -241,6 +256,8 @@ class OpenBaoDynamicDBDriver:
 
         if not self.base_url or not self.token:
             raise VaultUnavailableError("OpenBao dynamic database engine not configured")
+        if not re.fullmatch(r"^[A-Za-z0-9_.-]{1,128}$", role) or ".." in role:
+            raise ValueError(f"Invalid OpenBao dynamic DB role identifier: {role!r}")
 
         url = f"{self.base_url}/v1/{self.mount}/creds/{role}"
         headers = {"X-Vault-Token": self.token}

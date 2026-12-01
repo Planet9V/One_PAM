@@ -23,21 +23,20 @@ export function IdentityAuthPanel() {
 
   const [username, setUsername] = useState("admin");
   const [totpCode, setTotpCode] = useState("");
-  const [qrSvg, setQrSvg] = useState<string>("");
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
 
   const enrollment = enrollTotp.data;
 
   useEffect(() => {
     if (!enrollment?.otpauth_uri) {
-      setQrSvg("");
+      setQrDataUrl("");
       return;
     }
-    QRCode.toString(enrollment.otpauth_uri, {
-      type: "svg",
+    QRCode.toDataURL(enrollment.otpauth_uri, {
       width: 164,
       margin: 1,
     })
-      .then((svg) => setQrSvg(svg))
+      .then((url) => setQrDataUrl(url))
       .catch((err) => console.error("[onepam-web] QR render failed:", err));
   }, [enrollment?.otpauth_uri]);
 
@@ -73,11 +72,16 @@ export function IdentityAuthPanel() {
           {enrollment && (
             <div className="flex flex-col gap-3 rounded-md border border-hairline bg-surface p-3">
               <div className="flex flex-wrap items-center gap-4">
-                {qrSvg && (
-                  <div
-                    className="overflow-hidden rounded border border-hairline bg-white p-1.5"
-                    dangerouslySetInnerHTML={{ __html: qrSvg }}
-                  />
+                {qrDataUrl && (
+                  <div className="overflow-hidden rounded border border-hairline bg-white p-1.5">
+                    <img
+                      src={qrDataUrl}
+                      alt="TOTP QR Code"
+                      width={164}
+                      height={164}
+                      className="block"
+                    />
+                  </div>
                 )}
                 <div className="flex flex-1 flex-col gap-1 text-xs">
                   <span className="font-semibold text-primary">

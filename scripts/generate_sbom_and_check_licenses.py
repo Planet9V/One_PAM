@@ -152,7 +152,7 @@ def build_cyclonedx_sbom(repo_root: Path) -> tuple[dict[str, object], list[str]]
             "component": {
                 "type": "application",
                 "name": "eigenia-airlock",
-                "version": "2.1.0",
+                "version": "2.1.1",
                 "licenses": [{"license": {"id": "Apache-2.0"}}],
             },
         },

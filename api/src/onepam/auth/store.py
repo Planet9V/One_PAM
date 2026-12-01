@@ -42,8 +42,33 @@ AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
         client_id TEXT NOT NULL DEFAULT '',
         group_role_map JSONB NOT NULL DEFAULT '{}'::jsonb,
         mfa_challenge_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        idp_x509_cert_pem TEXT NOT NULL DEFAULT '',
+        token_endpoint TEXT NOT NULL DEFAULT '',
+        jwks_uri TEXT NOT NULL DEFAULT '',
+        issuer TEXT NOT NULL DEFAULT '',
+        radius_shared_secret TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    """,
+    """
+    ALTER TABLE pam_auth_providers
+        ADD COLUMN IF NOT EXISTS idp_x509_cert_pem TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS token_endpoint TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS jwks_uri TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS issuer TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS radius_shared_secret TEXT NOT NULL DEFAULT '';
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS pam_password_history (
+        id BIGSERIAL PRIMARY KEY,
+        username TEXT NOT NULL REFERENCES pam_users(username) ON DELETE CASCADE,
+        password_hash TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS ix_pam_password_history_user_created
+        ON pam_password_history (username, created_at DESC);
     """,
     """
     CREATE TABLE IF NOT EXISTS pam_passkeys (
@@ -196,8 +221,11 @@ class AuthStore:
                     """
                     INSERT INTO pam_auth_providers (
                         id, name, kind, enabled, verify_ssl, endpoint,
-                        failover_endpoint, client_id, group_role_map, mfa_challenge_enabled
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+                        failover_endpoint, client_id, group_role_map, mfa_challenge_enabled,
+                        idp_x509_cert_pem, token_endpoint, jwks_uri, issuer, radius_shared_secret
+                    ) VALUES (
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15
+                    )
                     ON CONFLICT (id) DO NOTHING
                     """,
                     prov.id,
@@ -210,6 +238,11 @@ class AuthStore:
                     prov.client_id,
                     json.dumps(prov.group_role_map),
                     prov.mfa_challenge_enabled,
+                    prov.idp_x509_cert_pem,
+                    prov.token_endpoint,
+                    prov.jwks_uri,
+                    prov.issuer,
+                    prov.radius_shared_secret,
                 )
 
     async def get_user(self, username: str) -> StoredUser | None:
@@ -307,21 +340,29 @@ class AuthStore:
                 if rows:
                     results: list[AuthProviderConfig] = []
                     for r in rows:
-                        gmap = r["group_role_map"]
+                        row_map = dict(r)
+                        gmap = row_map["group_role_map"]
                         results.append(
                             AuthProviderConfig(
-                                id=r["id"],
-                                name=r["name"],
-                                kind=r["kind"],
-                                enabled=r["enabled"],
-                                verify_ssl=r["verify_ssl"],
-                                endpoint=r["endpoint"],
-                                failover_endpoint=r["failover_endpoint"],
-                                client_id=r["client_id"],
+                                id=row_map["id"],
+                                name=row_map["name"],
+                                kind=row_map["kind"],
+                                enabled=row_map["enabled"],
+                                verify_ssl=row_map["verify_ssl"],
+                                endpoint=row_map["endpoint"],
+                                failover_endpoint=row_map["failover_endpoint"],
+                                client_id=row_map["client_id"],
                                 group_role_map=dict(
                                     json.loads(gmap) if isinstance(gmap, str) else gmap
                                 ),
-                                mfa_challenge_enabled=r["mfa_challenge_enabled"],
+                                mfa_challenge_enabled=row_map["mfa_challenge_enabled"],
+                                idp_x509_cert_pem=str(row_map.get("idp_x509_cert_pem") or ""),
+                                token_endpoint=str(row_map.get("token_endpoint") or ""),
+                                jwks_uri=str(row_map.get("jwks_uri") or ""),
+                                issuer=str(row_map.get("issuer") or ""),
+                                radius_shared_secret=str(
+                                    row_map.get("radius_shared_secret") or ""
+                                ),
                             )
                         )
                     return results
@@ -338,8 +379,11 @@ class AuthStore:
                     """
                     INSERT INTO pam_auth_providers (
                         id, name, kind, enabled, verify_ssl, endpoint,
-                        failover_endpoint, client_id, group_role_map, mfa_challenge_enabled
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
+                        failover_endpoint, client_id, group_role_map, mfa_challenge_enabled,
+                        idp_x509_cert_pem, token_endpoint, jwks_uri, issuer, radius_shared_secret
+                    ) VALUES (
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15
+                    )
                     ON CONFLICT (id) DO UPDATE SET
                         name = EXCLUDED.name,
                         kind = EXCLUDED.kind,
@@ -349,7 +393,12 @@ class AuthStore:
                         failover_endpoint = EXCLUDED.failover_endpoint,
                         client_id = EXCLUDED.client_id,
                         group_role_map = EXCLUDED.group_role_map,
-                        mfa_challenge_enabled = EXCLUDED.mfa_challenge_enabled
+                        mfa_challenge_enabled = EXCLUDED.mfa_challenge_enabled,
+                        idp_x509_cert_pem = EXCLUDED.idp_x509_cert_pem,
+                        token_endpoint = EXCLUDED.token_endpoint,
+                        jwks_uri = EXCLUDED.jwks_uri,
+                        issuer = EXCLUDED.issuer,
+                        radius_shared_secret = EXCLUDED.radius_shared_secret
                     """,
                     config.id,
                     config.name,
@@ -361,6 +410,11 @@ class AuthStore:
                     config.client_id,
                     json.dumps(config.group_role_map),
                     config.mfa_challenge_enabled,
+                    config.idp_x509_cert_pem,
+                    config.token_endpoint,
+                    config.jwks_uri,
+                    config.issuer,
+                    config.radius_shared_secret,
                 )
         return config
 

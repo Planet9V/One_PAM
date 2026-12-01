@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import base64
+import json
 import os
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -180,6 +181,19 @@ class AirlockSettings(BaseSettings):
         invalid = [loc for loc in value if loc not in SUPPORTED_LOCALES]
         if invalid:
             raise ValueError(f"Unsupported locales: {invalid}")
+        return value
+
+    @field_validator("allowed_hosts", "cors_origins", mode="before")
+    @classmethod
+    def parse_string_list(cls, value: Any) -> Any:
+        """Accept either JSON array strings or comma-separated host/origin strings."""
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                return json.loads(raw)
+            return [item.strip() for item in raw.split(",") if item.strip()]
         return value
 
     @field_validator("allowed_hosts")

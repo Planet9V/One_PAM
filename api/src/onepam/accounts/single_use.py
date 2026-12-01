@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import secrets
 import sys
 import time
@@ -229,12 +230,13 @@ class SingleUseAccessManager:
         """
         cleaned = token_id.removeprefix("AL-").removeprefix("JMS-")
         record = self._tokens.get(cleaned)
-        if record is None:
+        if record is not None:
+            if record.consumed:
+                raise ValueError("Single-use token already consumed (replay rejected)")
+            if record.expires_at < int(time.time()):
+                raise ValueError("Single-use token expired")
+        elif self._pool is None:
             raise KeyError("Single-use token not found")
-        if record.consumed:
-            raise ValueError("Single-use token already consumed (replay rejected)")
-        if record.expires_at < int(time.time()):
-            raise ValueError("Single-use token expired")
 
         if self._pool is not None:
             async with self._pool.acquire() as conn:
@@ -243,12 +245,44 @@ class SingleUseAccessManager:
                     UPDATE pam_single_use_tokens
                     SET consumed = TRUE
                     WHERE token_id = $1 AND consumed = FALSE AND expires_at > now()
-                    RETURNING token_id
+                    RETURNING token_id, asset_id, account_id, principal, mode, expires_at
                     """,
                     cleaned,
                 )
-            if consumed_row is None:
-                raise ValueError("Single-use token already consumed or expired in PG18")
+                if consumed_row is None:
+                    if record is None:
+                        existing = await conn.fetchrow(
+                            """
+                            SELECT consumed, expires_at
+                            FROM pam_single_use_tokens
+                            WHERE token_id = $1
+                            """,
+                            cleaned,
+                        )
+                        if existing is None:
+                            raise KeyError("Single-use token not found")
+                    raise ValueError("Single-use token already consumed or expired in PG18")
+            if record is None:
+                exp_val = consumed_row["expires_at"]
+                exp_ts = (
+                    int(exp_val.timestamp())
+                    if isinstance(exp_val, datetime)
+                    else int(exp_val)
+                )
+                record = SingleUseTokenOut(
+                    token_id=str(consumed_row["token_id"]),
+                    one_time_ssh_password=f"AL-{cleaned}",
+                    mode=consumed_row["mode"],
+                    username=str(consumed_row["principal"]),
+                    asset_id=str(consumed_row["asset_id"]),
+                    account_id=str(consumed_row["account_id"]),
+                    protocol="SSH/SFTP",
+                    expires_at=exp_ts,
+                    consumed=False,
+                    ephemeral_cert=None,
+                )
+
+        assert record is not None
 
         if self.redis_url:
             try:
@@ -325,7 +359,7 @@ class SingleUseAccessManager:
             raise KeyError("Guest share link not found")
         if share.revoked or share.consumed or share.expires_at < int(time.time()):
             raise ValueError("Guest share link already consumed, revoked, or expired")
-        if share.verification_code != verification_code.strip():
+        if not hmac.compare_digest(share.verification_code, verification_code.strip()):
             raise ValueError("Invalid guest verification code")
         consumed = share.model_copy(update={"consumed": True})
         self._shares[share_id] = consumed

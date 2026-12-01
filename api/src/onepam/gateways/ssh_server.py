@@ -9,13 +9,14 @@ import os
 import posixpath
 import sys
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import asyncssh
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from onepam.auth.rbac import has_permission
+from onepam.auth.rbac import Principal, has_permission
 from onepam.core.config import get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.gateways.sftp_quarantine import (
@@ -25,6 +26,11 @@ from onepam.gateways.sftp_quarantine import (
 )
 from onepam.gateways.ssh_host_keys import HostKeyStore, compute_ed25519_metadata
 from onepam.koko_bridge.ssh_proxy import SSHTargetConfig, SSHTargetProxy, parse_host_port
+from onepam.policies.enforcer import (
+    SessionAuthorizationError,
+    authorize_session_access,
+    check_file_transfer_allowed,
+)
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.session_guard import SessionGuardStateMachine, is_ot_zone
 
@@ -64,6 +70,7 @@ class _AirlockSSHServer(asyncssh.SSHServer):
         _ = exc
         if self._conn is not None:
             self._gateway._conn_contexts.pop(id(self._conn), None)
+            self._gateway._conn_principals.pop(id(self._conn), None)
 
     def begin_auth(self, username: str) -> bool:
         operator, target_asset = parse_bastion_target_username(username)
@@ -77,9 +84,38 @@ class _AirlockSSHServer(asyncssh.SSHServer):
     def public_key_auth_supported(self) -> bool:
         return bool(self._gateway.ssh_ca is not None)
 
-    def _record_context(self) -> None:
+    def _record_context(self, principal: Principal | None = None) -> None:
         if self._conn is not None:
             self._gateway._conn_contexts[id(self._conn)] = (self._username, self._asset_id)
+            if principal is not None:
+                self._gateway._conn_principals[id(self._conn)] = principal
+
+    async def _resolve_auth_user(self, operator: str) -> Any | None:
+        if self._gateway.auth_store is None:
+            return None
+        if hasattr(self._gateway.auth_store, "get_user"):
+            return await self._gateway.auth_store.get_user(operator)
+        return getattr(self._gateway.auth_store, "_users", {}).get(operator)
+
+    async def _peek_single_use_token(self, password: str) -> tuple[str | None, str | None]:
+        store = self._gateway.single_use_store
+        if store is None:
+            return None, None
+        cleaned = password.removeprefix("AL-").removeprefix("JMS-")
+        cached = getattr(store, "_tokens", {}).get(cleaned)
+        if cached is not None:
+            return str(cached.asset_id), str(cached.username)
+        pool = getattr(store, "_pool", None)
+        if pool is not None:
+            with contextlib.suppress(Exception):
+                async with pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        "SELECT asset_id, principal FROM pam_single_use_tokens WHERE token_id = $1",
+                        cleaned,
+                    )
+                if row is not None:
+                    return str(row["asset_id"]), str(row["principal"])
+        return None, None
 
     async def validate_password(self, username: str, password: str) -> bool:
         """Authenticate against password_validator, SingleUseAccessManager, or AuthStore."""
@@ -96,7 +132,15 @@ class _AirlockSSHServer(asyncssh.SSHServer):
             if inspect.isawaitable(res):
                 res = await res
             if bool(res):
-                self._record_context()
+                self._record_context(
+                    Principal(
+                        username=operator,
+                        role="SystemAdmin",
+                        zones=["*"],
+                        mfa_verified=True,
+                        authenticated=True,
+                    )
+                )
                 return True
             return False
 
@@ -104,12 +148,64 @@ class _AirlockSSHServer(asyncssh.SSHServer):
             ("AL-", "JMS-", "sut_")
         ):
             try:
+                peek_asset, peek_user = await self._peek_single_use_token(password)
+                target_asset_id = peek_asset or self._asset_id
+                zone = self._gateway.resolve_zone_for_asset(target_asset_id)
+                auth_user = await self._resolve_auth_user(operator)
+                if auth_user is not None:
+                    principal = Principal(
+                        username=auth_user.username,
+                        role=auth_user.role,
+                        zones=list(auth_user.zones),
+                        mfa_verified=True,
+                        authenticated=True,
+                    )
+                else:
+                    if peek_user and operator not in (peek_user, "operator"):
+                        return False
+                    principal = Principal(
+                        username=peek_user or operator,
+                        role="Operator",
+                        zones=["*"],
+                        mfa_verified=True,
+                        authenticated=True,
+                    )
+                if not has_permission(
+                    principal.role,
+                    "sessions:connect",
+                    zones=principal.zones,
+                    target_zone=zone,
+                ):
+                    return False
+                await authorize_session_access(
+                    self._gateway._authz_state(),
+                    principal,
+                    zone=zone,
+                    asset_id=target_asset_id,
+                    action="connect",
+                    protocol="ssh",
+                )
                 meta = await self._gateway.single_use_store.consume_token(password)
                 token_asset = str(meta.get("asset_id") or "")
                 if token_asset:
                     self._asset_id = token_asset
-                self._record_context()
+                    if token_asset != target_asset_id:
+                        await authorize_session_access(
+                            self._gateway._authz_state(),
+                            principal,
+                            zone=self._gateway.resolve_zone_for_asset(token_asset),
+                            asset_id=token_asset,
+                            action="connect",
+                            protocol="ssh",
+                        )
+                self._record_context(principal)
                 return True
+            except SessionAuthorizationError as exc:
+                print(
+                    f"[onepam-ssh-gw] Single-use SSH authz denied for {operator}: {exc.reason}",
+                    file=sys.stderr,
+                )
+                return False
             except Exception as exc:  # noqa: BLE001
                 print(
                     f"[onepam-ssh-gw] Single-use SSH auth rejected for {operator}: {exc}",
@@ -129,7 +225,29 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                 target_zone=zone,
             ):
                 return False
-            self._record_context()
+            principal = Principal(
+                username=user.username,
+                role=user.role,
+                zones=list(user.zones),
+                mfa_verified=True,
+                authenticated=True,
+            )
+            try:
+                await authorize_session_access(
+                    self._gateway._authz_state(),
+                    principal,
+                    zone=zone,
+                    asset_id=self._asset_id,
+                    action="connect",
+                    protocol="ssh",
+                )
+            except SessionAuthorizationError as exc:
+                print(
+                    f"[onepam-ssh-gw] SSH authz denied for {operator}: {exc.reason}",
+                    file=sys.stderr,
+                )
+                return False
+            self._record_context(principal)
             return True
 
         # Fail closed when no auth backing is configured
@@ -156,10 +274,12 @@ class NativeSSHGateway:
         vault_store: Any = None,
         ssh_ca: Any = None,
         policy_store: Any = None,
+        workflow_store: Any = None,
         storage_service: Any = None,
         host_key_store: HostKeyStore | None = None,
         sftp_policy: SFTPPolicy | None = None,
         sandbox_fallback_enabled: bool = True,
+        production_mode: bool = False,
     ) -> None:
         self.host = host
         self.port = port
@@ -175,15 +295,30 @@ class NativeSSHGateway:
         self.vault_store = vault_store
         self.ssh_ca = ssh_ca
         self.policy_store = policy_store
+        self.workflow_store = workflow_store
         self.storage_service = storage_service
         self.host_key_store = host_key_store
         self.sftp_policy = sftp_policy or SFTPPolicy()
         self.sandbox_fallback_enabled = sandbox_fallback_enabled
+        self.production_mode = production_mode
         self._server: asyncssh.SSHAcceptor | None = None
         self._cached_host_key_pem: str = ""
         self.host_key_fingerprint: str = ""
         self.quarantined_transfers: list[dict[str, Any]] = []
         self._conn_contexts: dict[int, tuple[str, str | None]] = {}
+        self._conn_principals: dict[int, Principal] = {}
+
+    def _authz_state(self) -> Any:
+        """Build lightweight state view for ``authorize_session_access``."""
+        return SimpleNamespace(
+            policy_store=self.policy_store,
+            workflow_store=self.workflow_store,
+            asset_store=self.asset_store,
+            settings=SimpleNamespace(
+                auth_enforced=True,
+                production_mode=self.production_mode,
+            ),
+        )
 
     @staticmethod
     def _generate_ephemeral_host_key() -> str:
@@ -216,7 +351,10 @@ class NativeSSHGateway:
         username = "airlock-ops"
         password = ""
         if self.vault_store is not None:
-            accounts = self.vault_store.list_accounts(asset_id=asset_id)
+            if hasattr(self.vault_store, "list_accounts_async"):
+                accounts = await self.vault_store.list_accounts_async(asset_id=asset_id)
+            else:
+                accounts = self.vault_store.list_accounts(asset_id=asset_id)
             if accounts:
                 acc = accounts[0]
                 username = acc.username
@@ -229,6 +367,7 @@ class NativeSSHGateway:
             username=username,
             password=password,
             expected_host_key_fingerprint=asset.ssh_host_key_fingerprint,
+            production_mode=self.production_mode,
         )
         proxy = SSHTargetProxy(cfg)
         if await proxy.connect():
@@ -372,10 +511,39 @@ class NativeSSHGateway:
         async def _sftp_factory(
             chan: asyncssh.SSHServerChannel[Any],
         ) -> AirlockSFTPQuarantineServer:
+            conn = chan.get_connection()
+            operator, asset_id = self._conn_contexts.get(
+                id(conn),
+                parse_bastion_target_username(
+                    str(conn.get_extra_info("username") or "operator")
+                ),
+            )
+            principal = self._conn_principals.get(id(conn))
+            role = principal.role if principal is not None else "Operator"
+            zone = self.resolve_zone_for_asset(asset_id)
+            allow_upload = self.sftp_policy.allow_upload and check_file_transfer_allowed(
+                self.policy_store,
+                zone=zone,
+                role=role,
+                direction="upload",
+            )
+            allow_download = self.sftp_policy.allow_download and check_file_transfer_allowed(
+                self.policy_store,
+                zone=zone,
+                role=role,
+                direction="download",
+            )
+            effective_policy = SFTPPolicy(
+                allow_upload=allow_upload,
+                allow_download=allow_download,
+                max_upload_bytes=self.sftp_policy.max_upload_bytes,
+                blocked_extensions=self.sftp_policy.blocked_extensions,
+            )
             return AirlockSFTPQuarantineServer(
                 chan,
-                policy=self.sftp_policy,
-                session_id="native-sftp",
+                policy=effective_policy,
+                session_id=f"sftp-{operator}-{asset_id or 'default'}",
+                operator=operator,
                 storage_service=self.storage_service,
                 on_transfer=self.record_sftp_transfer,
                 on_block=self.record_sftp_block,
@@ -401,6 +569,7 @@ class NativeSSHGateway:
             await self._server.wait_closed()
             self._server = None
         self._conn_contexts.clear()
+        self._conn_principals.clear()
 
     async def record_sftp_transfer(self, filename: str, sha256: str, size_bytes: int) -> None:
         """Log SFTP transfer SHA-256 quarantine evidence and invoke audit hook."""
@@ -517,10 +686,12 @@ async def _serve_forever() -> None:
     from onepam.accounts.single_use import SingleUseAccessManager
     from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore, build_vault_backend
     from onepam.assets.store import AssetStore
+    from onepam.audits.compliance import AuditChainService
     from onepam.auth.store import AuthStore
     from onepam.packs.loader import build_sentinel_profile, load_sector_pack
     from onepam.policies.store import PolicyStore
     from onepam.storage.service import StorageService
+    from onepam.workflows.store import WorkflowStore
 
     cfg = get_settings()
     crypto = EnvelopeCrypto(cfg.master_key)
@@ -530,13 +701,16 @@ async def _serve_forever() -> None:
     asset_store = AssetStore()
     asset_store.apply_sector_pack(pack)
     vault_store = VaultAccountStore(backend=build_vault_backend(cfg, crypto))
-    ssh_ca = SSHCAIssuer()
+    host_key_store = HostKeyStore(crypto=crypto, storage_dir=cfg.storage_dir)
+    ssh_ca = SSHCAIssuer(host_key_store=host_key_store)
     single_use = SingleUseAccessManager(
         vault_store=vault_store, ssh_ca=ssh_ca, redis_url=cfg.redis_url
     )
     policy_store = PolicyStore()
+    workflow_store = WorkflowStore()
     storage_service = StorageService(root_dir=cfg.storage_dir, crypto=crypto)
-    host_key_store = HostKeyStore(crypto=crypto, storage_dir=cfg.storage_dir)
+    audit_service = AuditChainService(signing_key=cfg.master_key)
+    audit_service.attach_compliance_controls(pack.compliance_controls)
 
     pool = None
     if cfg.database_url:
@@ -549,19 +723,42 @@ async def _serve_forever() -> None:
         vault_store.attach_pool(pool)
         single_use.attach_pool(pool)
         policy_store.attach_pool(pool)
+        workflow_store.attach_pool(pool)
         storage_service.attach_pool(pool)
         host_key_store.attach_pool(pool)
+        audit_service.attach_pool(pool)
         await auth_store.ensure_schema_and_seed(
             bootstrap_username=cfg.bootstrap_admin_username,
             bootstrap_password=cfg.bootstrap_admin_password,
         )
         await asset_store.ensure_schema_and_seed()
         await vault_store.ensure_schema_and_load()
+        await single_use.ensure_schema_and_load()
         await policy_store.ensure_schema_and_load()
+        await workflow_store.ensure_schema_and_seed()
+        await storage_service.ensure_schema_and_load()
+        await audit_service.ensure_loaded_or_seed()
+        await ssh_ca.ensure_loaded()
     else:
         await auth_store.ensure_schema_and_seed(
             bootstrap_username=cfg.bootstrap_admin_username,
             bootstrap_password=cfg.bootstrap_admin_password,
+        )
+        await asset_store.ensure_schema_and_seed()
+        await vault_store.ensure_schema_and_load()
+        audit_service.seed_defaults()
+        await ssh_ca.ensure_loaded()
+
+    async def _ssh_audit_cb(
+        actor: str, zone: str, action: str, payload: dict[str, object]
+    ) -> None:
+        await audit_service.record_event(
+            event_category="gateway",
+            actor=actor,
+            zone=zone,
+            action=action,
+            target="native-ssh-gateway",
+            payload=payload,
         )
 
     bind_host = os.environ.get("AIRLOCK_NATIVE_SSH_GATEWAY_HOST", cfg.native_ssh_gateway_host)
@@ -575,15 +772,18 @@ async def _serve_forever() -> None:
         extra_rules=profile.extra_rules,
         extra_high_criticality_zones=profile.high_criticality_zones,
         extra_ot_zones=profile.safe_mode_zones,
+        audit_callback=_ssh_audit_cb,
         auth_store=auth_store,
         single_use_store=single_use,
         asset_store=asset_store,
         vault_store=vault_store,
         ssh_ca=ssh_ca,
         policy_store=policy_store,
+        workflow_store=workflow_store,
         storage_service=storage_service,
         host_key_store=host_key_store,
         sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
+        production_mode=cfg.production_mode,
     )
     bound_port = await gw.start()
     print(

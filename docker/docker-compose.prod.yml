@@ -1,4 +1,4 @@
-# Fail-closed Production Overlay for Eigenia Airlock v2.1.0
+# Fail-closed Production Overlay for Eigenia Airlock v2.1.1
 # Usage:
 #   docker compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml --profile rdp --profile ops up -d
 
@@ -12,6 +12,8 @@ services:
       AIRLOCK_NATIVE_SSH_GATEWAY_ENABLED: "true"
       AIRLOCK_NATIVE_SSH_GATEWAY_HOST: "0.0.0.0"
       AIRLOCK_NATIVE_SSH_GATEWAY_PORT: "2222"
+      AIRLOCK_ALLOWED_HOSTS: ${AIRLOCK_ALLOWED_HOSTS:-["localhost","127.0.0.1","onepam-api","api","onepam-web","web"]}
+      AIRLOCK_CORS_ORIGINS: ${AIRLOCK_CORS_ORIGINS:-["http://localhost:4600","http://127.0.0.1:4600"]}
       AIRLOCK_MASTER_KEY: ${AIRLOCK_MASTER_KEY:?AIRLOCK_MASTER_KEY is required in production}
       AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD: ${AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD:?AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD is required in production}
       AIRLOCK_BOOTSTRAP_TOKEN: ${AIRLOCK_BOOTSTRAP_TOKEN:?AIRLOCK_BOOTSTRAP_TOKEN is required in production}

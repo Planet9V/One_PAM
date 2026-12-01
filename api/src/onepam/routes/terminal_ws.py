@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import sys
 import time
@@ -14,6 +15,11 @@ from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
 from onepam.core.state import AirlockState
 from onepam.koko_bridge.signatures import verify_koko_ws_auth
 from onepam.koko_bridge.ssh_proxy import SSHTargetProxy, resolve_ssh_target
+from onepam.policies.enforcer import (
+    SessionAuthorizationError,
+    authorize_session_access,
+    validate_websocket_origin,
+)
 from onepam.routes.board import spawn_sentinel_incident_card
 from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
@@ -156,14 +162,26 @@ async def interactive_terminal_ws(
     """Serve an Active-Sentinel-monitored interactive terminal over WebSocket."""
     state: AirlockState = websocket.app.state.airlock
     try:
+        validate_websocket_origin(websocket, state)
         principal = await authenticate_websocket(
             websocket,
             state,
             permission="sessions:connect",
             target_zone=zone,
         )
+        await authorize_session_access(
+            state,
+            principal,
+            zone=zone,
+            asset_id=asset_id,
+            action="connect",
+            protocol="ssh",
+        )
     except WebSocketAuthError as exc:
         await websocket.close(code=exc.code, reason=exc.reason)
+        return
+    except SessionAuthorizationError as exc:
+        await websocket.close(code=exc.ws_code, reason=exc.reason)
         return
 
     effective_operator = principal.username if principal.authenticated else operator
@@ -240,6 +258,22 @@ async def interactive_terminal_ws(
         active_extra_zones=extra_ot_zones,
     )
     state.active_session_guards[session_id] = guard
+    closers = getattr(state, "active_session_closers", None)
+
+    async def _close_terminal_session() -> None:
+        if ssh_proxy is not None:
+            with contextlib.suppress(Exception):
+                await ssh_proxy.close()
+        with contextlib.suppress(Exception):
+            await websocket.close(code=4403, reason="Session closed by Airlock policy/JIT reaper")
+
+    _close_terminal_session._session_meta = {  # type: ignore[attr-defined]
+        "operator": effective_operator,
+        "zone": zone,
+        "asset_id": asset_id,
+    }
+    if isinstance(closers, dict):
+        closers[session_id] = _close_terminal_session
     cast_frames: list[tuple[float, str]] = [(0.0, banner)]
     events_log: list[SessionEventIn] = []
     seq_inputs: list[SequenceEventInput] = []
@@ -584,6 +618,8 @@ async def interactive_terminal_ws(
         pass
     finally:
         state.active_session_guards.pop(session_id, None)
+        if isinstance(closers, dict):
+            closers.pop(session_id, None)
         if ssh_proxy is not None:
             await ssh_proxy.close()
         await _finalize_terminal_session(

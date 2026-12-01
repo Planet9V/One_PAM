@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import ipaddress
+import socket
 import sys
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
 
@@ -51,6 +52,23 @@ class ProxyResult:
     target_url: str
 
 
+def _check_ip_safety(
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    *,
+    label: str,
+    explicitly_allowed: bool,
+) -> None:
+    """Reject link-local, multicast, unspecified, and non-allowlisted loopback IPs."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+        raise HTTPSProxyBlockedError(
+            403, f"Blocked link-local/metadata/multicast IP target '{label}'."
+        )
+    if ip.is_loopback and not explicitly_allowed:
+        raise HTTPSProxyBlockedError(403, f"Loopback target '{label}' requires explicit allowlist.")
+
+
 def validate_ot_proxy_url(
     url: str,
     *,
@@ -59,8 +77,9 @@ def validate_ot_proxy_url(
     """Enforce SSRF protections on registered OT console URLs.
 
     Always rejects non-HTTP(S) schemes, embedded userinfo, link-local metadata
-    (``169.254.0.0/16``, ``fe80::/10``), unspecified addresses, and loopback
-    targets unless explicitly present in ``allowed_hosts``.
+    (``169.254.0.0/16``, ``fe80::/10``), IPv4-mapped IPv6 bypasses, unspecified
+    addresses, DNS-resolved loopback/metadata targets, and loopback targets unless
+    explicitly present in ``allowed_hosts``.
     """
     parsed = urlparse(url.strip())
     if parsed.scheme not in {"https", "http"}:
@@ -77,14 +96,21 @@ def validate_ot_proxy_url(
     except ValueError:
         if host in {"localhost", "metadata.google.internal"} and not explicitly_allowed:
             raise HTTPSProxyBlockedError(403, f"Blocked restricted hostname '{host}'.") from None
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            for info in infos:
+                resolved_raw = info[4][0]
+                resolved_ip = ipaddress.ip_address(resolved_raw)
+                _check_ip_safety(
+                    resolved_ip,
+                    label=f"{host} -> {resolved_raw}",
+                    explicitly_allowed=explicitly_allowed,
+                )
+        except OSError:
+            pass
         return url.strip()
 
-    if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
-        raise HTTPSProxyBlockedError(
-            403, f"Blocked link-local/metadata/multicast IP target '{host}'."
-        )
-    if ip.is_loopback and not explicitly_allowed:
-        raise HTTPSProxyBlockedError(403, f"Loopback target '{host}' requires explicit allowlist.")
+    _check_ip_safety(ip, label=host, explicitly_allowed=explicitly_allowed)
     return url.strip()
 
 
@@ -146,7 +172,13 @@ class HTTPSOTPortalProxy:
             )
 
         clean_sub = subpath.lstrip("/")
-        if ".." in clean_sub.split("/"):
+        unquoted_sub = unquote(clean_sub)
+        decoded_sub = unquoted_sub.replace("\\", "/")
+        if (
+            "\\" in unquoted_sub
+            or ".." in decoded_sub.split("/")
+            or ".." in clean_sub.split("/")
+        ):
             raise HTTPSProxyBlockedError(400, "Path traversal segments are prohibited.")
         base = asset.http_url.rstrip("/") + "/"
         target_url = urljoin(base, clean_sub)
@@ -156,7 +188,8 @@ class HTTPSOTPortalProxy:
         req_headers = {
             k: v
             for k, v in (headers or {}).items()
-            if k.lower() not in _HOP_BY_HOP_HEADERS and k.lower() != "cookie"
+            if k.lower() not in _HOP_BY_HOP_HEADERS
+            and k.lower() not in {"cookie", "authorization", "proxy-authorization"}
         }
         if auth_header:
             req_headers["Authorization"] = auth_header

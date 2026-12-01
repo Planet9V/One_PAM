@@ -179,6 +179,9 @@ class MinIOS3Client:
 class StorageService:
     """Stores AES-256-GCM encrypted files locally, in PostgreSQL, and in MinIO S3."""
 
+    _MAX_MEMORY_CACHE_ITEMS = 8
+    _MAX_MEMORY_CACHE_BYTES = 262_144
+
     def __init__(
         self,
         *,
@@ -197,8 +200,44 @@ class StorageService:
         """Attach an asyncpg pool for durable ``stored_files`` persistence."""
         self._pool = pool
 
+    def _safe_local_path(self, object_key: str) -> Path:
+        """Resolve an object key inside ``root_dir`` and raise on path traversal."""
+        root_resolved = self.root_dir.resolve()
+        target = (root_resolved / object_key.lstrip("/")).resolve()
+        if not target.is_relative_to(root_resolved):
+            raise ValueError(f"Unsafe storage object_key path traversal: '{object_key}'")
+        return target
+
+    def _cache_memory_blob(
+        self,
+        object_key: str,
+        envelope: str,
+        *,
+        has_persistent_backend: bool,
+    ) -> None:
+        """Cache encrypted envelope in memory only when unboundedly needed or within LRU bounds."""
+        if not has_persistent_backend:
+            self._memory_blobs[object_key] = envelope
+            return
+        if len(envelope.encode("utf-8")) > self._MAX_MEMORY_CACHE_BYTES:
+            self._memory_blobs.pop(object_key, None)
+            return
+        self._memory_blobs.pop(object_key, None)
+        self._memory_blobs[object_key] = envelope
+        while len(self._memory_blobs) > self._MAX_MEMORY_CACHE_ITEMS:
+            oldest_key = next(iter(self._memory_blobs))
+            self._memory_blobs.pop(oldest_key, None)
+
+    def _decrypt_and_verify(self, object_key: str, meta: StoredFileOut, envelope: str) -> bytes:
+        """Decrypt an AES-256-GCM envelope and verify SHA-256 against stored metadata."""
+        plaintext = self.crypto.decrypt_secret(envelope, aad=f"onepam:file:{object_key}")
+        raw = plaintext.encode("latin-1")
+        if hashlib.sha256(raw).hexdigest() != meta.sha256:
+            raise ValueError("Stored file SHA-256 integrity verification failed")
+        return raw
+
     async def ensure_schema_and_load(self) -> None:
-        """Ensure ``stored_files`` columns exist and hydrate in-memory metadata index."""
+        """Ensure ``stored_files`` columns exist and hydrate in-memory metadata index only."""
         if self._pool is None:
             return
         async with self._pool.acquire() as conn:
@@ -229,60 +268,66 @@ class StorageService:
             rows = await conn.fetch(
                 """
                 SELECT id, object_key, storage_uri, content_type, size_bytes, sha256,
-                       encrypted, storage_backend, blob_b64, created_at
+                       encrypted, storage_backend, created_at
                 FROM stored_files
                 ORDER BY created_at DESC
                 """
             )
         for row in rows:
-            key = str(row["object_key"])
-            backend = str(row.get("storage_backend") or "local")
-            uri = str(row.get("storage_uri") or "") or (
+            row_map = dict(row)
+            key = str(row_map["object_key"])
+            backend = str(row_map.get("storage_backend") or "local")
+            uri = str(row_map.get("storage_uri") or "") or (
                 f"s3://{self.minio_client.bucket}/{key.lstrip('/')}"
                 if backend == "minio" and self.minio_client
                 else f"airlock-enc://{key.lstrip('/')}"
             )
-            raw_ts = row["created_at"]
+            raw_ts = row_map["created_at"]
             created_iso = (
                 raw_ts.isoformat()
                 if isinstance(raw_ts, datetime)
                 else datetime.fromtimestamp(int(raw_ts), tz=UTC).isoformat()
             )
             self._index[key] = StoredFileOut(
-                id=str(row["id"]),
+                id=str(row_map["id"]),
                 object_key=key,
                 storage_uri=uri,
-                sha256=str(row["sha256"]),
-                size_bytes=int(row["size_bytes"]),
-                content_type=str(row["content_type"]),
-                encrypted=bool(row["encrypted"]),
+                sha256=str(row_map["sha256"]),
+                size_bytes=int(row_map["size_bytes"]),
+                content_type=str(row_map["content_type"]),
+                encrypted=bool(row_map["encrypted"]),
                 created_at=created_iso,
             )
-            blob_b64 = str(row["blob_b64"] or "")
-            if blob_b64:
-                self._memory_blobs[key] = base64.b64decode(blob_b64.encode("ascii")).decode("utf-8")
 
-    def put_bytes(
+    def _put_encrypted(
         self,
         *,
         object_key: str,
         data: bytes,
-        content_type: str = "application/octet-stream",
-    ) -> StoredFileOut:
-        """Encrypt payload with AES-256-GCM, compute plaintext SHA-256, and store cleanly."""
+        content_type: str,
+    ) -> tuple[StoredFileOut, str]:
+        """Encrypt payload, write to local encrypted disk root when writable, and index metadata."""
         sha = hashlib.sha256(data).hexdigest()
         envelope = self.crypto.encrypt_secret(
             data.decode("latin-1"), aad=f"onepam:file:{object_key}"
         )
-        self._memory_blobs[object_key] = envelope
-
+        target = self._safe_local_path(object_key)
+        wrote_disk = False
         try:
-            target = (self.root_dir / object_key.lstrip("/")).resolve()
-            if str(target).startswith(str(self.root_dir.resolve())):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(envelope, encoding="utf-8")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(envelope, encoding="utf-8")
+            wrote_disk = True
         except OSError:
             pass
+
+        has_persistent_backend = (
+            wrote_disk or self._pool is not None or self.minio_client is not None
+        )
+        self._cache_memory_blob(
+            object_key,
+            envelope,
+            has_persistent_backend=has_persistent_backend,
+        )
 
         meta = StoredFileOut(
             id=str(uuid.uuid4()),
@@ -295,6 +340,21 @@ class StorageService:
             created_at=datetime.now(UTC).isoformat(),
         )
         self._index[object_key] = meta
+        return meta, envelope
+
+    def put_bytes(
+        self,
+        *,
+        object_key: str,
+        data: bytes,
+        content_type: str = "application/octet-stream",
+    ) -> StoredFileOut:
+        """Encrypt payload with AES-256-GCM, compute plaintext SHA-256, and store cleanly."""
+        meta, _ = self._put_encrypted(
+            object_key=object_key,
+            data=data,
+            content_type=content_type,
+        )
         return meta
 
     async def put_bytes_async(
@@ -305,8 +365,11 @@ class StorageService:
         content_type: str = "application/octet-stream",
     ) -> StoredFileOut:
         """Encrypt payload, upload to MinIO if configured, and persist metadata to PostgreSQL."""
-        meta = self.put_bytes(object_key=object_key, data=data, content_type=content_type)
-        envelope = self._memory_blobs[object_key]
+        meta, envelope = self._put_encrypted(
+            object_key=object_key,
+            data=data,
+            content_type=content_type,
+        )
         backend = "local"
 
         if self.minio_client is not None:
@@ -365,20 +428,19 @@ class StorageService:
             raise KeyError(f"Stored file '{object_key}' not found")
         envelope = self._memory_blobs.get(object_key)
         if envelope is None:
-            target = (self.root_dir / object_key.lstrip("/")).resolve()
+            target = self._safe_local_path(object_key)
+            if not target.exists():
+                raise KeyError(f"Stored file payload '{object_key}' missing on disk")
             envelope = target.read_text(encoding="utf-8")
-        plaintext = self.crypto.decrypt_secret(envelope, aad=f"onepam:file:{object_key}")
-        raw = plaintext.encode("latin-1")
-        if hashlib.sha256(raw).hexdigest() != meta.sha256:
-            raise ValueError("Stored file SHA-256 integrity verification failed")
-        return raw
+        return self._decrypt_and_verify(object_key, meta, envelope)
 
     async def get_bytes_async(self, object_key: str) -> bytes:
         """Fetch from memory, PG, disk, or MinIO S3 and decrypt with integrity check."""
-        if object_key in self._memory_blobs and object_key in self._index:
-            return self.get_bytes(object_key)
+        envelope = self._memory_blobs.get(object_key)
+        if envelope is not None and object_key in self._index:
+            return self._decrypt_and_verify(object_key, self._index[object_key], envelope)
 
-        if self._pool is not None and object_key not in self._memory_blobs:
+        if self._pool is not None:
             async with self._pool.acquire() as conn:
                 row = await conn.fetchrow(
                     """
@@ -389,38 +451,43 @@ class StorageService:
                     object_key,
                 )
             if row is not None:
-                raw_ts = row["created_at"]
+                row_map = dict(row)
+                raw_ts = row_map["created_at"]
                 created_iso = (
                     raw_ts.isoformat()
                     if isinstance(raw_ts, datetime)
                     else datetime.fromtimestamp(int(raw_ts), tz=UTC).isoformat()
                 )
                 self._index[object_key] = StoredFileOut(
-                    id=str(row["id"]),
+                    id=str(row_map["id"]),
                     object_key=object_key,
-                    storage_uri=str(row.get("storage_uri") or "")
+                    storage_uri=str(row_map.get("storage_uri") or "")
                     or f"airlock-enc://{object_key.lstrip('/')}",
-                    sha256=str(row["sha256"]),
-                    size_bytes=int(row["size_bytes"]),
-                    content_type=str(row["content_type"]),
-                    encrypted=bool(row["encrypted"]),
+                    sha256=str(row_map["sha256"]),
+                    size_bytes=int(row_map["size_bytes"]),
+                    content_type=str(row_map["content_type"]),
+                    encrypted=bool(row_map["encrypted"]),
                     created_at=created_iso,
                 )
-                blob_b64 = str(row["blob_b64"] or "")
+                blob_b64 = str(row_map.get("blob_b64") or "")
                 if blob_b64:
-                    self._memory_blobs[object_key] = base64.b64decode(
-                        blob_b64.encode("ascii")
-                    ).decode("utf-8")
+                    envelope = base64.b64decode(blob_b64.encode("ascii")).decode("utf-8")
 
-        if object_key not in self._memory_blobs and self.minio_client is not None:
+        if envelope is None and self.minio_client is not None:
             try:
                 raw_env = await self.minio_client.get_object(object_key)
-                self._memory_blobs[object_key] = raw_env.decode("utf-8")
+                envelope = raw_env.decode("utf-8")
             except Exception as exc:  # noqa: BLE001
                 print(
                     f"[onepam-storage] MinIO fallback fetch failed for '{object_key}': {exc}",
                     file=sys.stderr,
                 )
+
+        if envelope is not None:
+            meta = self._index.get(object_key)
+            if meta is None:
+                raise KeyError(f"Stored file '{object_key}' not found")
+            return self._decrypt_and_verify(object_key, meta, envelope)
 
         return self.get_bytes(object_key)
 

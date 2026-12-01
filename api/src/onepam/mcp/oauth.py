@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import sys
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -57,8 +60,107 @@ class MCPOAuthManager:
 
     def __init__(self, *, master_key_b64: str) -> None:
         self._master_key = master_key_b64
+        self._pool: Any | None = None
         self._clients: dict[str, MCPAgentClient] = {c.client_id: c for c in _seeded_clients()}
         self._auth_codes: dict[str, tuple[str, str, str, list[str]]] = {}
+
+    def attach_pool(self, pool: Any | None) -> None:
+        """Attach a shared PostgreSQL 18 asyncpg pool for ``pam_mcp_clients``."""
+        self._pool = pool
+
+    async def ensure_schema_and_load(self) -> None:
+        """Ensure ``pam_mcp_clients`` exists, seed defaults if empty, and hydrate clients."""
+        if self._pool is None:
+            return
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pam_mcp_clients (
+                        client_id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        agent_type TEXT NOT NULL,
+                        allowed_zones JSONB NOT NULL DEFAULT '["eu-prod"]'::jsonb,
+                        scopes JSONB NOT NULL DEFAULT '["agent:access"]'::jsonb,
+                        require_pkce BOOLEAN NOT NULL DEFAULT TRUE,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    );
+                    """
+                )
+                rows = await conn.fetch(
+                    """
+                    SELECT client_id, name, agent_type, allowed_zones, scopes, require_pkce
+                    FROM pam_mcp_clients
+                    ORDER BY created_at ASC, client_id ASC
+                    """
+                )
+                if rows:
+                    loaded: dict[str, MCPAgentClient] = {}
+                    for row in rows:
+                        zones_raw = row["allowed_zones"]
+                        scopes_raw = row["scopes"]
+                        client = MCPAgentClient(
+                            client_id=str(row["client_id"]),
+                            name=str(row["name"]),
+                            agent_type=str(row["agent_type"]),
+                            allowed_zones=list(
+                                json.loads(zones_raw)
+                                if isinstance(zones_raw, str)
+                                else zones_raw
+                            ),
+                            scopes=list(
+                                json.loads(scopes_raw)
+                                if isinstance(scopes_raw, str)
+                                else scopes_raw
+                            ),
+                            require_pkce=bool(row["require_pkce"]),
+                        )
+                        loaded[client.client_id] = client
+                    self._clients = loaded
+                else:
+                    for client in self._clients.values():
+                        await conn.execute(
+                            """
+                            INSERT INTO pam_mcp_clients (
+                                client_id, name, agent_type, allowed_zones, scopes, require_pkce
+                            ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6)
+                            ON CONFLICT (client_id) DO NOTHING
+                            """,
+                            client.client_id,
+                            client.name,
+                            client.agent_type,
+                            json.dumps(client.allowed_zones),
+                            json.dumps(client.scopes),
+                            client.require_pkce,
+                        )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[onepam-api] MCPOAuthManager PG18 load fallback: {exc}", file=sys.stderr)
+
+    async def upsert_client(self, client: MCPAgentClient) -> MCPAgentClient:
+        """Register or update a governed MCP agent client and persist to PostgreSQL 18."""
+        self._clients[client.client_id] = client
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_mcp_clients (
+                        client_id, name, agent_type, allowed_zones, scopes, require_pkce
+                    ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6)
+                    ON CONFLICT (client_id) DO UPDATE SET
+                        name = EXCLUDED.name,
+                        agent_type = EXCLUDED.agent_type,
+                        allowed_zones = EXCLUDED.allowed_zones,
+                        scopes = EXCLUDED.scopes,
+                        require_pkce = EXCLUDED.require_pkce
+                    """,
+                    client.client_id,
+                    client.name,
+                    client.agent_type,
+                    json.dumps(client.allowed_zones),
+                    json.dumps(client.scopes),
+                    client.require_pkce,
+                )
+        return client
 
     def list_clients(self) -> list[MCPAgentClient]:
         """List registered governed MCP agent clients."""

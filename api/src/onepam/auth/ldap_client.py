@@ -42,6 +42,14 @@ class LiveLDAPAuthenticator:
         self.helper = LDAPConnector(config, base_dn=base_dn)
 
     def _authenticate_sync(self, username: str, password: str) -> LDAPAuthResult:
+        if not password or not password.strip():
+            return LDAPAuthResult(
+                authenticated=False,
+                username=username,
+                role="ReadOnly",
+                groups=[],
+                error="Empty or whitespace password rejected",
+            )
         tls_cfg = Tls(
             validate=ssl.CERT_REQUIRED if self.config.verify_ssl else ssl.CERT_NONE,
             version=ssl.PROTOCOL_TLS_CLIENT,

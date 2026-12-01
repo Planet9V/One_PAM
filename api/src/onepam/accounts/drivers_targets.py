@@ -12,7 +12,11 @@ import asyncssh
 from ldap3 import ALL, MODIFY_REPLACE, Connection, Server, Tls
 
 from onepam.accounts.vault import AccountRecordOut, VaultAccountStore
-from onepam.koko_bridge.ssh_proxy import parse_host_port, verify_host_key_fingerprint
+from onepam.koko_bridge.ssh_proxy import (
+    PinnedHostKeySSHClient,
+    parse_host_port,
+    verify_host_key_fingerprint,
+)
 
 _POSIX_USER_RE = re.compile(r"^[a-z_][a-z0-9_.\-]{0,63}$")
 _MSSQL_LOGIN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]{0,63}$")
@@ -31,11 +35,13 @@ class LinuxSSHRotationDriver:
         address: str,
         ssh_host_key_fingerprint: str = "",
         rotation_meta: dict[str, Any] | None = None,
+        production_mode: bool = False,
     ) -> None:
         self.vault_store = vault_store
         self.address = address
         self.ssh_host_key_fingerprint = ssh_host_key_fingerprint
         self.rotation_meta = rotation_meta or {}
+        self.production_mode = production_mode
 
     async def rotate(self, account: AccountRecordOut, new_secret: str) -> dict[str, object]:
         """Rotate POSIX password over SSH stdin and verify login before committing to vault."""
@@ -43,6 +49,11 @@ class LinuxSSHRotationDriver:
             raise ValueError(f"Invalid POSIX username: {account.username!r}")
         if "\n" in new_secret or "\r" in new_secret or ":" in new_secret:
             raise ValueError("Rotated Linux secret contains forbidden control or ':' characters")
+        if self.production_mode and not self.ssh_host_key_fingerprint.strip():
+            raise ValueError(
+                "SSH host key fingerprint is required in production_mode for asset "
+                f"'{account.asset_id}'"
+            )
 
         host, port = parse_host_port(self.address, default_port=22)
         if not host:
@@ -59,18 +70,31 @@ class LinuxSSHRotationDriver:
 
         use_sudo = bool(self.rotation_meta.get("sudo", False))
         chpasswd_cmd = "sudo -n chpasswd" if use_sudo else "chpasswd"
+        fp = self.ssh_host_key_fingerprint.strip()
+        ssh_opts: dict[str, Any] = (
+            {
+                "known_hosts": (),
+                "client_factory": lambda fp_val=fp: PinnedHostKeySSHClient(fp_val),
+            }
+            if fp
+            else {"known_hosts": None}
+        )
 
         conn = await asyncssh.connect(
             host,
             port=ssh_port,
             username=auth_user,
             password=auth_secret,
-            known_hosts=None,
             connect_timeout=5.0,
+            **ssh_opts,
         )
         try:
-            if self.ssh_host_key_fingerprint:
-                verify_host_key_fingerprint(conn, self.ssh_host_key_fingerprint)
+            if self.ssh_host_key_fingerprint or self.production_mode:
+                verify_host_key_fingerprint(
+                    conn,
+                    self.ssh_host_key_fingerprint,
+                    production_mode=self.production_mode,
+                )
             res = await conn.run(
                 chpasswd_cmd,
                 input=f"{account.username}:{new_secret}\n",
@@ -89,12 +113,16 @@ class LinuxSSHRotationDriver:
             port=ssh_port,
             username=account.username,
             password=new_secret,
-            known_hosts=None,
             connect_timeout=5.0,
+            **ssh_opts,
         )
         try:
-            if self.ssh_host_key_fingerprint:
-                verify_host_key_fingerprint(verify_conn, self.ssh_host_key_fingerprint)
+            if self.ssh_host_key_fingerprint or self.production_mode:
+                verify_host_key_fingerprint(
+                    verify_conn,
+                    self.ssh_host_key_fingerprint,
+                    production_mode=self.production_mode,
+                )
         finally:
             verify_conn.close()
             await verify_conn.wait_closed()
@@ -180,11 +208,13 @@ class NetworkSwitchSSHRotationDriver:
         address: str,
         vendor: str = "cisco_ie",
         ssh_host_key_fingerprint: str = "",
+        production_mode: bool = False,
     ) -> None:
         self.vault_store = vault_store
         self.address = address
         self.vendor = vendor.lower()
         self.ssh_host_key_fingerprint = ssh_host_key_fingerprint
+        self.production_mode = production_mode
 
     async def rotate(self, account: AccountRecordOut, new_secret: str) -> dict[str, object]:
         """Rotate switch local user secret via SSH and verify login (zero secret logging)."""
@@ -192,6 +222,11 @@ class NetworkSwitchSSHRotationDriver:
             raise ValueError(f"Invalid switch username: {account.username!r}")
         if any(ch in new_secret for ch in ("\n", "\r", "\x00")):
             raise ValueError("Switch secret contains forbidden control characters")
+        if self.production_mode and not self.ssh_host_key_fingerprint.strip():
+            raise ValueError(
+                "SSH host key fingerprint is required in production_mode for asset "
+                f"'{account.asset_id}'"
+            )
 
         host, port = parse_host_port(self.address, default_port=22)
         if not host:
@@ -213,17 +248,31 @@ class NetworkSwitchSSHRotationDriver:
                 "write memory",
             ]
 
+        fp = self.ssh_host_key_fingerprint.strip()
+        ssh_opts: dict[str, Any] = (
+            {
+                "known_hosts": (),
+                "client_factory": lambda fp_val=fp: PinnedHostKeySSHClient(fp_val),
+            }
+            if fp
+            else {"known_hosts": None}
+        )
+
         conn = await asyncssh.connect(
             host,
             port=port,
             username=account.username,
             password=current_secret,
-            known_hosts=None,
             connect_timeout=5.0,
+            **ssh_opts,
         )
         try:
-            if self.ssh_host_key_fingerprint:
-                verify_host_key_fingerprint(conn, self.ssh_host_key_fingerprint)
+            if self.ssh_host_key_fingerprint or self.production_mode:
+                verify_host_key_fingerprint(
+                    conn,
+                    self.ssh_host_key_fingerprint,
+                    production_mode=self.production_mode,
+                )
             proc = await conn.create_process(term_type="vt100", encoding="utf-8", errors="replace")
             for line in cmds:
                 proc.stdin.write(line + "\n")
@@ -239,12 +288,16 @@ class NetworkSwitchSSHRotationDriver:
             port=port,
             username=account.username,
             password=new_secret,
-            known_hosts=None,
             connect_timeout=5.0,
+            **ssh_opts,
         )
         try:
-            if self.ssh_host_key_fingerprint:
-                verify_host_key_fingerprint(verify_conn, self.ssh_host_key_fingerprint)
+            if self.ssh_host_key_fingerprint or self.production_mode:
+                verify_host_key_fingerprint(
+                    verify_conn,
+                    self.ssh_host_key_fingerprint,
+                    production_mode=self.production_mode,
+                )
         finally:
             verify_conn.close()
             await verify_conn.wait_closed()
