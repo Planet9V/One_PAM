@@ -1,19 +1,21 @@
-# Eigenia Airlock (v2.1.0)
+# Eigenia Airlock (`v2.2`)
 
-**AI-Guarded Privileged Access Management Built for Critical Infrastructure**
+**AI-Guarded Privileged Access Management Built for Critical Infrastructure — Open-Core Apache-2.0**
 
-Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access across electric cooperatives, critical manufacturing plants, and water utilities. Deployed fully on-premise or inside your dedicated customer cloud, it unifies multifactor identity, access-path isolation, real-wire protocol brokering, and physical-safe AI guardrails inside a slim, Apache-2.0 control plane with zero GPLv3/AGPL/SSPL dependencies and zero vendor cloud lock-in.
+[2-Page Public Technical Specification (PDF)](docs/product-sheet/Eigenia-Airlock-Product-Spec-Sheet.pdf) · [4-Page Product & Sales Brochure (PDF)](docs/product-sheet/Eigenia-Airlock-Executive-One-Pager.pdf) · [Turnkey Lab Evaluation Guide](docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.md)
+
+Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access across electric cooperatives, critical manufacturing plants, and water utilities. Deployed fully on-premise or inside your dedicated customer cloud, it unifies multifactor identity, access-path isolation, real-wire protocol brokering, full enterprise administration, and physical-safe AI guardrails inside a slim, Apache-2.0 control plane with zero GPLv3, AGPL, or SSPL dependencies and zero vendor cloud lock-in.
 
 ---
 
-## What's New in v2.1.0 (Production Hardening & Turnkey Lab Closure)
+## What's New in v2.2 (Enterprise Admin Console, First-Boot Setup & Full CLI Parity)
 
-- **Real-Wire `asyncssh` SSH/SFTP Bastion:** Native SSH/SFTP gateway with PostgreSQL 18-persisted AES-256-GCM Ed25519 host keys (`pam_gateway_host_keys`), SHA-256 host-key pinning on persistent interactive PTYs, and live SFTP extension/size quarantine with SHA-256 artifact digests.
-- **External Read-Only Historian SQL Connectors:** Live query brokering for external PostgreSQL/TimescaleDB (`READ ONLY` transactions), AVEVA PI Web API, and bundled MSSQL (`python-tds`, MIT License) with AST write/DDL/multi-statement blocking and automatic sensitive-column masking.
-- **Live Target Credential Rotation:** Automated verify-before-commit post-session rotation drivers for Linux SSH (`chpasswd`), Active Directory (`ldaps://` `unicodePwd`), Cisco IE (IOS-XE) / Siemens RuggedCom switches, and bundled MSSQL (`sp_password`).
-- **Server-Side Guacamole Wire Filtering & Archival:** Enforces `ClipboardACL` and `FileTransferACL` directly on Apache Guacamole protocol frames in transit while archiving encrypted `.guac` session replays.
-- **Fail-Closed Production Overlay (`docker/docker-compose.prod.yml`):** Enforces `AIRLOCK_PRODUCTION_MODE=true`, `AIRLOCK_AUTH_ENFORCED=true`, HSTS, disabled sandbox fallbacks, and mandatory secret/URL environment validation.
-- **Turnkey Lab Kit & Live Verification (`docker/docker-compose.lab.yml`):** Additive simulator overlay (RTAC SSH/SFTP, RFC-2217 serial relay, 10,000-row PG18 Historian, HMI portal) paired with live matrix, HA failover drill, and demo reset scripts.
+- **Full Persona-Segmented Admin Console & First-Boot Setup Wizard (`/setup`):** Dedicated administration routes (`/admin/assets`, `/admin/vault`, `/admin/users`, `/admin/identity`, `/admin/settings`), guided first-run deployment wizard (auto-completing seamlessly on existing upgrades), and RBAC-filtered navigation across **Operate**, **Approve & Monitor**, **Govern**, **Administer**, and self-service **Account** (`/account`) security controls.
+- **Hot-Reloadable Runtime Control & Custom TLS Trust Store:** Database-backed encrypted control-plane settings (`SIEM`, `ITSM`, external KMS/vault, LLM & embedding endpoints, OpenTelemetry, login rate limits) that hot-reload cleanly without container restarts, alongside custom enterprise/OT root CA certificate management, live host-key/SSH-CA rotation, and real-time platform diagnostics.
+- **Native SSH/SFTP CLI Parity:** Interactive raw PTY forwarding for TUI tools (`vi`, `top`, `Ctrl+C`) with real-time Sentinel inspection, dynamic upstream SFTP pass-through honoring `FileTransferACL`, OpenSSH user-certificate client authentication, Asciinema `.cast` session recording + semantic search indexing, and persisted AES-256-GCM Ed25519 host keys and SSH User CA keys.
+- **Live HTML5 Remote Desktop (`RDP` / `VNC`) with Server-Side Credential Injection:** Interactive browser remote desktop over Apache Guacamole with server-side vault credential injection, real-time wire clipboard and file-transfer enforcement, encrypted `.guac` recording archival, and instant live session teardown on JIT expiry.
+- **Read-Only Historian SQL & Sandboxed HTTPS OT Proxies:** Live query brokering across PostgreSQL/TimescaleDB, AVEVA PI Web API, and MSSQL with outer row-limit bounding, SQL differential guards, and automatic sensitive-column masking, paired with SSRF-hardened, CSP-sandboxed reverse proxying for OT web consoles.
+- **Target-First Credential Rotation & Hardened Containers:** Expect-loop switch dialect handling (Cisco IE / Siemens RuggedCom), parameterized TLS MSSQL rotation, Linux SSH, Active Directory LDAPS, and Windows WinRM rotators synchronized back to OpenBao, plus non-root production containers with dropped Linux capabilities, `no-new-privileges`, and pinned image tags.
 
 ---
 
@@ -25,12 +27,12 @@ Visualizes live system health alongside interactive access-path graphs across us
 ![Eigenia Airlock Command Overview](docs/screenshots/01-command-overview.png)
 
 ### 2. Modular Single-Tenant Sector Packs
-Activate strictly the operational pack your facility runs — Electric Cooperatives, Critical & Precision Manufacturing, or Water & Wastewater Utilities — so unused services, adapters, and rules never deploy inside your security perimeter.
+Activate strictly the operational pack your facility runs — Electric Cooperatives, Critical & Precision Manufacturing, or Water & Wastewater Utilities — persisted across restarts so unused services, adapters, and rules never deploy inside your security perimeter.
 
 ![Modular Single-Tenant Sector Packs](docs/screenshots/02-sector-packs.png)
 
 ### 3. Native Protocol Brokers, Masked Historian SQL & Active-Passive HA
-Broker SSH/SFTP, clientless browser RDP/VNC, legacy Serial/Telnet consoles, audited HTTPS web portals, and read-only masked Historian queries while maintaining continuous Active-Passive high availability with sub-30-second failover.
+Broker SSH/SFTP, clientless browser RDP/VNC, legacy Serial/Telnet consoles, sandboxed HTTPS web portals, and read-only masked Historian queries while maintaining continuous Active-Passive high availability with sub-second database promotion.
 
 ![Native OT Gateways & 2-Node HA](docs/screenshots/03-ot-gateways-ha.png)
 
@@ -44,40 +46,65 @@ Inspect live commands before execution, generate tamper-evident Merkle audit bat
 ## Key Capabilities
 
 ### Zero OT Bricking Risk (OT-Safe Soft Exits)
-Controls engineers refuse security tools that drop active sessions during firmware flashes or equipment tuning. Instead of blind connection kills, Airlock enforces a structured physical-safety workflow: **Observe & Warn**, **Dual Warning** to both the remote technician and human authorizer, **Graceful Exit Countdown**, and **Step-Up Freeze** (locking unsafe input while keeping the underlying equipment link healthy).
+Controls engineers refuse security tools that drop active sessions during firmware flashes or equipment tuning. Instead of blind connection kills, Airlock enforces a structured physical-safety workflow: **Observe & Warn**, **Dual Warning** to both the remote technician and human authorizer, **Graceful Exit Countdown**, and **Step-Up Freeze** (locking unsafe input while keeping the underlying equipment link healthy), managed live from the Authorizer Session Console.
 
 ### Broker Every Operational Protocol
 Replace shared VPN jump boxes and ad-hoc tunnels with one audited control plane:
-- **SSH & SFTP:** Native `asyncssh` encrypted terminal and file-transfer bastion with PG18 AES-256-GCM host keys, SHA-256 target host-key pinning, real-time command inspection, and SFTP extension/byte quarantine with SHA-256 digest logging.
-- **Browser Remote Desktop (RDP & VNC):** Clientless HTML5 remote access (`guacd:1.5.5`) to Windows HMIs, engineering workstations, and operator consoles with server-side Guacamole wire clipboard/file filtering and encrypted `.guac` archival.
-- **Serial & Telnet Consoles:** Interactive bridge for legacy protective relays, serial terminal servers, and remote out-of-band substation or lift-station RTUs.
-- **HTTPS OT Web Portals:** Audited, SSRF-protected reverse proxy for DERMS inverter consoles, web HMIs, and network gateways, with read-only enforcement on Safety Instrumented Systems.
-- **Read-Only Historian SQL:** Column-masked query brokering across PostgreSQL/TimescaleDB, AVEVA PI Web API, and MSSQL that permits read-only inspection while blocking destructive writes, schema edits, and multi-statement payloads.
-- **AI Agent Governance:** Scoped short-lived authorization, prompt inspection, and multi-step sequence detection for automated operational tooling.
+- **SSH & SFTP:** Native encrypted SSH-2 & SFTP bastion with raw PTY TUI support, OpenSSH user-certificate client authentication, persisted AES-256-GCM Ed25519 host keys, strict pre-auth SHA-256 target host-key pinning, real-time command inspection, dynamic SFTP ACL enforcement, and quarantine archival with SHA-256 verification.
+- **Browser Remote Desktop (RDP & VNC):** Clientless HTML5 remote access via Apache Guacamole to Windows HMIs, engineering workstations, and operator consoles with server-side vault credential injection, wire clipboard/file filtering, and verified `.guac` replay downloads.
+- **Serial & Telnet Consoles:** Interactive SSRF-guarded bridge for legacy protective relays, serial terminal servers, and remote out-of-band substation or lift-station RTUs.
+- **HTTPS OT Web Portals:** Audited, CSP-sandboxed, SSRF-protected reverse proxy (stripping control-plane bearer tokens upstream) for DERMS inverter consoles, web HMIs, and network gateways, with read-only enforcement on Safety Instrumented Systems.
+- **Read-Only Historian SQL:** Column-masked, outer-row-bounded query brokering across PostgreSQL/TimescaleDB, AVEVA PI Web API, and MSSQL that permits read-only inspection while blocking destructive writes, schema edits, dollar-quoted differentials, and multi-statement payloads.
+- **AI Agent Governance:** Scoped OAuth 2.1 tokens persisted in PostgreSQL, prompt inspection, and multi-step sequence detection for automated operational tooling.
 
-### Strong Multifactor Identity & Zero Standing Privilege
-- **Phishing-Resistant MFA:** Native support for hardware passkeys/security keys alongside offline mobile authenticator codes with single-use replay protection.
-- **Enterprise Federation:** Seamlessly connects with existing corporate directories and identity providers without duplicating user lifecycles.
-- **4-Eyes JIT & Vendor Passes:** Eliminates static shared passwords with time-boxed dual-authorizer approvals, 60-second single-use Vendor Passes with verified join codes, and live post-session credential rotation (Linux SSH, AD LDAPS, Cisco IE/RuggedCom, MSSQL).
+### Strong Multifactor Identity, Full Enterprise Admin & Zero Standing Privilege
+- **Phishing-Resistant MFA:** Hardware FIDO2/WebAuthn passkeys and mobile authenticator TOTP codes with cross-node replay protection and self-service registration (`/account`).
+- **Pinned Enterprise Federation:** Native SSO and directory authentication over OIDC PKCE (strict `iss`/`aud`/`state` validation), SAML 2.0 XMLDSig, LDAPS, RADIUS Challenge-Response, and CAS using administrator-pinned trust anchors.
+- **Comprehensive Admin & Asset Hierarchy:** Full browser management for hierarchical `ltree` asset zones, vaulted credentials, users/roles/MFA resets, all 6 Policy ACL engines (Asset Permission, Login CIDR/UTC, Asset Access, Command Filter, Clipboard, File Transfer), and hot-reloadable SIEM/ITSM/KMS settings.
+- **4-Eyes JIT & Live Rotation:** Replaces static shared passwords with time-boxed dual-authorizer approvals (with live JIT expiry termination), 60-second single-use Vendor Passes, and target-first post-session credential rotation (Linux SSH, Active Directory LDAPS, Cisco IE/RuggedCom, Windows WinRM, PostgreSQL, MSSQL, MySQL, OpenBao).
 
 ### Auditability, SIEM Streaming, ITSM & High Availability
-- **Enterprise SIEM Streaming:** Non-blocking real-time security telemetry that never stalls live operational sessions.
-- **Cryptographic Provenance:** Tamper-evident hash-chained audit logs, encrypted session replays, and signed Merkle proof batches for connected or air-gapped Cyber Digital Twin environments.
-- **Change-Ticket Integration & Break-Glass Fail-Open:** Reconciles maintenance windows against external or built-in ticketing systems and fails open safely with high-priority alerts during emergency operational outages.
-- **Resilient 2-Node High Availability:** Automated warm-standby failover restores full control within 30 seconds while preventing dual-write conflicts and split audit trails.
+- **Advisory-Locked Audit Chain:** Cryptographically hash-chained, tamper-evident PostgreSQL ledger safe across concurrent control-plane and worker containers.
+- **Enterprise SIEM & CDT Provenance:** Non-blocking streaming to Splunk, Elastic, Microsoft Sentinel, Google Chronicle, Syslog over TLS (OCSF/CEF/LEEF), and signed Merkle proof batches for connected or air-gapped Cyber Digital Twin environments.
+- **Change-Ticket Integration & Break-Glass Resilience:** Reconciles maintenance windows against ServiceNow, Jira, Notion, GitHub Issues, or built-in tickets, with full-audit OT emergency bypass when WAN connectivity drops.
+- **Resilient 2-Node High Availability:** Automated streaming standby initialization and Keepalived failover restores full control within 30 seconds while preventing dual-write conflicts and split audit trails.
 
-### Partner-Delivered Deployment & Local Support
-Every deployment remains single-tenant and customer-sovereign, backed by certified regional OT systems integrators and community partners who provide on-site commissioning, custom Sector Pack tailoring, and ongoing operational support.
+---
+
+## Persona-Segmented Console & Administration
+
+Navigation adapts automatically by operator role so engineers see workspaces they can act on, authorizers focus on live risk, auditors inspect provenance, and platform administrators manage full enterprise configuration directly in the browser:
+
+- **Operate:** Command Overview & Access-Path Topology, My Assets & Connection Launcher (SSH/SFTP, Browser RDP/VNC, Serial/Telnet, HTTPS Web Portals, Read-Only Historian SQL), Active JIT Requests & Vendor Passes, and AI Agents & Scoped Tokens.
+- **Approve & Monitor:** 4-Eyes Approval Queue, Live Authorizer Session Console (Observe & Warn, Dual Warning, Graceful Exit Countdown, Step-Up Freeze), Active Sessions & Live Playback.
+- **Govern:** Tamper-Evident Audit Chain, Cyber Digital Twin (CDT) Merkle Batches, Session Recording Archives & Semantic Transcript Search, Compliance Evidence Exports, Change Tickets & Break-Glass Bypass.
+- **Administer:** Asset Hierarchy & Zone Topology (`/admin/assets`), Vault Credentials & Target-First Rotation (`/admin/vault`), Users, Roles & MFA Resets (`/admin/users`), Enterprise Identity Providers & 6-Engine Policy ACLs (`/admin/identity`), and Runtime Settings, SIEM/ITSM, Sector Packs & Custom TLS Trust Store (`/admin/settings`).
+- **Self-Service & First-Boot Setup:** Dedicated `/account` security hub (hardware passkeys, TOTP enrollment, active token revocation) and guided `/setup` installation wizard that configures bootstrap administration, organizational naming, TLS trust, and initial sector packs on clean deployments while auto-completing seamlessly on existing upgrades.
+
+---
+
+## Platform Specification at a Glance
+
+| Layer | Capabilities in Airlock `v2.2` |
+| :--- | :--- |
+| **Control Plane & UI** | Asynchronous FastAPI service and Next.js operator console built with TypeScript, Tailwind CSS, and React Flow topology mapping under Apache-2.0 licensing |
+| **Identity & MFA** | Phishing-resistant FIDO2/WebAuthn passkeys, TOTP MFA with replay protection, and pinned OIDC PKCE, SAML XMLDSig, LDAPS, RADIUS, and CAS federation |
+| **Vault & Cryptography** | Envelope encryption and OpenBao integration with automated target-first rotation for SSH, AD LDAPS, Cisco IE/RuggedCom, Windows WinRM, PostgreSQL, MSSQL, and MySQL |
+| **Database & Search** | Transactional PostgreSQL with `ltree` asset zone hierarchies, `pgvector` HNSW transcript embeddings, Qwen3 local embedding inference, and Valkey ephemeral locks/tokens |
+| **Encrypted Storage** | Encrypted session archive storage on PostgreSQL / SeaweedFS S3-compatible object storage with SHA-256 verification and Asciinema / Guacamole replay streaming |
+| **Protocol Gateways** | Native SSH-2/SFTP bastion (raw PTY TUI, OpenSSH user CA certs, SHA-256 host pinning), Apache Guacamole RDP/VNC, Serial/Telnet bridge, SSRF-hardened HTTPS proxy, and masked Historian SQL |
+| **Observability & HA** | Non-blocking SIEM streaming (OCSF/CEF/LEEF), OpenTelemetry spans, signed CDT Merkle batches, and 2-node Active-Passive streaming replication with Keepalived failover |
+| **Security & Supply Chain** | Rootless production containers, dropped Linux capabilities, `no-new-privileges`, SSRF/CSRF/injection guards, pinned digests/tags, and verified CycloneDX zero-copyleft SBOM gating |
 
 ---
 
 ## Documentation, Field Kit & Product Sheets
 
 - **Product Sheets:**
-  - [Eigenia-Airlock-Executive-One-Pager.pdf](docs/product-sheet/Eigenia-Airlock-Executive-One-Pager.pdf) — 4-page executive overview of layers, protocols, Sector Packs, and HA resilience
-  - [Eigenia-Airlock-Product-Spec-Sheet.pdf](docs/product-sheet/Eigenia-Airlock-Product-Spec-Sheet.pdf) — 2-page technical specification sheet (v2.1.0)
+  - [Eigenia-Airlock-Executive-One-Pager.pdf](docs/product-sheet/Eigenia-Airlock-Executive-One-Pager.pdf) — 4-page executive product & sales brochure (`v2.2`)
+  - [Eigenia-Airlock-Product-Spec-Sheet.pdf](docs/product-sheet/Eigenia-Airlock-Product-Spec-Sheet.pdf) — 2-page public technical specification sheet (`v2.2`)
 - **Lab Evaluation & Field Walkthroughs:**
-  - [Airlock-Lab-Evaluation-Guide.md](docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.md) ([PDF](docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.pdf)) — turnkey lab evaluation guide, P5 protocol checks, and HA failover drill
+  - [Airlock-Lab-Evaluation-Guide.md](docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.md) ([PDF](docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.pdf)) — turnkey lab evaluation guide, protocol checks, and HA failover drill
   - [01-Executive-Board-Preview-15min.md](docs/walkthroughs/01-Executive-Board-Preview-15min.md) — 15-minute Executive & Board architecture preview
   - [02-CISO-Compliance-Deep-Dive-30min.md](docs/walkthroughs/02-CISO-Compliance-Deep-Dive-30min.md) — 30-minute CISO governance, Sentinel, SIEM & CDT walkthrough
   - [03-OT-Controls-Engineer-Lab-45min.md](docs/walkthroughs/03-OT-Controls-Engineer-Lab-45min.md) — 45-minute OT Controls Engineer hands-on lab
@@ -96,26 +123,26 @@ Every deployment remains single-tenant and customer-sovereign, backed by certifi
    ```bash
    docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
    ```
-   Optional deployment profiles add background credential rotation & semantic search indexing (`--profile ops`), browser RDP/VNC (`--profile rdp`), TLS ingress (`--profile tls`), SeaweedFS S3 (`--profile storage`), or OpenBao KMS (`--profile vault`).
-3. Open the Airlock Command Center in your browser:
+   Optional deployment profiles add background credential rotation & semantic search indexing (`--profile ops`), browser RDP/VNC (`--profile rdp`), TLS ingress (`--profile tls`), SeaweedFS S3 (`--profile storage`), standalone native SSH bastion (`--profile gateway`), or OpenBao KMS (`--profile vault`).
+3. Open the Airlock Command Center (or `/setup` on a fresh unseeded install):
    - **Web Console:** `http://localhost:4600`
 
 ### 2. Fail-Closed Production Deployment
-Use `docker/docker-compose.prod.yml` to enforce production auth, HSTS, native SSH/SFTP bastion (`:2222`), and disabled sandbox fallbacks (fails closed if `AIRLOCK_MASTER_KEY`, `AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD`, `AIRLOCK_BOOTSTRAP_TOKEN`, or `AIRLOCK_PUBLIC_URL` are missing):
+Use `docker/docker-compose.prod.yml` to enforce production auth, HSTS, native SSH/SFTP bastion (`:2222`), disabled sandbox fallbacks, `no-new-privileges:true`, dropped Linux capabilities, and mandatory secret/URL validation:
 ```bash
 docker compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml --profile rdp --profile ops --env-file docker/.env up -d --build
 ```
 
 ### 3. Turnkey Lab Evaluation Kit & Live Verification
-Bring up the synthetic OT target simulators (`lab-substation-rtac`, `lab-serial-relay`, `lab-historian-pg`, `lab-hmi-portal`) alongside the core stack:
+Bring up the synthetic OT target simulators alongside the core stack:
 ```bash
 docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env up -d --build
 ```
-Run the live protocol verification matrix, isolated 2-node PG18 Active-Passive HA failover drill, and clean demo reset:
-- **Live Protocol & Gateway Matrix (P5):** `cd api && uv run python ../scripts/verify_p5_live_matrix.py` (7/7 live checks against lab containers)
-- **Isolated 2-Node PG18 HA Failover Drill:** `bash scripts/verify_ha_failover_drill.sh` (verified **0.69s** failover RTO vs `<30s` target, 0 `AuditChainService` forks)
+Run the live protocol verification matrix, isolated 2-node Active-Passive HA failover drill, and clean demo reset:
+- **Live Protocol & Gateway Matrix:** `cd api && uv run python ../scripts/verify_p5_live_matrix.py`
+- **Isolated 2-Node HA Failover Drill:** `bash scripts/verify_ha_failover_drill.sh`
 - **Reset Lab & Demo State:** `bash scripts/reset_demo_scenario.sh`
-- **CycloneDX 1.6 SBOM & Zero-Copyleft License Gate:** `python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --check`
+- **CycloneDX SBOM & Zero-Copyleft License Gate:** `python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --check`
 
 ---
 

@@ -28,15 +28,17 @@ async function captureLiveHero(browser) {
   });
   const page = await ctx.newPage();
   const password = readAdminPassword();
-  await page.goto("http://127.0.0.1:4600/login", { waitUntil: "networkidle", timeout: 15000 });
+  await page.goto("http://127.0.0.1:4600/login", { waitUntil: "domcontentloaded", timeout: 15000 });
+  await page.waitForTimeout(800);
   const passInput = page.locator("#login-page-pass");
   if (await passInput.isVisible().catch(() => false)) {
     await passInput.fill(password);
     await page.getByRole("button", { name: "Sign In" }).click();
     await page.waitForSelector("text=admin (SystemAdmin)", { timeout: 10000 });
   }
-  await page.goto("http://127.0.0.1:4600/graph", { waitUntil: "networkidle", timeout: 15000 });
-  await page.waitForTimeout(1200);
+  await page.goto("http://127.0.0.1:4600/graph", { waitUntil: "domcontentloaded", timeout: 15000 });
+  await page.waitForSelector(".react-flow", { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   // Hide top sticky header so graph screenshot is completely clean
   await page.evaluate(() => {
     const hdr = document.querySelector("header");
