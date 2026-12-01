@@ -185,7 +185,7 @@ services:
       - airlock_net
 
   storage:
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.56
     container_name: onepam-seaweedfs
     hostname: minio
     profiles: [ "storage" ]
@@ -200,7 +200,7 @@ services:
       - airlock_net
 
   vault:
-    image: openbao/openbao:latest
+    image: openbao/openbao:2.7.3
     container_name: onepam-openbao
     hostname: openbao
     profiles: [ "vault" ]

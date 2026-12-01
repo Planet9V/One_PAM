@@ -240,3 +240,31 @@ def test_production_compose_overlay_enforces_fail_closed_defaults() -> None:
         ":2222",
     ):
         assert required in txt
+
+
+def test_compose_pins_image_tags_and_hardens_prod_containers() -> None:
+    """Verify Compose pins non-latest storage/vault tags and applies prod cap_drop/no-new-privs."""
+    docker_dir = Path(__file__).resolve().parents[2] / "docker"
+    base_txt = (docker_dir / "docker-compose.yml").read_text(encoding="utf-8")
+    prod_txt = (docker_dir / "docker-compose.prod.yml").read_text(encoding="utf-8")
+
+    assert ":latest" not in base_txt
+    assert "chrislusf/seaweedfs:4.56" in base_txt
+    assert "openbao/openbao:2.7.3" in base_txt
+
+    assert prod_txt.count("no-new-privileges:true") >= 10
+    assert prod_txt.count("- ALL") >= 8
+    for service in (
+        "db:",
+        "redis:",
+        "api:",
+        "web:",
+        "ssh-gateway:",
+        "rotator:",
+        "embedder:",
+        "guacd:",
+        "storage:",
+        "vault:",
+        "caddy:",
+    ):
+        assert service in prod_txt

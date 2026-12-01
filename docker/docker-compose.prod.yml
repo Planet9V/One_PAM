@@ -3,7 +3,19 @@
 #   docker compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml --profile rdp --profile ops up -d
 
 services:
+  db:
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    security_opt:
+      - no-new-privileges:true
+
   api:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       AIRLOCK_PRODUCTION_MODE: "true"
       AIRLOCK_AUTH_ENFORCED: "true"
@@ -23,5 +35,53 @@ services:
       - "${SSH_PORT:-2222}:2222"
 
   web:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
       - "${WEB_BIND_ADDR:-127.0.0.1}:${WEB_PORT:-4600}:3000"
+
+  ssh-gateway:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  rotator:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  embedder:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  guacd:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  storage:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  vault:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  caddy:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE

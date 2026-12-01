@@ -28,9 +28,9 @@ FORBIDDEN_IMAGE_REFS: tuple[str, ...] = (
 KNOWN_IMAGE_LICENSES: dict[str, str] = {
     "pgvector/pgvector:pg18": "PostgreSQL",
     "valkey/valkey:8-alpine": "BSD-3-Clause",
-    "chrislusf/seaweedfs:latest": "Apache-2.0",
+    "chrislusf/seaweedfs:4.56": "Apache-2.0",
     "guacamole/guacd:1.5.5": "Apache-2.0",
-    "openbao/openbao:latest": "MPL-2.0",
+    "openbao/openbao:2.7.3": "MPL-2.0",
     "caddy:2-alpine": "Apache-2.0",
     "alpine:3.21": "MIT",
     "python:3.14-alpine": "PSF-2.0",
