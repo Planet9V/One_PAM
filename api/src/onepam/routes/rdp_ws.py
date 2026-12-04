@@ -185,7 +185,7 @@ async def rdp_guacd_websocket(
     zone: str = Query(default="ot-scada"),
     asset_id: str = Query(default="ast:scada-hmi"),
     protocol: str = Query(default="rdp"),
-    operator: str = Query(default="elena"),
+    operator: str = Query(default=""),
     mode: str = Query(default="raw"),
     width: int = Query(default=1280, ge=320, le=3840),
     height: int = Query(default=720, ge=240, le=2160),
@@ -217,7 +217,9 @@ async def rdp_guacd_websocket(
         await websocket.close(code=exc.ws_code, reason=exc.reason)
         return
 
-    effective_operator = principal.username if principal.authenticated else operator
+    effective_operator = (
+        principal.username if principal.authenticated else (operator.strip() or principal.username)
+    )
     effective_role = principal.role if principal.authenticated else "Operator"
     caps = state.policy_store.session_capabilities(zone=zone, role=effective_role)
     access_acl = caps.get("access_requirements") or {}

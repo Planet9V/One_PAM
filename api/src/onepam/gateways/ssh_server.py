@@ -1257,10 +1257,7 @@ async def _serve_forever() -> None:
         storage_service.attach_pool(pool)
         host_key_store.attach_pool(pool)
         audit_service.attach_pool(pool)
-        await auth_store.ensure_schema_and_seed(
-            bootstrap_username=cfg.bootstrap_admin_username,
-            bootstrap_password=cfg.bootstrap_admin_password,
-        )
+        await auth_store.ensure_schema_and_seed(**cfg.account_seed_kwargs())
         await asset_store.ensure_schema_and_seed()
         await vault_store.ensure_schema_and_load()
         await single_use.ensure_schema_and_load()
@@ -1280,10 +1277,7 @@ async def _serve_forever() -> None:
         with contextlib.suppress(Exception):
             await search_store.ensure_schema()
     else:
-        await auth_store.ensure_schema_and_seed(
-            bootstrap_username=cfg.bootstrap_admin_username,
-            bootstrap_password=cfg.bootstrap_admin_password,
-        )
+        await auth_store.ensure_schema_and_seed(**cfg.account_seed_kwargs())
         await asset_store.ensure_schema_and_seed()
         await vault_store.ensure_schema_and_load()
         audit_service.seed_defaults()

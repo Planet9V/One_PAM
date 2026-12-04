@@ -310,10 +310,7 @@ def create_app(
             ("runtime_settings", runtime_settings.ensure_schema_and_load(cfg)),
             (
                 "auth_store",
-                auth_store.ensure_schema_and_seed(
-                    bootstrap_username=cfg.bootstrap_admin_username,
-                    bootstrap_password=cfg.bootstrap_admin_password,
-                ),
+                auth_store.ensure_schema_and_seed(**cfg.account_seed_kwargs()),
             ),
             ("totp_manager", totp_manager.ensure_schema()),
             ("ssh_ca", ssh_ca.ensure_loaded()),

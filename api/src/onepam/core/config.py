@@ -13,6 +13,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SUPPORTED_LOCALES: tuple[str, ...] = ("en", "nl", "de", "fr", "it", "es")
 
+# Documented default credentials for a new install (see README "Default accounts").
+DEFAULT_BOOTSTRAP_ADMIN_USERNAME = "admin"
+DEFAULT_BOOTSTRAP_ADMIN_PASSWORD = "AirlockAdmin!2026"
+DEFAULT_BOOTSTRAP_TOKEN = "airlock-bootstrap-token-dev"
+DEFAULT_DEMO_USER_PASSWORD = "OTLead!2026"
+
 
 def generate_master_key() -> str:
     """Generate a URL-safe base64-encoded 256-bit AES-GCM master key.
@@ -83,9 +89,12 @@ class AirlockSettings(BaseSettings):
     auth_enforced: bool = False
     production_mode: bool = False
     sandbox_fallback_enabled: bool | None = None
-    bootstrap_admin_username: str = "admin"
-    bootstrap_admin_password: str = "AirlockAdmin!2026"
-    bootstrap_token: str = "airlock-bootstrap-token-dev"
+    bootstrap_admin_username: str = DEFAULT_BOOTSTRAP_ADMIN_USERNAME
+    bootstrap_admin_password: str = DEFAULT_BOOTSTRAP_ADMIN_PASSWORD
+    bootstrap_token: str = DEFAULT_BOOTSTRAP_TOKEN
+    # Demo personas (lab and evaluation only). Off by default; refused in production.
+    seed_demo_users: bool = False
+    demo_user_password: str = DEFAULT_DEMO_USER_PASSWORD
     storage_dir: str = "/var/lib/airlock/storage"
     llm_base_url: str = ""
     llm_model: str = "qwen3:8b"
@@ -228,6 +237,22 @@ class AirlockSettings(BaseSettings):
             return self.sandbox_fallback_enabled
         return True
 
+    def account_seed_kwargs(self) -> dict[str, Any]:
+        """Return keyword arguments for ``AuthStore.ensure_schema_and_seed``.
+
+        The bootstrap admin is asked to change its password at first sign-in when the
+        documented default password is still configured.
+        """
+        return {
+            "bootstrap_username": self.bootstrap_admin_username,
+            "bootstrap_password": self.bootstrap_admin_password,
+            "seed_demo_users": self.seed_demo_users,
+            "demo_user_password": self.demo_user_password,
+            "force_password_change": (
+                self.bootstrap_admin_password == DEFAULT_BOOTSTRAP_ADMIN_PASSWORD
+            ),
+        }
+
     def validate_production_security(self) -> None:
         """Fail closed at startup if ``production_mode=True`` with insecure dev defaults.
 
@@ -242,7 +267,7 @@ class AirlockSettings(BaseSettings):
                 "AIRLOCK_PRODUCTION_MODE=true requires AIRLOCK_AUTH_ENFORCED=true"
             )
         if (
-            self.bootstrap_admin_password == "AirlockAdmin!2026"
+            self.bootstrap_admin_password == DEFAULT_BOOTSTRAP_ADMIN_PASSWORD
             or len(self.bootstrap_admin_password) < 12
         ):
             raise RuntimeError(
@@ -250,12 +275,17 @@ class AirlockSettings(BaseSettings):
                 "AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD (minimum 12 chars)"
             )
         if (
-            self.bootstrap_token == "airlock-bootstrap-token-dev"
+            self.bootstrap_token == DEFAULT_BOOTSTRAP_TOKEN
             or len(self.bootstrap_token) < 16
         ):
             raise RuntimeError(
                 "AIRLOCK_PRODUCTION_MODE=true forbids the default or short "
                 "AIRLOCK_BOOTSTRAP_TOKEN (minimum 16 chars)"
+            )
+        if self.seed_demo_users:
+            raise RuntimeError(
+                "AIRLOCK_PRODUCTION_MODE=true forbids AIRLOCK_SEED_DEMO_USERS=true "
+                "(demo personas have published passwords)"
             )
         if self.sandbox_fallback_enabled is True:
             raise RuntimeError(

@@ -59,6 +59,17 @@ AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
         ADD COLUMN IF NOT EXISTS radius_shared_secret TEXT NOT NULL DEFAULT '';
     """,
     """
+    ALTER TABLE pam_users
+        ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS pam_runtime_state (
+        key TEXT PRIMARY KEY,
+        value_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    """,
+    """
     CREATE TABLE IF NOT EXISTS pam_password_history (
         id BIGSERIAL PRIMARY KEY,
         username TEXT NOT NULL REFERENCES pam_users(username) ON DELETE CASCADE,
@@ -96,6 +107,30 @@ class StoredUser(BaseModel):
     totp_encrypted_secret: str = ""
     totp_enabled: bool = False
     recovery_hashes: list[str] = []
+    must_change_password: bool = False
+
+
+class DemoUserSeed(BaseModel):
+    """A demo persona seeded only when ``AIRLOCK_SEED_DEMO_USERS=true`` (lab installs)."""
+
+    username: str
+    display_name: str
+    role: str
+    zones: list[str]
+
+
+# Demo personas used by the lab walkthroughs, graph samples and board catalog.
+# Their shared password comes from ``AIRLOCK_DEMO_USER_PASSWORD`` (README "Default accounts").
+DEMO_USERS: tuple[DemoUserSeed, ...] = (
+    DemoUserSeed(
+        username="elena",
+        display_name="Elena (OT-SCADA Lead)",
+        role="Approver",
+        zones=["ot-scada", "eu-prod"],
+    ),
+)
+
+_DEMO_SEED_STATE_KEY = "demo_users_seeded"
 
 
 class UserOut(BaseModel):
@@ -182,40 +217,89 @@ class AuthStore:
         *,
         bootstrap_username: str,
         bootstrap_password: str,
+        seed_demo_users: bool = False,
+        demo_user_password: str = "",
+        force_password_change: bool = False,
     ) -> None:
-        """Ensure PostgreSQL tables exist and seed initial users and IdP connectors."""
-        if bootstrap_username not in self._users:
-            self._users[bootstrap_username] = StoredUser(
-                id=str(uuid.uuid4()),
-                username=bootstrap_username,
-                display_name="Airlock System Administrator",
-                role="SystemAdmin",
-                zones=["*"],
-                password_hash=hash_password(bootstrap_password),
-            )
-        if "elena" not in self._users:
-            self._users["elena"] = StoredUser(
-                id=str(uuid.uuid4()),
-                username="elena",
-                display_name="Elena (OT-SCADA Lead)",
-                role="Approver",
-                zones=["ot-scada", "eu-prod"],
-                password_hash=hash_password("OTLead!2026"),
-            )
+        """Ensure PostgreSQL tables exist and seed the first account and IdP connectors.
+
+        The bootstrap ``SystemAdmin`` from ``AIRLOCK_BOOTSTRAP_ADMIN_*`` is created only
+        when there are no local users yet, so renaming or deleting it later sticks.
+        Demo personas (``DEMO_USERS``) are created only when ``seed_demo_users`` is on,
+        once per database (a marker row in ``pam_runtime_state`` records it).
+
+        Args:
+            bootstrap_username: Username of the first ``SystemAdmin``.
+            bootstrap_password: Initial password of the first ``SystemAdmin``.
+            seed_demo_users: Seed the lab demo personas (never in production).
+            demo_user_password: Shared password of the demo personas.
+            force_password_change: Flag the bootstrap admin to change its password at
+                first sign-in (set when the documented default password is in use).
+        """
+        admin_seed = StoredUser(
+            id=str(uuid.uuid4()),
+            username=bootstrap_username,
+            display_name="Airlock System Administrator",
+            role="SystemAdmin",
+            zones=["*"],
+            password_hash=hash_password(bootstrap_password),
+            must_change_password=force_password_change,
+        )
+        demo_seeds: list[StoredUser] = []
+        if seed_demo_users:
+            if not demo_user_password:
+                raise ValueError("AIRLOCK_DEMO_USER_PASSWORD must be set to seed demo users")
+            demo_hash = hash_password(demo_user_password)
+            demo_seeds = [
+                StoredUser(
+                    id=str(uuid.uuid4()),
+                    username=d.username,
+                    display_name=d.display_name,
+                    role=d.role,
+                    zones=list(d.zones),
+                    password_hash=demo_hash,
+                )
+                for d in DEMO_USERS
+            ]
 
         if self._pool is None:
+            if not self._users:
+                self._users[admin_seed.username] = admin_seed
+                self._password_history[admin_seed.username] = [admin_seed.password_hash]
+            for demo in demo_seeds:
+                self._users.setdefault(demo.username, demo)
             return
 
         async with self._pool.acquire() as conn:
             for stmt in AUTH_SCHEMA_STATEMENTS:
                 await conn.execute(stmt)
-            for user in self._users.values():
+            to_insert: list[StoredUser] = []
+            existing_users = int(await conn.fetchval("SELECT COUNT(*) FROM pam_users") or 0)
+            if existing_users == 0:
+                to_insert.append(admin_seed)
+                # A fresh database: record "setup not complete" before any user exists,
+                # so the setup-state check never mistakes the seeded admin for an upgrade.
+                await conn.execute(
+                    """
+                    INSERT INTO pam_runtime_state (key, value_json, updated_at)
+                    VALUES ('setup_complete', '{"complete": false}'::jsonb, now())
+                    ON CONFLICT (key) DO NOTHING
+                    """
+                )
+            if demo_seeds:
+                marker = await conn.fetchval(
+                    "SELECT 1 FROM pam_runtime_state WHERE key = $1", _DEMO_SEED_STATE_KEY
+                )
+                if marker is None:
+                    to_insert.extend(demo_seeds)
+            for user in to_insert:
                 await conn.execute(
                     """
                     INSERT INTO pam_users (
                         id, username, display_name, role, zones, password_hash,
-                        totp_encrypted_secret, totp_enabled, recovery_hashes
-                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb)
+                        totp_encrypted_secret, totp_enabled, recovery_hashes,
+                        must_change_password
+                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10)
                     ON CONFLICT (username) DO NOTHING
                     """,
                     uuid.UUID(user.id),
@@ -227,6 +311,17 @@ class AuthStore:
                     user.totp_encrypted_secret,
                     user.totp_enabled,
                     json.dumps(user.recovery_hashes),
+                    user.must_change_password,
+                )
+            if demo_seeds:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_runtime_state (key, value_json, updated_at)
+                    VALUES ($1, $2::jsonb, now())
+                    ON CONFLICT (key) DO NOTHING
+                    """,
+                    _DEMO_SEED_STATE_KEY,
+                    json.dumps({"usernames": [d.username for d in demo_seeds]}),
                 )
             for prov in self._providers.values():
                 await conn.execute(
@@ -282,7 +377,10 @@ class AuthStore:
                         recovery_hashes=list(
                             json.loads(rec_raw) if isinstance(rec_raw, str) else rec_raw
                         ),
+                        must_change_password=bool(row.get("must_change_password", False)),
                     )
+                # The database answered: a missing row means the user does not exist.
+                return None
             except Exception as exc:  # noqa: BLE001
                 print(f"[onepam-api] AuthStore get_user DB fallback: {exc}", file=sys.stderr)
         return self._users.get(username)
@@ -302,16 +400,16 @@ class AuthStore:
         recovery_hashes: list[str],
         enabled: bool,
     ) -> None:
-        """Persist encrypted TOTP secret and recovery hashes for an account."""
+        """Persist encrypted TOTP secret and recovery hashes for an existing account.
+
+        Raises:
+            KeyError: If no local account with ``username`` exists.
+        """
         if username not in self._users:
-            self._users[username] = StoredUser(
-                id=str(uuid.uuid4()),
-                username=username,
-                display_name=username,
-                role="Operator",
-                zones=["eu-prod"],
-                password_hash=hash_password("TempRotate!2026"),
-            )
+            existing = await self.get_user(username)
+            if existing is None:
+                raise KeyError(f"User '{username}' not found")
+            self._users[username] = existing
         self._users[username].totp_encrypted_secret = encrypted_secret
         self._users[username].recovery_hashes = list(recovery_hashes)
         self._users[username].totp_enabled = enabled
@@ -550,13 +648,15 @@ class AuthStore:
         new_hash = hash_password(new_password)
         if username in self._users:
             self._users[username].password_hash = new_hash
+            self._users[username].must_change_password = False
         updated_hist = [new_hash, *recent_hashes][:5]
         self._password_history[username] = updated_hist
         if self._pool is not None:
             try:
                 async with self._pool.acquire() as conn:
                     await conn.execute(
-                        "UPDATE pam_users SET password_hash = $2 WHERE username = $1",
+                        "UPDATE pam_users SET password_hash = $2, must_change_password = FALSE "
+                        "WHERE username = $1",
                         username,
                         new_hash,
                     )
@@ -740,7 +840,12 @@ class AuthStore:
             )
         new_hash = hash_password(password)
         updated = existing.model_copy(
-            update={"role": "SystemAdmin", "zones": ["*"], "password_hash": new_hash}
+            update={
+                "role": "SystemAdmin",
+                "zones": ["*"],
+                "password_hash": new_hash,
+                "must_change_password": False,
+            }
         )
         self._users[username] = updated
         self._password_history[username] = [new_hash]
@@ -749,7 +854,8 @@ class AuthStore:
                 await conn.execute(
                     """
                     UPDATE pam_users
-                    SET password_hash = $2, role = 'SystemAdmin', zones = '["*"]'::jsonb
+                    SET password_hash = $2, role = 'SystemAdmin', zones = '["*"]'::jsonb,
+                        must_change_password = FALSE
                     WHERE username = $1
                     """,
                     username,

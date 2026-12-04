@@ -23,8 +23,8 @@ router = APIRouter(prefix="/api/v1/setup", tags=["setup"])
 class SetupInitializeIn(BaseModel):
     """Payload to initialize a fresh unseeded Eigenia Airlock deployment."""
 
-    admin_username: str = Field(default="admin", min_length=1, max_length=64)
-    admin_password: str = Field(min_length=12, max_length=256)
+    admin_username: str | None = Field(default=None, min_length=1, max_length=64)
+    admin_password: str | None = Field(default=None, min_length=12, max_length=256)
     enroll_totp: bool = False
     sector_pack: str = "default_ci"
     organization_name: str = Field(
@@ -58,13 +58,15 @@ def _master_key_valid(master_key: str) -> bool:
 
 
 async def _is_setup_complete(state: StateDep) -> tuple[bool, int]:
-    """Compute setup completion status and seeded user count."""
+    """Return the recorded setup completion state and the local user count.
+
+    Completion is a recorded state (``pam_runtime_state.setup_complete``), never
+    inferred from users existing: the bootstrap admin is seeded on a fresh install.
+    """
     seeded_users = await state.auth_store.count_users()
-    if state.runtime_settings is not None:
-        complete = await state.runtime_settings.is_setup_complete(seeded_users=seeded_users)
-    else:
-        complete = seeded_users > 0
-    return complete, seeded_users
+    if state.runtime_settings is None:
+        return False, seeded_users
+    return await state.runtime_settings.is_setup_complete(), seeded_users
 
 
 @router.get("/status")
@@ -83,7 +85,7 @@ async def get_setup_status(state: StateDep) -> dict[str, Any]:
     embedder_ok = await _probe_http_endpoint(embed_url, verify_ssl=cfg.verify_ssl)
     openbao_ok = await _probe_http_endpoint(openbao_url, verify_ssl=cfg.verify_ssl)
 
-    return {
+    out: dict[str, Any] = {
         "setup_complete": setup_complete,
         "seeded_users": seeded_users,
         "checks": {
@@ -94,6 +96,10 @@ async def get_setup_status(state: StateDep) -> dict[str, Any]:
             "openbao": openbao_ok,
         },
     }
+    if not setup_complete:
+        # Only before setup: lets the wizard prefill the documented bootstrap username.
+        out["bootstrap_admin_username"] = cfg.bootstrap_admin_username
+    return out
 
 
 @router.post("/initialize")
@@ -106,6 +112,8 @@ async def initialize_setup(
     setup_complete, _ = await _is_setup_complete(state)
     if setup_complete:
         raise HTTPException(status_code=409, detail="Setup is already complete")
+    if state.runtime_settings is None:
+        raise HTTPException(status_code=503, detail="Settings store unavailable")
 
     expected_tok = state.settings.bootstrap_token
     if not expected_tok or not hmac.compare_digest(
@@ -114,20 +122,40 @@ async def initialize_setup(
     ):
         raise HTTPException(status_code=403, detail="Invalid or missing X-Airlock-Bootstrap-Token")
 
-    try:
-        AuthStore.validate_password_complexity(payload.admin_password)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    admin_username = (payload.admin_username or state.settings.bootstrap_admin_username).strip()
+    if not admin_username:
+        raise HTTPException(status_code=400, detail="admin_username must not be empty")
+    existing_admin = await state.auth_store.get_user(admin_username)
+    if payload.admin_password is None and existing_admin is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"admin_password is required: account '{admin_username}' does not exist yet",
+        )
+    if payload.admin_password is not None:
+        try:
+            AuthStore.validate_password_complexity(payload.admin_password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
         pack = load_sector_pack(payload.sector_pack.strip())
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    admin_user = await state.auth_store.upsert_bootstrap_admin(
-        username=payload.admin_username.strip(),
-        password=payload.admin_password,
-    )
+    if payload.admin_password is not None:
+        admin_user = await state.auth_store.upsert_bootstrap_admin(
+            username=admin_username,
+            password=payload.admin_password,
+        )
+    else:
+        # Headless path: keep the env bootstrap admin and its password as they are.
+        assert existing_admin is not None
+        if existing_admin.role != "SystemAdmin":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Account '{admin_username}' is not a SystemAdmin",
+            )
+        admin_user = existing_admin
 
     totp_out: dict[str, Any] | None = None
     if payload.enroll_totp:
@@ -181,20 +209,16 @@ async def initialize_setup(
     )
     await persist_active_sector_pack(pool, pack_id=pack.id)
 
-    if state.runtime_settings is not None:
-        updated = await state.runtime_settings.update_settings(
-            {
-                "organization_name": payload.organization_name.strip(),
-                "public_url": payload.public_url.strip(),
-            },
-            settings=state.settings,
-            updated_by=admin_user.username,
-        )
-        await state.runtime_settings.apply_hot_reload(state, updated, start_shipper=False)
-        await state.runtime_settings.mark_setup_complete()
-    else:
-        state.settings.organization_name = payload.organization_name.strip()
-        state.settings.public_url = payload.public_url.strip()
+    updated = await state.runtime_settings.update_settings(
+        {
+            "organization_name": payload.organization_name.strip(),
+            "public_url": payload.public_url.strip(),
+        },
+        settings=state.settings,
+        updated_by=admin_user.username,
+    )
+    await state.runtime_settings.apply_hot_reload(state, updated, start_shipper=False)
+    await state.runtime_settings.mark_setup_complete(source="wizard", by=admin_user.username)
 
     await state.audit_service.record_event(
         event_category="system",
@@ -207,6 +231,7 @@ async def initialize_setup(
             "public_url": state.settings.public_url,
             "sector_pack": pack.id,
             "totp_enrolled": payload.enroll_totp,
+            "admin_password_set": payload.admin_password is not None,
         },
     )
     await publish_graph_invalidation(

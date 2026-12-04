@@ -201,22 +201,29 @@ class RuntimeSettingsStore:
         """Reset in-memory ``setup_complete`` flag for isolated unit tests."""
         self._setup_complete = None
 
-    async def is_setup_complete(self, *, seeded_users: int) -> bool:
-        """Determine whether initial installation setup is complete.
+    @staticmethod
+    def _parse_setup_flag(raw: Any) -> bool:
+        """Read a persisted ``setup_complete`` value (v2.2.0 ``"true"`` or v2.2.1 object)."""
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+        if isinstance(parsed, str):
+            parsed = parsed.strip().lower() == "true"
+        if isinstance(parsed, dict):
+            return parsed.get("complete") is True
+        return parsed is True
 
-        Automatically treats deployments with non-empty ``pam_users`` as complete and
-        persists ``setup_complete`` into ``pam_runtime_state`` so upgrades never lock.
+    async def is_setup_complete(self) -> bool:
+        """Return whether first-run setup has been recorded as complete.
 
-        Args:
-            seeded_users: Current user count in ``pam_users`` / ``AuthStore``.
+        Setup is complete only when it was recorded: by ``/api/v1/setup/initialize``
+        or, once, by the upgrade check in ``ensure_schema_and_load`` for an install that
+        already had local users before v2.2.1. The existence of users alone (for
+        example the bootstrap admin seeded from the environment) never completes it.
 
         Returns:
-            bool: ``True`` if setup has completed or users are already seeded.
+            bool: ``True`` if setup completion is recorded.
         """
         if self._setup_complete is True:
             return True
-
-        persisted_flag = False
         if self._pool is not None:
             try:
                 async with self._pool.acquire() as conn:
@@ -224,36 +231,32 @@ class RuntimeSettingsStore:
                         "SELECT value_json FROM pam_runtime_state WHERE key = $1",
                         self._SETUP_STATE_KEY,
                     )
-                if row is not None:
-                    raw = row["value_json"]
-                    parsed = json.loads(raw) if isinstance(raw, str) else raw
-                    if (
-                        parsed is True
-                        or parsed == "true"
-                        or (isinstance(parsed, dict) and parsed.get("complete") is True)
-                    ):
-                        persisted_flag = True
+                if row is not None and self._parse_setup_flag(row["value_json"]):
+                    self._setup_complete = True
+                    return True
             except Exception as exc:  # noqa: BLE001
                 print(
                     f"[onepam-api] RuntimeSettingsStore setup_complete check skipped: {exc}",
                     file=sys.stderr,
                 )
-
-        if persisted_flag:
-            self._setup_complete = True
-            return True
-
-        if seeded_users > 0:
-            await self.mark_setup_complete()
-            return True
-
         return False
 
-    async def mark_setup_complete(self) -> None:
-        """Persist ``setup_complete = True`` in memory and ``pam_runtime_state``."""
+    async def mark_setup_complete(self, *, source: str = "wizard", by: str = "") -> None:
+        """Persist ``setup_complete`` with a timestamp in memory and ``pam_runtime_state``.
+
+        Args:
+            source: How setup completed (``wizard`` or ``upgrade``).
+            by: Username that completed setup, when known.
+        """
         self._setup_complete = True
         if self._pool is None:
             return
+        value = {
+            "complete": True,
+            "completed_at": datetime.now(UTC).isoformat(),
+            "source": source,
+            "by": by,
+        }
         try:
             async with self._pool.acquire() as conn:
                 await conn.execute(
@@ -274,10 +277,41 @@ class RuntimeSettingsStore:
                         updated_at = now()
                     """,
                     self._SETUP_STATE_KEY,
-                    json.dumps("true"),
+                    json.dumps(value),
                 )
         except Exception as exc:  # noqa: BLE001
             print(f"[onepam-api] Persist setup_complete skipped: {exc}", file=sys.stderr)
+
+    async def _record_initial_setup_state(self, conn: asyncpg.Connection) -> None:
+        """Decide once, on the first boot of v2.2.1+, whether setup is already done.
+
+        An install that already has rows in ``pam_users`` (an upgrade from v2.2.0 or
+        earlier) is recorded complete. A fresh database is recorded as not complete, so
+        later boots never re-evaluate it from the user count.
+        """
+        has_users = False
+        table = await conn.fetchval("SELECT to_regclass('pam_users')")
+        if table is not None:
+            has_users = bool(await conn.fetchval("SELECT EXISTS (SELECT 1 FROM pam_users)"))
+        if has_users:
+            value: dict[str, Any] = {
+                "complete": True,
+                "completed_at": datetime.now(UTC).isoformat(),
+                "source": "upgrade",
+                "by": "",
+            }
+        else:
+            value = {"complete": False}
+        await conn.execute(
+            """
+            INSERT INTO pam_runtime_state (key, value_json, updated_at)
+            VALUES ($1, $2::jsonb, now())
+            ON CONFLICT (key) DO NOTHING
+            """,
+            self._SETUP_STATE_KEY,
+            json.dumps(value),
+        )
+        self._setup_complete = True if has_users else None
 
     async def ensure_schema_and_load(self, settings: AirlockSettings) -> list[str]:
         """Create ``pam_settings`` / ``pam_ca_certs`` idempotently and hydrate overrides.
@@ -310,15 +344,11 @@ class RuntimeSettingsStore:
                 self._SETUP_STATE_KEY,
             )
 
-        if setup_row is not None:
-            raw_setup = setup_row["value_json"]
-            parsed_setup = json.loads(raw_setup) if isinstance(raw_setup, str) else raw_setup
-            if (
-                parsed_setup is True
-                or parsed_setup == "true"
-                or (isinstance(parsed_setup, dict) and parsed_setup.get("complete") is True)
-            ):
-                self._setup_complete = True
+        if setup_row is None:
+            async with self._pool.acquire() as conn:
+                await self._record_initial_setup_state(conn)
+        elif self._parse_setup_flag(setup_row["value_json"]):
+            self._setup_complete = True
 
         for row in rows or ():
             key = str(row["key"])

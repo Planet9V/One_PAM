@@ -291,6 +291,8 @@ class WorkflowStore:
         now_ts: int | None = None,
     ) -> JITRequestOut:
         """Approve (handling 4-eyes), deny, or revoke an active JIT elevation request."""
+        if not payload.approver:
+            raise ValueError("approver is required")
         req = self._requests.get(req_id)
         if req is None:
             raise KeyError(f"JIT request '{req_id}' not found")
