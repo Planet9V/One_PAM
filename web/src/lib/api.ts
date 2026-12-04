@@ -621,6 +621,8 @@ export interface AuthPrincipal {
   mfa_verified: boolean;
   authenticated: boolean;
   permissions?: string[];
+  /** Set while the account still uses its default password (bootstrap admin). */
+  password_change_required?: boolean;
 }
 
 export interface LoginResponse {
@@ -630,6 +632,7 @@ export interface LoginResponse {
   username: string;
   role: string;
   mfa_required: boolean;
+  password_change_required?: boolean;
 }
 
 export function fetchMe(): Promise<AuthPrincipal> {
@@ -1125,6 +1128,8 @@ export function buildSerialWsUrl(sessionId: string, assetId: string, zone: strin
 export interface SetupStatusResponse {
   setup_complete: boolean;
   seeded_users: number;
+  /** Only present before setup completes: the env bootstrap admin username. */
+  bootstrap_admin_username?: string;
   checks: {
     postgres: boolean;
     redis: boolean;
@@ -1135,7 +1140,10 @@ export interface SetupStatusResponse {
 }
 
 export interface SetupInitializePayload {
-  admin_password: string;
+  /** Defaults to the env bootstrap admin (AIRLOCK_BOOTSTRAP_ADMIN_USERNAME). */
+  admin_username?: string;
+  /** Omit to keep the existing bootstrap admin password (headless install). */
+  admin_password?: string;
   organization_name: string;
   public_url: string;
   sector_pack?: string;
@@ -1144,10 +1152,12 @@ export interface SetupInitializePayload {
 
 export interface SetupInitializeResponse {
   setup_complete: boolean;
+  admin_username?: string;
   organization_name?: string;
   public_url?: string;
   sector_pack?: string;
   totp?: TOTPEnrollOut | null;
+  totp_enrollment?: TOTPEnrollOut | null;
 }
 
 export function setupStatus(): Promise<SetupStatusResponse> {

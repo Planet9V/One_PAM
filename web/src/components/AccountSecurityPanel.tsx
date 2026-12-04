@@ -23,7 +23,7 @@ import {
 import { issuePasskeyChallenge, registerPasskeyCredential } from "@/lib/api";
 
 export function AccountSecurityPanel() {
-  const { principal } = useAuth();
+  const { principal, refreshPrincipal } = useAuth();
   const activeUsername = principal?.username || "admin";
 
   const changePassword = useChangeMyPasswordMutation();
@@ -80,6 +80,7 @@ export function AccountSecurityPanel() {
       setNewPassword("");
       setConfirmPassword("");
       setPwNotice("Password updated securely with Argon2id history enforcement.");
+      await refreshPrincipal();
     } catch (err) {
       setPwError(err instanceof Error ? err.message : "Failed to update password.");
     }
@@ -152,10 +153,19 @@ export function AccountSecurityPanel() {
             </CardTitle>
           </CardHeader>
           <CardContent className="gap-3">
+            {principal?.password_change_required && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  This account still uses its default password. Set a new password now; the
+                  default is published in the README.
+                </AlertDescription>
+              </Alert>
+            )}
             <form onSubmit={handlePasswordChange} className="flex flex-col gap-3">
               <Field>
                 <FieldLabel>Current Password</FieldLabel>
                 <Input
+                  id="account-current-password"
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
@@ -164,6 +174,7 @@ export function AccountSecurityPanel() {
               <Field>
                 <FieldLabel>New Password</FieldLabel>
                 <Input
+                  id="account-new-password"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -172,6 +183,7 @@ export function AccountSecurityPanel() {
               <Field>
                 <FieldLabel>Confirm New Password</FieldLabel>
                 <Input
+                  id="account-confirm-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -241,6 +253,13 @@ export function AccountSecurityPanel() {
                     </span>
                   </div>
                 </div>
+              </div>
+            )}
+            <div className="flex flex-col gap-3">
+              <span className="text-[11px] text-muted">
+                Scanned the QR in the setup wizard or above? Enter a code from the app to turn it
+                on.
+              </span>
                 <div className="flex items-center gap-2">
                   <Input
                     value={totpCode}
@@ -276,8 +295,7 @@ export function AccountSecurityPanel() {
                     </AlertDescription>
                   </Alert>
                 )}
-              </div>
-            )}
+            </div>
           </CardContent>
         </Card>
 

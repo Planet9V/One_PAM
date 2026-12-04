@@ -311,7 +311,13 @@ class RuntimeSettingsStore:
             self._SETUP_STATE_KEY,
             json.dumps(value),
         )
-        self._setup_complete = True if has_users else None
+        # Another process (the SSH gateway seeds the same database) may have written
+        # the row first; trust what is stored, not what this process tried to write.
+        stored = await conn.fetchval(
+            "SELECT value_json FROM pam_runtime_state WHERE key = $1",
+            self._SETUP_STATE_KEY,
+        )
+        self._setup_complete = True if self._parse_setup_flag(stored) else None
 
     async def ensure_schema_and_load(self, settings: AirlockSettings) -> list[str]:
         """Create ``pam_settings`` / ``pam_ca_certs`` idempotently and hydrate overrides.

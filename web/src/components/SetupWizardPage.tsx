@@ -37,6 +37,8 @@ export function SetupWizardPage() {
   const initMutation = useInitializeSetupMutation();
 
   const [bootstrapToken, setBootstrapToken] = useState("");
+  const [adminUsername, setAdminUsername] = useState("");
+  const [setNewPassword, setSetNewPassword] = useState(true);
   const [adminPassword, setAdminPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [organizationName, setOrganizationName] = useState("Eigenia Critical Infrastructure");
@@ -51,7 +53,8 @@ export function SetupWizardPage() {
     ? packsQuery.data.packs.map((p) => ({ id: p.id, name: p.name }))
     : FALLBACK_PACKS;
 
-  const totpOut = initMutation.data?.totp ?? null;
+  const totpOut = initMutation.data?.totp_enrollment ?? initMutation.data?.totp ?? null;
+  const defaultAdminUsername = statusData?.bootstrap_admin_username || "admin";
 
   useEffect(() => {
     if (!totpOut?.otpauth_uri) {
@@ -71,13 +74,15 @@ export function SetupWizardPage() {
       setFormError("Bootstrap token (X-Airlock-Bootstrap-Token) is required.");
       return;
     }
-    if (adminPassword.length < 12) {
-      setFormError("Administrator password must be at least 12 characters.");
-      return;
-    }
-    if (adminPassword !== confirmPassword) {
-      setFormError("Passwords do not match.");
-      return;
+    if (setNewPassword) {
+      if (adminPassword.length < 12) {
+        setFormError("Administrator password must be at least 12 characters.");
+        return;
+      }
+      if (adminPassword !== confirmPassword) {
+        setFormError("Passwords do not match.");
+        return;
+      }
     }
     if (!organizationName.trim() || !publicUrl.trim()) {
       setFormError("Organization name and public URL are required.");
@@ -88,7 +93,8 @@ export function SetupWizardPage() {
       await initMutation.mutateAsync({
         bootstrapToken: bootstrapToken.trim(),
         payload: {
-          admin_password: adminPassword,
+          admin_username: adminUsername.trim() || defaultAdminUsername,
+          ...(setNewPassword ? { admin_password: adminPassword } : {}),
           organization_name: organizationName.trim(),
           public_url: publicUrl.trim(),
           sector_pack: sectorPack,
@@ -187,6 +193,10 @@ export function SetupWizardPage() {
                       <span className="font-semibold text-primary">
                         Scan SystemAdmin 6-Digit Phone Authenticator QR
                       </span>
+                      <span className="text-secondary">
+                        Sign in, open My Account and enter a 6-digit code from the app to turn
+                        it on. Until then, sign-in asks for the password only.
+                      </span>
                       <span className="font-mono text-muted">
                         secret={totpOut.secret_masked}
                       </span>
@@ -232,8 +242,11 @@ export function SetupWizardPage() {
               <CardHeader>
                 <CardTitle>Initialize Single-Tenant Airlock</CardTitle>
                 <CardDescription>
-                  Supply the deployment bootstrap token to set the initial SystemAdmin password and
-                  activate your target OT/IT sector baseline.
+                  Supply the deployment bootstrap token (AIRLOCK_BOOTSTRAP_TOKEN) to finish the first
+                  run: confirm the SystemAdmin account, set its password, and choose your sector
+                  pack. The account &quot;{defaultAdminUsername}&quot; already exists from the
+                  install settings (AIRLOCK_BOOTSTRAP_ADMIN_*) and signs in with that password until
+                  you change it here or in My Account.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -241,6 +254,7 @@ export function SetupWizardPage() {
                   <Field className="md:col-span-2">
                     <FieldLabel>Bootstrap Token (AIRLOCK_BOOTSTRAP_TOKEN)</FieldLabel>
                     <Input
+                      id="setup-bootstrap-token"
                       type="password"
                       placeholder="Enter bootstrap token..."
                       value={bootstrapToken}
@@ -249,23 +263,49 @@ export function SetupWizardPage() {
                   </Field>
 
                   <Field>
+                    <FieldLabel>SystemAdmin Username</FieldLabel>
+                    <Input
+                      id="setup-admin-username"
+                      placeholder={defaultAdminUsername}
+                      value={adminUsername}
+                      onChange={(e) => setAdminUsername(e.target.value)}
+                    />
+                  </Field>
+                  <Field className="flex justify-end">
                     <FieldLabel>SystemAdmin Password</FieldLabel>
-                    <Input
-                      type="password"
-                      placeholder="Minimum 12 characters"
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                    />
+                    <Button
+                      type="button"
+                      variant={setNewPassword ? "default" : "outline"}
+                      onClick={() => setSetNewPassword((prev) => !prev)}
+                    >
+                      {setNewPassword ? "Set a New Password Now" : "Keep the Current Password"}
+                    </Button>
                   </Field>
-                  <Field>
-                    <FieldLabel>Confirm SystemAdmin Password</FieldLabel>
-                    <Input
-                      type="password"
-                      placeholder="Re-enter password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                    />
-                  </Field>
+
+                  {setNewPassword && (
+                    <>
+                      <Field>
+                        <FieldLabel>New SystemAdmin Password</FieldLabel>
+                        <Input
+                          id="setup-admin-password"
+                          type="password"
+                          placeholder="Minimum 12 characters"
+                          value={adminPassword}
+                          onChange={(e) => setAdminPassword(e.target.value)}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel>Confirm SystemAdmin Password</FieldLabel>
+                        <Input
+                          id="setup-admin-password-confirm"
+                          type="password"
+                          placeholder="Re-enter password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                        />
+                      </Field>
+                    </>
+                  )}
 
                   <Field>
                     <FieldLabel>Organization Name</FieldLabel>

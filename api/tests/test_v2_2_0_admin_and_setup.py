@@ -147,16 +147,22 @@ def test_alembic_0010_revision_and_ddl() -> None:
         assert any("DROP TABLE IF EXISTS pam_settings" in s for s in executed)
 
 
-def test_setup_auto_complete_for_seeded_install_and_fresh_initialize() -> None:
-    """Verify setup auto-completes when pam_users non-empty and runs full setup when empty."""
+def test_setup_wizard_open_on_fresh_install_and_409_after_initialize() -> None:
+    """A fresh install has the env bootstrap admin but setup is not complete until recorded.
+
+    v2.2.0 treated "any user exists" as setup complete, which closed the wizard on every
+    real stack because the bootstrap admin is always seeded. Completion is now recorded
+    state: open on a fresh install, guarded by the bootstrap token, 409 afterwards.
+    """
     app, cfg = _make_app()
     with TestClient(app) as client:
-        # 1. Seeded install auto-completes without auth
+        # 1. Fresh install: the bootstrap admin exists, the wizard is still open
         st = client.get("/api/v1/setup/status")
         assert st.status_code == 200
         body = st.json()
-        assert body["setup_complete"] is True
-        assert body["seeded_users"] >= 1
+        assert body["setup_complete"] is False
+        assert body["seeded_users"] == 1
+        assert body["bootstrap_admin_username"] == cfg.bootstrap_admin_username
         assert set(body["checks"].keys()) == {
             "postgres",
             "redis",
@@ -165,27 +171,6 @@ def test_setup_auto_complete_for_seeded_install_and_fresh_initialize() -> None:
             "openbao",
         }
         assert body["checks"]["master_key"] is True
-
-        # Initialize rejected with 409 when already complete
-        already = client.post(
-            "/api/v1/setup/initialize",
-            headers={"X-Airlock-Bootstrap-Token": cfg.bootstrap_token},
-            json={
-                "admin_password": "NewAdmin!Pass2026#",
-                "organization_name": "Should Fail",
-                "public_url": "https://airlock.example.com",
-            },
-        )
-        assert already.status_code == 409
-
-        # 2. Simulate fresh uninitialized install (empty users + unset setup_complete)
-        app.state.airlock.auth_store._users.clear()
-        app.state.airlock.runtime_settings.reset_setup_complete_for_test()
-
-        fresh = client.get("/api/v1/setup/status")
-        assert fresh.status_code == 200
-        assert fresh.json()["setup_complete"] is False
-        assert fresh.json()["seeded_users"] == 0
 
         # Invalid bootstrap token -> 403
         bad_tok = client.post(
@@ -201,7 +186,7 @@ def test_setup_auto_complete_for_seeded_install_and_fresh_initialize() -> None:
         )
         assert bad_tok.status_code == 403
 
-        # Valid bootstrap token -> completes setup
+        # Valid bootstrap token -> guided setup sets a new admin password
         ok = client.post(
             "/api/v1/setup/initialize",
             headers={"X-Airlock-Bootstrap-Token": cfg.bootstrap_token},
@@ -216,16 +201,18 @@ def test_setup_auto_complete_for_seeded_install_and_fresh_initialize() -> None:
         assert ok.status_code == 200
         init_body = ok.json()
         assert init_body["setup_complete"] is True
+        assert init_body["admin_username"] == "admin"
         assert init_body["sector_pack"] == "electric_coop"
         assert init_body["organization_name"] == "Nordic Grid Co-op"
         assert init_body["public_url"] == "https://pam.nordicgrid.eu"
         assert init_body["totp_enrollment"] is not None
         assert init_body["totp_enrollment"]["otpauth_uri"].startswith("otpauth://totp/")
 
-        # Setup status is now complete and repeat initialize returns 409
+        # Setup status is now complete, hides the bootstrap username, and repeats 409
         after = client.get("/api/v1/setup/status")
         assert after.status_code == 200
         assert after.json()["setup_complete"] is True
+        assert "bootstrap_admin_username" not in after.json()
 
         repeat = client.post(
             "/api/v1/setup/initialize",
@@ -238,13 +225,19 @@ def test_setup_auto_complete_for_seeded_install_and_fresh_initialize() -> None:
         )
         assert repeat.status_code == 409
 
-        # Admin can log in with the new password set during setup
+        # Admin signs in with the password set during setup; the env default no longer works
         login = client.post(
             "/api/v1/auth/login",
             json={"username": "admin", "password": "FreshAdmin!Pass2026#"},
         )
         assert login.status_code == 200
         assert login.json()["status"] == "authenticated"
+        assert login.json()["password_change_required"] is False
+        old = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": cfg.bootstrap_admin_password},
+        )
+        assert old.status_code == 401
 
 
 @pytest.mark.asyncio

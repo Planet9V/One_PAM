@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from onepam.auth.connectors import AuthProviderConfig
 from onepam.auth.passkey import PasskeyCredentialOut
+from onepam.core.config import DEFAULT_DEMO_USER_PASSWORD
 from onepam.core.crypto import EnvelopeCrypto, hash_password, verify_password
 
 AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
@@ -130,6 +131,8 @@ DEMO_USERS: tuple[DemoUserSeed, ...] = (
     ),
 )
 
+DEMO_USERNAMES: frozenset[str] = frozenset(d.username for d in DEMO_USERS)
+
 _DEMO_SEED_STATE_KEY = "demo_users_seeded"
 
 
@@ -207,6 +210,10 @@ class AuthStore:
         self._passkeys: list[PasskeyCredentialOut] = []
         self._passkey_cose: dict[str, tuple[str, int]] = {}
         self._password_history: dict[str, list[str]] = {}
+        # Passwords a demo persona may not sign in with while demo seeding is off. v2.2.0
+        # seeded ``elena`` with the published default on every install, production
+        # included; an upgraded install keeps that row, but it can no longer sign in.
+        self._refused_demo_passwords: tuple[str, ...] = (DEFAULT_DEMO_USER_PASSWORD,)
 
     def attach_pool(self, pool: asyncpg.Pool | None) -> None:
         """Attach a shared lifespan-managed ``asyncpg.Pool``."""
@@ -246,6 +253,11 @@ class AuthStore:
             must_change_password=force_password_change,
         )
         demo_seeds: list[StoredUser] = []
+        self._refused_demo_passwords = (
+            ()
+            if seed_demo_users
+            else tuple(p for p in {DEFAULT_DEMO_USER_PASSWORD, demo_user_password} if p)
+        )
         if seed_demo_users:
             if not demo_user_password:
                 raise ValueError("AIRLOCK_DEMO_USER_PASSWORD must be set to seed demo users")
@@ -323,6 +335,24 @@ class AuthStore:
                     _DEMO_SEED_STATE_KEY,
                     json.dumps({"usernames": [d.username for d in demo_seeds]}),
                 )
+            if not seed_demo_users:
+                legacy = await conn.fetch(
+                    "SELECT username, password_hash FROM pam_users "
+                    "WHERE username = ANY($1::text[])",
+                    sorted(DEMO_USERNAMES),
+                )
+                for row in legacy:
+                    if any(
+                        verify_password(pw, str(row["password_hash"]))
+                        for pw in self._refused_demo_passwords
+                    ):
+                        print(
+                            f"[onepam-api] WARNING: demo account '{row['username']}' exists "
+                            "with a published demo password; its sign-in is refused while "
+                            "AIRLOCK_SEED_DEMO_USERS is off. Delete it or set it a new "
+                            "password in Admin > Users.",
+                            file=sys.stderr,
+                        )
             for prov in self._providers.values():
                 await conn.execute(
                     """
@@ -385,10 +415,27 @@ class AuthStore:
                 print(f"[onepam-api] AuthStore get_user DB fallback: {exc}", file=sys.stderr)
         return self._users.get(username)
 
+    def _is_refused_demo_login(self, username: str, password: str) -> bool:
+        """Return ``True`` for a demo persona signing in with a published demo password."""
+        if username not in DEMO_USERNAMES:
+            return False
+        return password in self._refused_demo_passwords
+
     async def verify_local_credentials(self, username: str, password: str) -> StoredUser | None:
-        """Verify Argon2id password for a local user account."""
+        """Verify Argon2id password for a local user account.
+
+        A demo persona (``DEMO_USERS``) is refused while demo seeding is off if it still
+        uses a published demo password; an admin can set it a new password to keep it.
+        """
         user = await self.get_user(username)
         if user is None or not verify_password(password, user.password_hash):
+            return None
+        if self._is_refused_demo_login(username, password):
+            print(
+                f"[onepam-api] Sign-in refused: demo account '{username}' still uses a "
+                "published demo password and AIRLOCK_SEED_DEMO_USERS is off",
+                file=sys.stderr,
+            )
             return None
         return user
 
