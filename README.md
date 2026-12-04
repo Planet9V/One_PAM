@@ -8,14 +8,20 @@ Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access acr
 
 ---
 
-## What's New in v2.2 (Enterprise Admin Console, First-Boot Setup & Full CLI Parity)
+## What's New in v2.2 (Enterprise Admin Console, First-Run Setup & Full CLI Parity)
 
 - **Full Persona-Segmented Admin Console & First-Boot Setup Wizard (`/setup`):** Dedicated administration routes (`/admin/assets`, `/admin/vault`, `/admin/users`, `/admin/identity`, `/admin/settings`), guided first-run deployment wizard (open on a fresh install until setup is recorded; existing installs count as set up on upgrade; see [Default Accounts & First Run](#default-accounts--first-run)), and RBAC-filtered navigation across **Operate**, **Approve & Monitor**, **Govern**, **Administer**, and self-service **Account** (`/account`) security controls.
-- **Hot-Reloadable Runtime Control & Custom TLS Trust Store:** Database-backed encrypted control-plane settings (`SIEM`, `ITSM`, external KMS/vault, LLM & embedding endpoints, OpenTelemetry, login rate limits) that hot-reload cleanly without container restarts, alongside custom enterprise/OT root CA certificate management, live host-key/SSH-CA rotation, and real-time platform diagnostics.
+- **Runtime Control & CA Certificate Upload:** Database-backed encrypted control-plane settings (`SIEM`, `ITSM`, external KMS/vault, LLM & embedding endpoints, OpenTelemetry, login rate limits) that apply without container restarts (the HTTPS allowlist and some gateways still need one), alongside CA certificate upload (not yet applied to outbound TLS), live host-key/SSH-CA rotation, and real-time platform diagnostics.
 - **Native SSH/SFTP CLI Parity:** Interactive raw PTY forwarding for TUI tools (`vi`, `top`, `Ctrl+C`) with real-time Sentinel inspection, dynamic upstream SFTP pass-through honoring `FileTransferACL`, OpenSSH user-certificate client authentication, Asciinema `.cast` session recording + semantic search indexing, and persisted AES-256-GCM Ed25519 host keys and SSH User CA keys.
-- **Live HTML5 Remote Desktop (`RDP` / `VNC`) with Server-Side Credential Injection:** Interactive browser remote desktop over Apache Guacamole with server-side vault credential injection, real-time wire clipboard and file-transfer enforcement, encrypted `.guac` recording archival, and instant live session teardown on JIT expiry.
 - **Read-Only Historian SQL & Sandboxed HTTPS OT Proxies:** Live query brokering across PostgreSQL/TimescaleDB, AVEVA PI Web API, and MSSQL with outer row-limit bounding, SQL differential guards, and automatic sensitive-column masking, paired with SSRF-hardened, CSP-sandboxed reverse proxying for OT web consoles.
-- **Target-First Credential Rotation & Hardened Containers:** Expect-loop switch dialect handling (Cisco IE / Siemens RuggedCom), parameterized TLS MSSQL rotation, Linux SSH, Active Directory LDAPS, and Windows WinRM rotators synchronized back to OpenBao, plus non-root production containers with dropped Linux capabilities, `no-new-privileges`, and pinned image tags.
+- **Target-First Credential Rotation & Hardened Containers:** Expect-loop switch dialect handling (Cisco IE / Siemens RuggedCom), parameterized TLS MSSQL rotation, Linux SSH, Active Directory LDAPS, and PostgreSQL rotators synchronized back to OpenBao.
+
+### Since v2.1.0
+
+Shipped in v2.1.1 and carried into v2.2.0:
+
+- **Live HTML5 Remote Desktop (`RDP` / `VNC`) with Server-Side Credential Injection:** Interactive browser remote desktop over Apache Guacamole with server-side vault credential injection, wire clipboard and file-transfer enforcement, encrypted `.guac` recording archival, and teardown of browser sessions on JIT expiry.
+- **Hardened Containers:** Non-root production containers with dropped Linux capabilities, `no-new-privileges`, and pinned image tags.
 
 ---
 
@@ -32,7 +38,7 @@ Activate strictly the operational pack your facility runs — Electric Cooperati
 ![Modular Single-Tenant Sector Packs](docs/screenshots/02-sector-packs.png)
 
 ### 3. Native Protocol Brokers, Masked Historian SQL & Active-Passive HA
-Broker SSH/SFTP, clientless browser RDP/VNC, legacy Serial/Telnet consoles, sandboxed HTTPS web portals, and read-only masked Historian queries while maintaining continuous Active-Passive high availability with sub-second database promotion.
+Broker SSH/SFTP, clientless browser RDP/VNC, legacy Serial/Telnet consoles, sandboxed HTTPS web portals, and read-only masked Historian queries while maintaining continuous Active-Passive high availability with database promotion measured at 0.49 s in a single-host drill.
 
 ![Native OT Gateways & 2-Node HA](docs/screenshots/03-ot-gateways-ha.png)
 
@@ -49,7 +55,7 @@ Inspect live commands before execution, generate tamper-evident Merkle audit bat
 Controls engineers refuse security tools that drop active sessions during firmware flashes or equipment tuning. Instead of blind connection kills, Airlock enforces a structured physical-safety workflow: **Observe & Warn**, **Dual Warning** to both the remote technician and human authorizer, **Graceful Exit Countdown**, and **Step-Up Freeze** (locking unsafe input while keeping the underlying equipment link healthy), managed live from the Authorizer Session Console.
 
 ### Broker Every Operational Protocol
-Replace shared VPN jump boxes and ad-hoc tunnels with one audited control plane:
+Replace shared VPNs and ad-hoc tunnels with one audited control plane:
 - **SSH & SFTP:** Native encrypted SSH-2 & SFTP bastion with raw PTY TUI support, OpenSSH user-certificate client authentication, persisted AES-256-GCM Ed25519 host keys, strict pre-auth SHA-256 target host-key pinning, real-time command inspection, dynamic SFTP ACL enforcement, and quarantine archival with SHA-256 verification.
 - **Browser Remote Desktop (RDP & VNC):** Clientless HTML5 remote access via Apache Guacamole to Windows HMIs, engineering workstations, and operator consoles with server-side vault credential injection, wire clipboard/file filtering, and verified `.guac` replay downloads.
 - **Serial & Telnet Consoles:** Interactive SSRF-guarded bridge for legacy protective relays, serial terminal servers, and remote out-of-band substation or lift-station RTUs.
@@ -60,8 +66,8 @@ Replace shared VPN jump boxes and ad-hoc tunnels with one audited control plane:
 ### Strong Multifactor Identity, Full Enterprise Admin & Zero Standing Privilege
 - **Phishing-Resistant MFA:** Hardware FIDO2/WebAuthn passkeys and mobile authenticator TOTP codes with cross-node replay protection and self-service registration (`/account`).
 - **Pinned Enterprise Federation:** Native SSO and directory authentication over OIDC PKCE (strict `iss`/`aud`/`state` validation), SAML 2.0 XMLDSig, LDAPS, RADIUS Challenge-Response, and CAS using administrator-pinned trust anchors.
-- **Comprehensive Admin & Asset Hierarchy:** Full browser management for hierarchical `ltree` asset zones, vaulted credentials, users/roles/MFA resets, all 6 Policy ACL engines (Asset Permission, Login CIDR/UTC, Asset Access, Command Filter, Clipboard, File Transfer), and hot-reloadable SIEM/ITSM/KMS settings.
-- **4-Eyes JIT & Live Rotation:** Replaces static shared passwords with time-boxed dual-authorizer approvals (with live JIT expiry termination), 60-second single-use Vendor Passes, and target-first post-session credential rotation (Linux SSH, Active Directory LDAPS, Cisco IE/RuggedCom, Windows WinRM, PostgreSQL, MSSQL, MySQL, OpenBao).
+- **Comprehensive Admin & Asset Hierarchy:** Full browser management for hierarchical `ltree` asset zones, vaulted credentials, users/roles/MFA resets, all 6 Policy ACL engines (Asset Permission, Login CIDR/UTC, Asset Access, Command Filter, Clipboard, File Transfer), and SIEM/ITSM/KMS settings that apply without a restart.
+- **4-Eyes JIT & Live Rotation:** Replaces static shared passwords with time-boxed dual-authorizer approvals (browser sessions end at JIT expiry), single-use Vendor Passes with a set expiry, and target-first post-session credential rotation (Linux SSH, Active Directory LDAPS, Cisco IE/RuggedCom, PostgreSQL, MSSQL, OpenBao).
 
 ### Auditability, SIEM Streaming, ITSM & High Availability
 - **Advisory-Locked Audit Chain:** Cryptographically hash-chained, tamper-evident PostgreSQL ledger safe across concurrent control-plane and worker containers.
@@ -76,10 +82,10 @@ Replace shared VPN jump boxes and ad-hoc tunnels with one audited control plane:
 Navigation adapts automatically by operator role so engineers see workspaces they can act on, authorizers focus on live risk, auditors inspect provenance, and platform administrators manage full enterprise configuration directly in the browser:
 
 - **Operate:** Command Overview & Access-Path Topology, My Assets & Connection Launcher (SSH/SFTP, Browser RDP/VNC, Serial/Telnet, HTTPS Web Portals, Read-Only Historian SQL), Active JIT Requests & Vendor Passes, and AI Agents & Scoped Tokens.
-- **Approve & Monitor:** 4-Eyes Approval Queue, Live Authorizer Session Console (Observe & Warn, Dual Warning, Graceful Exit Countdown, Step-Up Freeze), Active Sessions & Live Playback.
+- **Approve & Monitor:** 4-Eyes Approval Queue, Live Authorizer Session Console (Observe & Warn, Dual Warning, Graceful Exit Countdown, Step-Up Freeze), Active Sessions & recording downloads.
 - **Govern:** Tamper-Evident Audit Chain, Cyber Digital Twin (CDT) Merkle Batches, Session Recording Archives & Semantic Transcript Search, Compliance Evidence Exports, Change Tickets & Break-Glass Bypass.
-- **Administer:** Asset Hierarchy & Zone Topology (`/admin/assets`), Vault Credentials & Target-First Rotation (`/admin/vault`), Users, Roles & MFA Resets (`/admin/users`), Enterprise Identity Providers & 6-Engine Policy ACLs (`/admin/identity`), and Runtime Settings, SIEM/ITSM, Sector Packs & Custom TLS Trust Store (`/admin/settings`).
-- **Self-Service & First-Boot Setup:** Dedicated `/account` security hub (hardware passkeys, TOTP enrollment, active token revocation) and guided `/setup` installation wizard that configures bootstrap administration, organizational naming, TLS trust, and initial sector packs on clean deployments while auto-completing seamlessly on existing upgrades.
+- **Administer:** Asset Hierarchy & Zone Topology (`/admin/assets`), Vault Credentials & Target-First Rotation (`/admin/vault`), Users, Roles & MFA Resets (`/admin/users`), Enterprise Identity Providers & 6-Engine Policy ACLs (`/admin/identity`), and Runtime Settings, SIEM/ITSM, Sector Packs & CA certificate upload (`/admin/settings`).
+- **Self-Service & First-Run Setup:** Dedicated `/account` security hub (hardware passkeys, TOTP enrollment, token sign-out) and first-run setup for bootstrap administration, organizational naming, and initial sector packs.
 
 ---
 
@@ -89,12 +95,12 @@ Navigation adapts automatically by operator role so engineers see workspaces the
 | :--- | :--- |
 | **Control Plane & UI** | Asynchronous FastAPI service and Next.js operator console built with TypeScript, Tailwind CSS, and React Flow topology mapping under Apache-2.0 licensing |
 | **Identity & MFA** | Phishing-resistant FIDO2/WebAuthn passkeys, TOTP MFA with replay protection, and pinned OIDC PKCE, SAML XMLDSig, LDAPS, RADIUS, and CAS federation |
-| **Vault & Cryptography** | Envelope encryption and OpenBao integration with automated target-first rotation for SSH, AD LDAPS, Cisco IE/RuggedCom, Windows WinRM, PostgreSQL, MSSQL, and MySQL |
+| **Vault & Cryptography** | Envelope encryption and OpenBao integration with automated target-first rotation for SSH, AD LDAPS, Cisco IE/RuggedCom, PostgreSQL, MSSQL, OpenBao, and SSH CA |
 | **Database & Search** | Transactional PostgreSQL with `ltree` asset zone hierarchies, `pgvector` HNSW transcript embeddings, Qwen3 local embedding inference, and Valkey ephemeral locks/tokens |
 | **Encrypted Storage** | Encrypted session archive storage on PostgreSQL / SeaweedFS S3-compatible object storage with SHA-256 verification and Asciinema / Guacamole replay streaming |
 | **Protocol Gateways** | Native SSH-2/SFTP bastion (raw PTY TUI, OpenSSH user CA certs, SHA-256 host pinning), Apache Guacamole RDP/VNC, Serial/Telnet bridge, SSRF-hardened HTTPS proxy, and masked Historian SQL |
 | **Observability & HA** | Non-blocking SIEM streaming (OCSF/CEF/LEEF), OpenTelemetry spans, signed CDT Merkle batches, and 2-node Active-Passive streaming replication with Keepalived failover |
-| **Security & Supply Chain** | Rootless production containers, dropped Linux capabilities, `no-new-privileges`, SSRF/CSRF/injection guards, pinned digests/tags, and verified CycloneDX zero-copyleft SBOM gating |
+| **Security & Supply Chain** | Rootless production containers, dropped Linux capabilities, `no-new-privileges`, SSRF/CSRF/injection guards, pinned tags, and verified CycloneDX zero-copyleft SBOM gating |
 
 ---
 
