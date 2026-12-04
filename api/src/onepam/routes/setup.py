@@ -185,6 +185,9 @@ async def initialize_setup(
     state.settings.sector_pack = pack.id
     state.settings.ot_zones = list(pack.safe_mode_zones)
     state.asset_store.apply_sector_pack(pack)
+    # Persist the pack's zone nodes and baseline assets now, so assets created under
+    # them right after activation satisfy the pam_assets -> pam_asset_nodes key.
+    await state.asset_store.ensure_schema_and_seed()
     state.graph_engine.configure_sector_zones(
         high_risk_zones=pack.high_risk_zones,
         approval_zone_prefixes=pack.approval_zone_prefixes,

@@ -192,6 +192,14 @@ class AirlockSettings(BaseSettings):
             raise ValueError(f"Unsupported locales: {invalid}")
         return value
 
+    @field_validator("sandbox_fallback_enabled", mode="before")
+    @classmethod
+    def empty_string_is_unset(cls, value: Any) -> Any:
+        """Treat an empty env value as unset (compose passes ``${VAR:-}`` as ``""``)."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("allowed_hosts", "cors_origins", mode="before")
     @classmethod
     def parse_string_list(cls, value: Any) -> Any:

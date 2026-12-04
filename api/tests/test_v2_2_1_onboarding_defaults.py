@@ -510,3 +510,33 @@ def test_alembic_0011_revision_and_ddl() -> None:
     assert "pam_runtime_state" in joined
     assert "WHERE EXISTS (SELECT 1 FROM pam_users)" in joined
     assert "'upgrade'" in joined
+
+
+def test_empty_sandbox_fallback_env_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ssh-gateway compose service passes ``AIRLOCK_SANDBOX_FALLBACK_ENABLED=""``."""
+    monkeypatch.setenv("AIRLOCK_SANDBOX_FALLBACK_ENABLED", "")
+    assert AirlockSettings().sandbox_fallback_enabled is None
+
+
+def test_pack_activation_persists_pack_nodes() -> None:
+    """Assets created right after a pack change must find the pack's nodes in PostgreSQL."""
+    cfg = _settings(auth_enforced=False)
+    app = _app(cfg)
+    with TestClient(app) as client:
+        store = app.state.airlock.asset_store
+        with patch.object(store, "ensure_schema_and_seed", new=AsyncMock()) as persist:
+            resp = client.post("/api/v1/packs/activate", json={"pack_id": "electric_coop"})
+            assert resp.status_code == 200, resp.text
+            persist.assert_awaited_once()
+            persist.reset_mock()
+            init = client.post(
+                "/api/v1/setup/initialize",
+                headers={"X-Airlock-Bootstrap-Token": BOOT_TOKEN},
+                json={
+                    "organization_name": "Grid Co-op",
+                    "public_url": "https://pam.grid.example",
+                    "sector_pack": "water_utility",
+                },
+            )
+            assert init.status_code == 200, init.text
+            persist.assert_awaited_once()

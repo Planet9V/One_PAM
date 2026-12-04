@@ -3,13 +3,17 @@ FROM python:3.14-slim-trixie AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.8.22 /uv /usr/local/bin/uv
 
 WORKDIR /app
-COPY api/pyproject.toml api/alembic.ini ./
+COPY api/pyproject.toml api/uv.lock api/alembic.ini ./
 COPY api/alembic ./alembic
 COPY api/src ./src
 COPY api/app.py ./
 
+# Install the locked dependency set (uv.lock), then the project without re-resolving.
+# An unpinned install picked up newer fastapi/opentelemetry releases that crash at startup.
 RUN uv venv /opt/venv \
-    && VIRTUAL_ENV=/opt/venv uv pip install --no-cache .
+    && uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt \
+    && VIRTUAL_ENV=/opt/venv uv pip install --no-cache -r /tmp/requirements.txt \
+    && VIRTUAL_ENV=/opt/venv uv pip install --no-cache --no-deps .
 
 FROM python:3.14-slim-trixie AS runtime
 
