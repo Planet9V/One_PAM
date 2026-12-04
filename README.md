@@ -10,7 +10,7 @@ Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access acr
 
 ## What's New in v2.2 (Enterprise Admin Console, First-Run Setup & Full CLI Parity)
 
-- **Full Persona-Segmented Admin Console & First-Run Setup:** Dedicated administration routes (`/admin/assets`, `/admin/vault`, `/admin/users`, `/admin/identity`, `/admin/settings`), a first-run setup page, and RBAC-filtered navigation across **Operate**, **Approve & Monitor**, **Govern**, **Administer**, and self-service **Account** (`/account`) security controls.
+- **Full Persona-Segmented Admin Console & First-Boot Setup Wizard (`/setup`):** Dedicated administration routes (`/admin/assets`, `/admin/vault`, `/admin/users`, `/admin/identity`, `/admin/settings`), guided first-run deployment wizard (open on a fresh install until setup is recorded; existing installs count as set up on upgrade; see [Default Accounts & First Run](#default-accounts--first-run)), and RBAC-filtered navigation across **Operate**, **Approve & Monitor**, **Govern**, **Administer**, and self-service **Account** (`/account`) security controls.
 - **Runtime Control & CA Certificate Upload:** Database-backed encrypted control-plane settings (`SIEM`, `ITSM`, external KMS/vault, LLM & embedding endpoints, OpenTelemetry, login rate limits) that apply without container restarts (the HTTPS allowlist and some gateways still need one), alongside CA certificate upload (not yet applied to outbound TLS), live host-key/SSH-CA rotation, and real-time platform diagnostics.
 - **Native SSH/SFTP CLI Parity:** Interactive raw PTY forwarding for TUI tools (`vi`, `top`, `Ctrl+C`) with real-time Sentinel inspection, dynamic upstream SFTP pass-through honoring `FileTransferACL`, OpenSSH user-certificate client authentication, Asciinema `.cast` session recording + semantic search indexing, and persisted AES-256-GCM Ed25519 host keys and SSH User CA keys.
 - **Read-Only Historian SQL & Sandboxed HTTPS OT Proxies:** Live query brokering across PostgreSQL/TimescaleDB, AVEVA PI Web API, and MSSQL with outer row-limit bounding, SQL differential guards, and automatic sensitive-column masking, paired with SSRF-hardened, CSP-sandboxed reverse proxying for OT web consoles.
@@ -130,7 +130,7 @@ Navigation adapts automatically by operator role so engineers see workspaces the
    docker compose -f docker/docker-compose.yml --env-file docker/.env up -d --build
    ```
    Optional deployment profiles add background credential rotation & semantic search indexing (`--profile ops`), browser RDP/VNC (`--profile rdp`), TLS ingress (`--profile tls`), SeaweedFS S3 (`--profile storage`), standalone native SSH bastion (`--profile gateway`), or OpenBao KMS (`--profile vault`).
-3. Open the Airlock Command Center:
+3. Open the Airlock Command Center, or `/setup` on a fresh install (see [Default Accounts & First Run](#default-accounts--first-run) for the default sign-in):
    - **Web Console:** `http://localhost:4600`
 
 ### 2. Fail-Closed Production Deployment
@@ -149,6 +149,40 @@ Run the live protocol verification matrix, isolated 2-node Active-Passive HA fai
 - **Isolated 2-Node HA Failover Drill:** `bash scripts/verify_ha_failover_drill.sh`
 - **Reset Lab & Demo State:** `bash scripts/reset_demo_scenario.sh`
 - **CycloneDX SBOM & Zero-Copyleft License Gate:** `python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --check`
+
+---
+
+## Default Accounts & First Run
+
+Every new install starts with one documented administrator account, created from the install settings the first time the API starts on an empty database. Demo personas exist only when the demo switch is on.
+
+| User | Role | Default password | Where to change it | Created when |
+|---|---|---|---|---|
+| `admin` (`AIRLOCK_BOOTSTRAP_ADMIN_USERNAME`) | SystemAdmin, all zones | `AirlockAdmin!2026` (`AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD`) | Setup wizard (`/setup`), or My Account (`/account`) after sign-in | Every install, once, when `pam_users` is empty |
+| `elena` | Approver, zones `ot-scada` and `eu-prod` | `OTLead!2026` (`AIRLOCK_DEMO_USER_PASSWORD`) | Admin > Users (`/admin/users`) | Only with `AIRLOCK_SEED_DEMO_USERS=true`, once per database |
+
+- **Bootstrap token:** `AIRLOCK_BOOTSTRAP_TOKEN` (development default `airlock-bootstrap-token-dev`) unlocks the setup wizard until first-run setup is recorded.
+- **Demo switch:** `AIRLOCK_SEED_DEMO_USERS` is `true` in `docker/docker-compose.yml` (development, and the lab overlay that runs on top of it) and `false` in `docker/docker-compose.prod.yml`. With `AIRLOCK_PRODUCTION_MODE=true` the API refuses to start if it is `true`, if the admin password is the default above, or if the bootstrap token is the default.
+- **Forced change:** while the admin still uses the default password, sign-in sends it to the password form on `/account` first.
+- **Deleting stays deleted:** the admin is created only on an empty database and demo personas only once, so a renamed or removed account does not come back on restart.
+- **Upgrading from v2.2.0:** v2.2.0 created `elena` with the published password on every install, production included. After the upgrade, with the demo switch off, that account can no longer sign in with `OTLead!2026` and the API logs a warning at startup. Delete it in Admin > Users, or set it a new password there to keep it. An install that already had users counts as set up, so the wizard stays closed.
+
+### First run
+
+1. Start the stack (Quick Start above). For production, set `AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD` (12 characters or more, with upper and lower case, a digit and a symbol) and `AIRLOCK_BOOTSTRAP_TOKEN` (16 characters or more) in `docker/.env` first.
+2. Choose a path. Both end with setup recorded as complete; after that `POST /api/v1/setup/initialize` answers `409`.
+   - **Guided install (web):** open `http://localhost:4600/setup`. Enter the bootstrap token, keep or change the admin username, set a new admin password (or choose "Keep the Current Password"), the organization name, the public URL and the sector pack, and optionally generate the TOTP QR. Submit, then sign in at `/login`.
+   - **Headless install (scripted):** the admin from the install settings can sign in straight away. Record setup without changing its password:
+     ```bash
+     curl -fsS -X POST http://localhost:8600/api/v1/setup/initialize \
+       -H "Content-Type: application/json" \
+       -H "X-Airlock-Bootstrap-Token: $AIRLOCK_BOOTSTRAP_TOKEN" \
+       -d '{"organization_name": "Example Co-op", "public_url": "https://airlock.example.org", "sector_pack": "electric_coop"}'
+     ```
+     Add `"admin_password": "..."` to set a new password in the same call.
+3. Sign in as the admin. If it still uses the default password, set a new one on `/account`.
+4. On `/account`, turn on the 6-digit authenticator (scan the QR from the wizard or generate one, then enter a code) and register a passkey.
+5. Connect your identity provider in Admin > Identity (`/admin/identity`), add assets in Admin > Assets (`/admin/assets`) and their privileged accounts in Admin > Vault (`/admin/vault`). The sector pack can be changed later in Sector Packs (`/packs`).
 
 ---
 

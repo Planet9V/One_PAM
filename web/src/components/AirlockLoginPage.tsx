@@ -22,7 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
-import { useMetaQuery } from "@/hooks/useAirlockQueries";
+import { useMetaQuery, useSetupStatusQuery } from "@/hooks/useAirlockQueries";
 import { authenticateWithBrowserPasskey } from "@/lib/passkey";
 import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
@@ -36,6 +36,8 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const { signIn, refreshPrincipal, mfaStepUpRequired } = useAuth();
   const metaQuery = useMetaQuery();
   const meta = metaQuery.data ?? null;
+  const setupStatusQuery = useSetupStatusQuery();
+  const setupPending = setupStatusQuery.data?.setup_complete === false;
 
   const [authMode, setAuthMode] = useState<AuthMode>("local");
   const [username, setUsername] = useState("admin");
@@ -125,6 +127,11 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
     try {
       const res = await signIn(username.trim(), password, totpCode.trim() || undefined);
       if (!res.mfa_required) {
+        if (res.password_change_required) {
+          // Default password still in use: send the user to the password form first.
+          window.location.assign("/account?change-password=1");
+          return;
+        }
         onAuthenticated?.();
       }
     } catch (err) {
@@ -388,6 +395,19 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                   </Button>
                 ))}
               </div>
+
+              {setupPending && (
+                <Alert variant="info">
+                  <AlertDescription>
+                    This install has not finished first-run setup.{" "}
+                    <a href="/setup" className="font-semibold underline">
+                      Open the setup wizard
+                    </a>{" "}
+                    with the bootstrap token, or sign in with the default administrator account
+                    from the README.
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {mfaStepUpRequired && authMode === "local" && (
                 <Alert>

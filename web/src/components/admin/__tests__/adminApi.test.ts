@@ -126,6 +126,21 @@ describe("Airlock v2.2.0 Admin & Operator API Contracts", () => {
     expect(mockFetch.mock.calls[1][1].headers["X-Airlock-Bootstrap-Token"]).toBe("boot-token-123");
   });
 
+  it("sends a headless setup initialize without admin_password", async () => {
+    const mockFetch = mockOkJson({ setup_complete: true, admin_username: "admin" });
+    await initializeSetup(
+      {
+        admin_username: "admin",
+        organization_name: "Eigenia Grid",
+        public_url: "https://airlock.grid",
+      },
+      "boot-token-123"
+    );
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+    expect(body.admin_username).toBe("admin");
+    expect("admin_password" in body).toBe(false);
+  });
+
   it("calls admin settings, CA certs, diagnostics, and SSH rotation endpoints", async () => {
     const mockFetch = mockOkJson({});
     await fetchAdminSettings();

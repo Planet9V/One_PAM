@@ -135,6 +135,8 @@ async def decide_jit_request(
     principal: PrincipalDep,
 ) -> JITRequestOut:
     """Apply an approval (handling dual-control 4-eyes), denial, or instant revocation."""
+    if not payload.approver:
+        payload = payload.model_copy(update={"approver": principal.username})
     if principal.authenticated and not has_permission(principal.role, "*"):
         if payload.approver != principal.username:
             raise HTTPException(

@@ -64,6 +64,7 @@ class LoginResponse(BaseModel):
     username: str
     role: str
     mfa_required: bool = False
+    password_change_required: bool = False
 
 
 class TOTPEnrollRequest(BaseModel):
@@ -143,6 +144,7 @@ class MeOut(Principal):
     """Caller identity enriched with resolved RBAC permission strings for UI filtering."""
 
     permissions: list[str] = Field(default_factory=list)
+    password_change_required: bool = False
 
 
 class UserCreateIn(BaseModel):
@@ -372,14 +374,23 @@ async def login_local(
         username=user.username,
         role=user.role,
         mfa_required=False,
+        password_change_required=user.must_change_password,
     )
 
 
 @router.get("/me", response_model=MeOut)
-async def get_me(principal: PrincipalDep) -> MeOut:
+async def get_me(principal: PrincipalDep, state: StateDep) -> MeOut:
     """Return the active caller principal, zone scopes, and resolved permissions."""
     perms = sorted(ROLE_PERMISSIONS.get(principal.role, frozenset()))
-    return MeOut(**principal.model_dump(), permissions=perms)
+    change_required = False
+    if principal.authenticated:
+        user = await state.auth_store.get_user(principal.username)
+        change_required = bool(user is not None and user.must_change_password)
+    return MeOut(
+        **principal.model_dump(),
+        permissions=perms,
+        password_change_required=change_required,
+    )
 
 
 @router.get(
@@ -602,12 +613,15 @@ async def enroll_phone_authenticator(
         crypto=state.crypto,
         issuer=state.settings.brand_name,
     )
-    await state.auth_store.save_totp_enrollment(
-        username=payload.username,
-        encrypted_secret=bundle.encrypted_secret,
-        recovery_hashes=bundle.recovery_code_hashes,
-        enabled=False,
-    )
+    try:
+        await state.auth_store.save_totp_enrollment(
+            username=payload.username,
+            encrypted_secret=bundle.encrypted_secret,
+            recovery_hashes=bundle.recovery_code_hashes,
+            enabled=False,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return TOTPEnrollOut(
         username=bundle.username,
         issuer=bundle.issuer,

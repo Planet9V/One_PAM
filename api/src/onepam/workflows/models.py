@@ -55,5 +55,10 @@ class JITRequestOut(BaseModel):
 class JITDecisionIn(BaseModel):
     """1-click Slack/Teams/UI approval, denial, or emergency revocation."""
 
-    approver: str = Field(default="elena", min_length=1, max_length=64)
+    approver: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description="Defaults to the signed-in user when omitted.",
+    )
     decision: Literal["approve", "deny", "revoke"]

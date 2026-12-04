@@ -65,6 +65,7 @@ Open three browser tabs in advance:
    ```
 4. Show the request entering **`pending`** state (`approvals_required: 2`) and dispatching a signed ChatOps webhook card (`#ot-security-soc`).
 5. Apply **Approver 1** (`elena`) and **Approver 2** (`nadia`) via `POST /api/v1/jit/requests/{request_id}/decide`, noting that a single approver cannot self-satisfy 4-eyes control:
+   - `elena` is a demo persona: it exists only on a stack started with `AIRLOCK_SEED_DEMO_USERS=true` (the default in `docker/docker-compose.yml`, never in production). See README "Default Accounts & First Run" for its password. With authentication enforced, each approver signs in and sends the decision as themselves; `approver` defaults to the signed-in user.
    - After Approver 1: status remains `pending` (`1/2` recorded).
    - After Approver 2: status transitions to **`approved`** with a strict 30-minute expiry (`expires_at`).
 6. Issue a **Single-Use Token** (`POST /api/v1/single-use/issue` with `mode="connection_token"` or `mode="break_glass_rotate"`), or a 60-second **Vendor Share Link** (`POST /api/v1/single-use/shares`). Highlight that the token is consumed atomically (`POST /api/v1/single-use/consume`) and any second replay returns HTTP `410 Gone`.
