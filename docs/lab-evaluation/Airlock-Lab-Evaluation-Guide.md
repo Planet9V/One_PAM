@@ -1,239 +1,224 @@
-# Eigenia Airlock v2.1.0 — Hands-On OT & CISO Lab Evaluation Guide (60-Minute Protocol)
+# Eigenia Airlock v2.2.0: Hands-On OT and CISO Lab Evaluation Guide (60 minutes)
 
-**Target Audience:** OT Controls Engineers, Substation Automation Engineers, CISOs, Security Architects, Partner Integrators  
-**Duration:** 60 Minutes (10 Structured Scenarios + Pass/Fail Scorecard)  
-**Platform:** Eigenia Airlock v2.1.0 (Apache-2.0 Core · Zero GPLv3/AGPL/SSPL)
+**For:** OT controls engineers, substation automation engineers, CISOs, security architects, partner integrators
+**Duration:** 60 minutes, 10 timed scenarios and a pass/fail scorecard
+**Release:** Eigenia Airlock v2.2.0 (tag `v2.2.0`, commit `d142968`), Apache-2.0, no GPLv3, AGPL or SSPL components
+
+What changed from the v2.1.0 guide: targets are now registered in the v2.2 admin console instead of relying on the sector pack's example addresses; sign-in is enforced so the role checks are real; the native SSH gateway runs on its own profile (port 2224); the SSH scenario covers the v2.2 raw terminal, `.cast` recording and SFTP pass-through; the live authorizer console, per-account rotation, recording downloads and diagnostics are exercised. Browser RDP/VNC is an optional add-on because the lab kit has no Windows or VNC target.
 
 ---
 
-## 1. Lab Architecture & Prerequisites
+## 1. Lab architecture and prerequisites
 
-The turnkey evaluation lab runs on a **single Linux VM (4 vCPU, 16 GB RAM, 100 GB SSD/NVMe)** using the base control plane (`docker/docker-compose.yml`) combined with the non-intrusive simulator overlay (`docker/docker-compose.lab.yml`):
+One Linux VM (4 vCPU, 16 GB RAM, 100 GB SSD; sizing guidance for the lab, not a measured minimum) runs the control plane (`docker/docker-compose.yml`) with the simulator overlay (`docker/docker-compose.lab.yml`). No production asset is touched.
 
 ```text
-  Operator Browser / CLI ──► Eigenia Airlock Control Plane (16 GB Single-VM)
-                             ├── Web Console (:4600) & FastAPI Control Plane (:8600)
-                             ├── Native asyncssh SSH/SFTP Bastion (:2222 / :2224)
-                             ├── PostgreSQL 18 (pgvector, ltree, audit_events) + Valkey 8
-                             └── Apache-2.0 guacd (:4822) + Active 3-Tier AI Sentinel
-                                       │
-          ┌────────────────────────────┼────────────────────────────┬────────────────────────┐
-          ▼                            ▼                            ▼                        ▼
-  lab-substation-rtac          lab-serial-relay             lab-historian-pg         lab-hmi-portal
-   OpenSSH (:2225)           RFC 2217 SEL-451 (:2217)       PG18 10k Tags (:5439)    HTTP HMI (:8088)
+  Evaluator browser and CLI ──► Eigenia Airlock control plane (one VM)
+                                ├── Web console :4600 · API :8600
+                                ├── Native SSH/SFTP gateway :2224 (--profile gateway)
+                                ├── Rotator and embedder workers (--profile ops)
+                                └── PostgreSQL 18 (pgvector, ltree) · Valkey 8 · Sentinel
+                                          │
+      ┌───────────────────────────┬───────┴──────────────────┬──────────────────────┐
+      ▼                           ▼                          ▼                      ▼
+ lab-substation-rtac        lab-serial-relay           lab-historian-pg        lab-hmi-portal
+ OpenSSH :2225 (2222 in)    RFC 2217 relay :2217       PG18, 10k tags :5439    HTTP HMI :8088 (8080 in)
 ```
 
-### Default Lab Port Map
-| Service / Target | Container / Engine | Host Port | Protocol / Purpose |
+### Port map
+
+| Service | Container | Host port | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Web Console** | `onepam-web` (Next.js 16) | `4600` | HTTP UI (`/graph`, `/workflows`, `/workspace`, `/packs`, `/sentinel`) |
-| **Control Plane API** | `onepam-api` (FastAPI / Python 3.14) | `8600` | REST API (`/api/v1/*`), WebSockets (`/ws/terminal/*`, `/ws/serial/*`, `/ws/rdp/*`) |
-| **Native SSH/SFTP Bastion** | `onepam-api` / `onepam-ssh-gateway` (`asyncssh`) | `2222` / `2224` | Wire SSH proxying + SFTP SHA-256 quarantine (`2222` on API prod, `2224` on `--profile gateway`) |
-| **Lab RTAC Target** | `lab-substation-rtac` (`demo-target.Dockerfile`) | `2225` | Synthetic Linux/RTAC SSH target (`airlock-ops` / `DemoTarget!2026`) |
-| **Lab Serial Relay** | `lab-serial-relay` (`serial_relay_sim.py`) | `2217` | TCP / Telnet RFC 2217 SEL-451 protective relay simulator |
-| **Lab Historian PG18** | `lab-historian-pg` (`pgvector/pgvector:pg18`) | `5439` | External Historian (`substation_tags` 10k rows + `operator_sessions`) |
-| **Lab HMI Portal** | `lab-hmi-portal` (`hmi_portal_sim.py`) | `8088` | HTTP OT portal (`GET /api/status`, `POST /api/setpoint`) |
+| Web console | `onepam-web` | `4600` | `/`, `/workspace`, `/approvals`, `/audits`, `/account`, `/admin/*`, `/setup` |
+| Control plane API | `onepam-api` | `8600` | REST `/api/v1/*`, WebSockets `/ws/terminal/*`, `/ws/serial/*`, `/ws/rdp/*` |
+| Native SSH/SFTP gateway | `onepam-ssh-gateway` | `2224` | `--profile gateway`. Port `2222` is published only by `docker-compose.prod.yml` |
+| Lab RTAC | `lab-substation-rtac` | `2225` | OpenSSH target, user `airlock-ops`, lab password `DemoTarget!2026` |
+| Lab serial relay | `lab-serial-relay` | `2217` | Telnet RFC 2217 relay simulator (`ID`, `STA`, `STATUS`, `SETTINGS`, `TRIP`) |
+| Lab historian | `lab-historian-pg` | `5439` | `substation_tags` (10,000 rows) and `operator_sessions` |
+| Lab HMI | `lab-hmi-portal` | `8088` | `GET /api/status`, `POST /api/setpoint` |
 
 ### Prerequisites
-- Docker Engine 24+ and Docker Compose v2 (`docker compose version`)
-- Python 3.14+ (or `uv`) and OpenSSH client (`ssh`, `sftp`, `curl`, `jq`)
-- Environment file initialized from template:
-  ```bash
-  cd /Users/jim/One_PAM
-  cp -n docker/.env.example docker/.env
-  ```
+
+- Docker Engine 24+ and Compose v2; `ssh`, `sftp`, `ssh-keygen`, `curl`, `jq`; Python 3.14+ or `uv`.
+- In `docker/.env` (copied from `docker/.env.example`): a 32-byte base64 `AIRLOCK_MASTER_KEY`, your own `AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD` (12+ characters, upper, lower, digit, symbol) and **`AIRLOCK_AUTH_ENFORCED=true`**. The development default is `false`, which turns every caller into an administrator and makes the role checks meaningless.
+- Lab passwords in this guide are the simulators' published defaults. Never reuse them.
+
+Helper used below (run once per shell):
+
+```bash
+export AL=http://127.0.0.1:8600
+TOKEN=$(curl -fsS -X POST $AL/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d "{\"username\":\"admin\",\"password\":\"$AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD\"}" | jq -r .access_token)
+api() { curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$@"; }
+```
 
 ---
 
-## 2. 60-Minute Hands-On Evaluation Protocol (10 Scenarios)
+## 2. The 60-minute protocol
 
-### Scenario 1 (Min 0–6): Deployment & CycloneDX 1.6 SBOM License Gate
-**Objective:** Verify zero-bloat deployment and automated supply-chain compliance with zero GPLv3/AGPL/SSPL dependencies.
+### Scenario 1 (min 0 to 6): Deploy, SBOM gate, health and diagnostics
 
-1. Run the CycloneDX 1.6 SBOM & license policy gate:
+1. Run the license gate, then start the stack, the simulators and the gateway and ops profiles:
    ```bash
-   python3 /Users/jim/One_PAM/scripts/generate_sbom_and_check_licenses.py \
-     --repo-root /Users/jim/One_PAM --output /tmp/airlock-sbom.json --check
+   python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --output /tmp/airlock-sbom.json --check
+   docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env \
+     --profile gateway --profile ops up -d --build
    ```
-2. Validate and launch the full control plane + 4 lab simulators:
+2. Check health, setup state and diagnostics:
    ```bash
-   docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env up -d --build
+   curl -fsS $AL/api/health | jq '.status'
+   curl -fsS $AL/api/v1/setup/status | jq '{setup_complete, checks}'
+   api $AL/api/v1/admin/diagnostics | jq '{version, sbom_components, sbom_violations, ssh_host_fingerprint, ha}'
    ```
-3. Verify control plane readiness and gateway posture:
+
+**Pass:** the gate prints `54 components, 0 violations`; health is `ok`; diagnostics report `version: "2.2.0"` and an SSH host fingerprint. `setup_complete` is `true` because the stack seeds the bootstrap administrator on start; the `/setup` wizard only runs against an empty user table, so it is not part of this lab.
+
+### Scenario 2 (min 6 to 12): Identity, MFA and roles
+
+1. At `/admin/users`, create `auditor1` with role `ReadOnly`. Then open the seeded demo approver `elena` and set a new password and the `ReadOnly` role. Do not delete it: v2.2.0 re-creates a deleted `elena` with its built-in password on the next start.
+2. Sign in as `auditor1` and try two privileged calls:
    ```bash
-   curl -fsS http://127.0.0.1:8600/api/health
-   curl -fsS http://127.0.0.1:8600/api/v1/gateways/status
+   RO=$(curl -fsS -X POST $AL/api/v1/auth/login -H 'Content-Type: application/json' \
+     -d '{"username":"auditor1","password":"<auditor1 password>"}' | jq -r .access_token)
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST $AL/api/v1/packs/activate \
+     -H "Authorization: Bearer $RO" -H 'Content-Type: application/json' -d '{"pack_id":"water_utility"}'
+   curl -s -o /dev/null -w '%{http_code}\n' "$AL/api/v1/audits/export?framework=NIS2" -H "Authorization: Bearer $RO"
    ```
-**Pass Criteria:** SBOM reports `0 violations`; `/api/health` returns `"status": "ok"` (`postgres.healthy=true`, `pgvector=true`, `redis.healthy=true`); `/api/v1/gateways/status` confirms `"koko_retired": true` and `"license_posture": "Apache-2.0"`.
+3. Enroll TOTP for `auditor1` (`POST /api/v1/auth/totp/enroll`, then `/verify`) and send the same code twice inside one 30-second window. Keep MFA off `admin` for this lab: the helper above sends no `totp_code`.
+4. At `/account`, register a passkey on your own device, then delete it.
+5. As `admin`, reset `auditor1`'s MFA at `/admin/users` (`POST /api/v1/auth/users/auditor1/reset-mfa`).
+
+**Pass:** both ReadOnly calls `403`; the replayed TOTP code `401`; user create, update and MFA reset each appear in `/audits`.
+
+### Scenario 3 (min 12 to 16): Sector packs
+
+Switch packs before you register lab targets: activating a pack replaces the asset list in the console.
+
+```bash
+for P in critical_manufacturing water_utility default_ci electric_coop; do
+  api -X POST $AL/api/v1/packs/activate -d "{\"pack_id\":\"$P\"}" | jq -r '.id // .pack_id // .status'
+done
+```
+
+**Pass:** each call returns `200`; the asset tree, graph and Sentinel rules change with the pack; `SECTOR_PACK_ACTIVATED` is in the audit ledger. Finish on `electric_coop`.
+
+### Scenario 4 (min 16 to 24): Register the lab targets in the admin console (new in 2.2)
+
+Use `/admin/vault` and `/admin/assets`, or the API calls below. They mirror what `scripts/verify_p5_live_matrix.py` builds.
+
+1. Pin the RTAC host key: `ssh-keyscan -p 2225 127.0.0.1 2>/dev/null | ssh-keygen -lf - -E sha256` and copy the `SHA256:...` value.
+2. Vault the credentials (the historian DSN is a vaulted secret):
+   ```bash
+   api -X POST $AL/api/v1/vault/accounts -d '{"asset_id":"ast:lab-rtac","username":"root","secret":"DemoTarget!2026"}' | jq -r .id   # ROOT_ID
+   api -X POST $AL/api/v1/vault/accounts -d '{"asset_id":"ast:lab-rtac","username":"airlock-ops","secret":"DemoTarget!2026"}' | jq -r .id   # OPS_ID
+   api -X POST $AL/api/v1/vault/accounts -d '{"asset_id":"ast:lab-historian","username":"historian","secret":"postgresql://historian:Historian!2026@lab-historian-pg:5432/historian"}' | jq -r .id   # DSN_ID
+   ```
+3. Register four assets (same schema for each; values below):
+
+   | `id` | `address` | `zone` | Key fields |
+   | :--- | :--- | :--- | :--- |
+   | `ast:lab-rtac` | `lab-substation-rtac:2222` | `ot-substation` | `protocols ["SSH/SFTP"]`, `ssh_host_key_fingerprint` from step 1, `rotation_protocol "linux_ssh"`, `rotation_meta {"reconciler_account_id":"<ROOT_ID>","reconciler_username":"root"}` |
+   | `ast:lab-relay` | `lab-serial-relay:2217` | `ot-substation` | `serial_host "lab-serial-relay"`, `serial_port 2217` |
+   | `ast:lab-historian` | `lab-historian-pg:5432` | `ot-ems` | `historian_engine "postgres"`, `historian_dsn_ref "<DSN_ID>"` |
+   | `ast:lab-sis` | `lab-hmi-portal:8080` | `ot-dmz` | `http_url "http://lab-hmi-portal:8080"`, `read_only true` |
+
+   ```bash
+   api -X POST $AL/api/v1/assets -d '{"id":"ast:lab-rtac","node_id":"node-substation","name":"Lab RTAC",
+     "address":"lab-substation-rtac:2222","zone":"ot-substation","gateway":"airlock-native-gw",
+     "protocols":["SSH/SFTP"],"platform":"Linux/RTAC","criticality":95,
+     "ssh_host_key_fingerprint":"SHA256:<pinned>","rotation_protocol":"linux_ssh",
+     "rotation_meta":{"reconciler_account_id":"<ROOT_ID>","reconciler_username":"root"}}'
+   ```
+4. Restart the standalone gateway so it loads the new assets: `docker compose ... restart ssh-gateway`.
+
+**Pass:** the four assets show in `/admin/assets` and in the graph; `GET /api/v1/assets/ast:lab-rtac/connect-profile` lists its protocols and vaulted accounts without secrets; `GET /api/v1/assets` shows the pinned fingerprint; secrets are never shown in the console.
+
+### Scenario 5 (min 24 to 31): CLI SSH and SFTP: raw terminal, recording, quarantine (updated in 2.2)
+
+1. Connect through the gateway with your Airlock password: `ssh -p 2224 admin+ast:lab-rtac@127.0.0.1`.
+2. Run `top`, quit with `q`; open `vi`, type, leave with `:q!`; start `sleep 30` and stop it with `Ctrl+C`. Then type `rm -rf /tmp/x` and `rtac_reset`.
+3. Upload a relay file and a blocked file:
+   ```bash
+   printf '<SCL><Header id="SEL-451-LAB"/></SCL>\n' > /tmp/lab.cid; printf 'MZ' > /tmp/lab.exe
+   sftp -P 2224 admin+ast:lab-rtac@127.0.0.1 <<< $'put /tmp/lab.cid /tmp/lab.cid\nput /tmp/lab.exe /tmp/lab.exe'
+   ```
+4. Find and download the recording: `api $AL/api/v1/storage/files | jq -r '.[].object_key' | grep '\.cast$'`, then `GET /api/v1/storage/files/<key>/download`.
+
+**Pass:** full-screen tools and `Ctrl+C` work; the risky commands are held with a Sentinel message; `lab.cid` reaches the RTAC and is logged with its SHA-256 (`SFTP_FILE_QUARANTINED`); `lab.exe` is refused (`SFTP_TRANSFER_BLOCKED`); the `.cast` downloads and replays.
+*Optional:* sign in with an OpenSSH user certificate issued by the Airlock SSH CA instead of a password.
+
+### Scenario 6 (min 31 to 37): Browser terminal, soft exit and the live authorizer console
+
+1. Open `/workspace`, connect to `ast:lab-rtac`, run `cd /tmp` then `pwd`.
+2. Type `breaker_trip`, then `rtac_reset`.
+3. In a second window, open `/approvals` as admin. The session is listed (`GET /api/v1/sessions/active`). Press **Pause exit**, then **Unlock**.
+
+**Pass:** the shell keeps `/tmp`; the guard moves `OBSERVE` to `DUAL_WARNING` to `STEP_UP_FREEZE` (`input_locked: true`, `allow_hard_kill: false`) while the RTAC link stays open; pause and unlock work from the console and are audited.
+
+### Scenario 7 (min 37 to 41): Serial relay console
+
+At `/gateways`, open the serial console on `ast:lab-relay`. Send `ID`, `STA`, `SETTINGS`, then `TRIP`.
+
+**Pass:** the bridge negotiates RFC 2217 and returns clean text (Telnet control bytes stripped); `TRIP` is held at the gateway and the serial socket stays open.
+
+### Scenario 8 (min 41 to 46): Historian SQL: masking, row limit, write block
+
+```bash
+api -X POST $AL/api/v1/proxy/historian/ast:lab-historian/query \
+  -d '{"sql":"SELECT operator_name, zone, operator_token, api_key FROM operator_sessions","max_rows":10}' | jq '{masked_columns, rows: (.rows|length)}'
+api -X POST $AL/api/v1/proxy/historian/ast:lab-historian/query \
+  -d '{"sql":"SELECT * FROM substation_tags","max_rows":5}' | jq '.rows|length'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $AL/api/v1/proxy/historian/ast:lab-historian/query \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"sql":"DELETE FROM substation_tags"}'
+```
+
+**Pass:** `operator_token` and `api_key` come back as `***MASKED***`; the unbounded `SELECT` returns 5 rows (v2.2 wraps it in an outer limit); `DELETE` and stacked statements return `403`.
+
+### Scenario 9 (min 46 to 50): HTTPS OT proxy on a read-only safety system
+
+```bash
+api $AL/api/v1/proxy/ot/ast:lab-sis/api/status
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $AL/api/v1/proxy/ot/ast:lab-sis/api/setpoint \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"setpoint_kv":14.2}'
+```
+
+**Pass:** `GET` is proxied and audited, with Airlock's own token stripped before the request goes upstream; `POST`, `PUT`, `PATCH` and `DELETE` return `403` and log `HTTPS_OT_PROXY_READ_ONLY_BLOCKED`.
+
+### Scenario 10 (min 50 to 60): Rotation, audit evidence and the failover drill
+
+1. Rotate the RTAC account now (v2.2 per-account rotation): `api -X POST $AL/api/v1/vault/accounts/<OPS_ID>/rotate | jq`. Then `ssh -p 2225 airlock-ops@127.0.0.1` with the old lab password.
+2. Verify the chain and export evidence:
+   ```bash
+   api $AL/api/v1/audits/verify | jq
+   api "$AL/api/v1/audits/export?framework=NERC_CIP" > /tmp/nerc-cip.json
+   api -X POST $AL/api/v1/audits/cdt-flush | jq
+   ```
+3. Run the isolated database failover drill and reset the lab: `bash scripts/verify_ha_failover_drill.sh`, then `bash scripts/reset_demo_scenario.sh`.
+
+**Pass:** rotation reports `verified: true` and the old password is refused; the chain shows `0` breaks; the bundle carries a signature and the pack's control mappings; the drill promotes the standby with `0` audit forks. Record the measured time: this drill runs two PostgreSQL containers on one host, so it measures database promotion, not a two-host failover. The 30-second target for a two-host Keepalived failover is a pilot gate.
+
+### Optional add-ons (outside the 60 minutes and the scorecard)
+
+- **Browser RDP/VNC:** bring a Windows or xrdp host, register it with `protocols ["RDP (guacd)"]` and a vaulted account, start the `rdp` profile, and connect from `/workspace`. Check that the password is never shown, that clipboard and file rules apply, and that the `.guac` recording downloads.
+- **CA certificate store:** upload a PEM at `/admin/settings`. In v2.2.0 the store records and lists certificates; outbound TLS clients do not use it yet.
+- **The default `ot-scada` rule:** move `ast:lab-historian` to zone `ot-scada` and repeat a query. The seeded access rule for that zone asks for step-up MFA, a ticket and two-person approval, so the query is refused until a JIT request is approved.
+- **Settings without a restart:** change a SIEM endpoint at `/admin/settings` and watch the response list `siem` as reloaded.
 
 ---
 
-### Scenario 2 (Min 6–12): Passkey / TOTP / RBAC Enforcement
-**Objective:** Confirm phishing-resistant MFA (WebAuthn FIDO2 Passkey + replay-guarded 6-digit TOTP) and 5-role zone-scoped RBAC.
+## 3. Pass/fail scorecard
 
-1. Authenticate via `POST /api/v1/auth/login` (or `http://localhost:4600/login`).
-2. Enroll and verify a 6-digit TOTP token:
-   ```bash
-   curl -fsS -X POST http://127.0.0.1:8600/api/v1/auth/totp/enroll \
-     -H "Content-Type: application/json" -d '{"username":"admin"}'
-   ```
-   Verify via `POST /api/v1/auth/totp/verify` and confirm a replayed TOTP code in the same 30s window is rejected (`401`).
-3. Exercise Passkey challenge/registration endpoints (`POST /api/v1/auth/passkey/challenge`, `/register`, `/login/challenge`, `/login/verify`) or inspect `GET /api/v1/auth/providers` (`OIDC`, `SAML 2.0`, `LDAPS`, `RADIUS`, `CAS`).
-4. Verify RBAC boundaries (`ROLE_PERMISSIONS`): `ReadOnly` cannot invoke `POST /api/v1/packs/activate` (`assets:write`) or `GET /api/v1/audits/export` (`audits:export`) — returns `403`.
-**Pass Criteria:** TOTP replay rejected with `401`; Passkey challenge issued with origin/sign-count validation; `ReadOnly` / out-of-zone calls blocked with `403` (`4403` on WebSockets).
-
----
-
-### Scenario 3 (Min 12–17): Sector Pack Switching (`default_ci` / `electric_coop` / `critical_manufacturing` / `water_utility`)
-**Objective:** Confirm single-tenant declarative Sector Packs reconfigure the `ltree` asset tree, privilege graph, Sentinel rules, and regulatory controls on the fly.
-
-1. List bundled Sector Packs:
-   ```bash
-   curl -fsS http://127.0.0.1:8600/api/v1/packs
-   ```
-2. Switch across all four packs sequentially (`electric_coop` -> `critical_manufacturing` -> `water_utility` -> `default_ci`):
-   ```bash
-   for PACK in electric_coop critical_manufacturing water_utility default_ci; do
-     curl -fsS -X POST http://127.0.0.1:8600/api/v1/packs/activate \
-       -H "Content-Type: application/json" -d "{\"pack_id\":\"${PACK}\"}" | head -c 200
-     echo ""
-   done
-   ```
-3. Activate `electric_coop` for the substation exercises and inspect `GET /api/v1/graph/topology` and `GET /api/v1/assets/tree`.
-**Pass Criteria:** Each pack activates cleanly (`200`), re-seeding `pam_asset_nodes` (`coop.*`, `plant.*`, `water.*`, `eigenia.*`), updating `safe_mode_zones`, and recording `SECTOR_PACK_ACTIVATED` in the audit ledger.
-
----
-
-### Scenario 4 (Min 17–24): CLI SSH + SFTP SHA-256 Quarantine & `.exe` Block
-**Objective:** Test real wire `asyncssh` bastions (`:2222` or `:2224`) with `operator+asset_id` routing, SFTP `.cid` SHA-256 quarantine, and executable upload blocking.
-
-1. Connect via standard OpenSSH CLI to the native bastion (use `-p 2222` in production overlay or `-p 2224` with `--profile gateway`):
-   ```bash
-   ssh -o StrictHostKeyChecking=no -p 2222 admin+ast:sel-rtac@127.0.0.1 "uname -a"
-   ```
-2. Create an IEC 61850 `.cid` relay config artifact and a prohibited `.exe` file:
-   ```bash
-   printf '<SCL><Header id="SEL-451-PILOT"/></SCL>\n' > /tmp/pilot_relay.cid
-   printf 'MZ-BLOCKED' > /tmp/malware.exe
-   ```
-3. Upload `/tmp/pilot_relay.cid` via `sftp -P 2222 admin+ast:sel-rtac@127.0.0.1` (`put /tmp/pilot_relay.cid /pilot_relay.cid`), then attempt `put /tmp/malware.exe /malware.exe`.
-4. Verify audit events via `GET /api/v1/audits/events`.
-**Pass Criteria:** `.cid` upload succeeds with SHA-256 digest logged under `SFTP_FILE_QUARANTINED`; `.exe` upload fails immediately with `SFTPPermissionDenied` and logs `SFTP_TRANSFER_BLOCKED`.
-
----
-
-### Scenario 5 (Min 24–31): Interactive WebSocket PTY + Sentinel OT Soft-Exit Freeze
-**Objective:** Verify persistent upstream SSH PTY (`cd`/`pwd` state preserved, host-key pinning) and OT-Safe Soft-Exit (`STEP_UP_FREEZE`) without dropping the physical link.
-
-1. Open `/workspace` (`http://localhost:4600/workspace`) or connect to `/ws/terminal/eval-ot-01?zone=ot-substation&asset_id=ast:sel-rtac`.
-2. Execute `cd /tmp` followed by `pwd` — confirm persistent PTY preserves `/tmp`.
-3. Submit a high-risk substation command (e.g., `dnp3_ctrl breaker_trip` or `rtac_reset`).
-4. Submit a second high-risk command while in `DUAL_WARNING`:
-   - Confirm `SessionGuardStateMachine` transitions `OBSERVE` -> `DUAL_WARNING` -> `STEP_UP_FREEZE` (`input_locked: true`, `allow_hard_kill: false`).
-5. Exercise authorizer recovery: `POST /api/v1/sessions/eval-ot-01/pause-exit?extra_seconds=60` and `POST /api/v1/sessions/eval-ot-01/unlock`.
-**Pass Criteria:** Persistent PTY retains working directory; Sentinel freezes unsafe input in `STEP_UP_FREEZE` without tearing down the underlying OT session; `/unlock` restores control.
-
----
-
-### Scenario 6 (Min 31–37): RFC 2217 Serial Relay Console
-**Objective:** Verify legacy RS-232/RS-485 protective relay console brokering over `/ws/serial/{session_id}` against `lab-serial-relay` (`:2217`) with Sentinel protection.
-
-1. Open WebSocket `/ws/serial/eval-serial-01?asset_id=ast:sel-451-relay&zone=ot-substation&host=127.0.0.1&port=2217` (or use `SerialConsoleBridge` via `scripts/verify_p5_live_matrix.py`).
-2. Confirm `type: "ready"` banner with `"mode": "rfc2217-live"`.
-3. Send diagnostic relay commands `ID`, `STA`, `STATUS`, `SETTINGS` — verify clean ASCII responses with Telnet IAC bytes stripped (`RFC2217Codec.strip_telnet_control`).
-4. Send an unsafe breaker/reset command (`breaker_trip` or `TRIP` under high-risk policy) — confirm Sentinel holds the command (`allowed: false`) without disconnecting the serial socket.
-**Pass Criteria:** Live RFC 2217 negotiation (`IAC WILL COM_PORT_OPTION`) succeeds; diagnostic reads return relay state; unsafe trip command is held safely at the airlock.
-
----
-
-### Scenario 7 (Min 37–43): External PG18 Historian Read-Only SQL & Column Masking
-**Objective:** Verify read-only SQL execution against `lab-historian-pg` (`:5439`), automatic sensitive column masking, and write/multi-statement blocking.
-
-1. Query synthetic SCADA tags & operator sessions via `POST /api/v1/proxy/historian/{asset_id}/query` (lab historian `historian/Historian!2026@127.0.0.1:5439/historian`):
-   ```bash
-   curl -fsS -X POST http://127.0.0.1:8600/api/v1/proxy/historian/ast:doble-ams/query \
-     -H "Content-Type: application/json" \
-     -d '{"sql":"SELECT tag_name, substation, value, unit, quality FROM substation_tags LIMIT 5","max_rows":5}'
-   curl -fsS -X POST http://127.0.0.1:8600/api/v1/proxy/historian/ast:doble-ams/query \
-     -H "Content-Type: application/json" \
-     -d '{"sql":"SELECT operator_name, zone, operator_token, api_key FROM operator_sessions","max_rows":10}'
-   ```
-2. Confirm `operator_token` and `api_key` columns return `"***MASKED***"` and appear in `masked_columns`, with `query_sha256` recorded.
-3. Attempt destructive or stacked SQL (`DELETE FROM substation_tags;` and `SELECT 1; DROP TABLE substation_tags;`):
-   ```bash
-   curl -i -X POST http://127.0.0.1:8600/api/v1/proxy/historian/ast:doble-ams/query \
-     -H "Content-Type: application/json" \
-     -d '{"sql":"DELETE FROM substation_tags"}'
-   ```
-**Pass Criteria:** Read-only `SELECT` returns bounded rows with sensitive fields masked as `***MASKED***`; `DELETE` and multi-statement `;` return HTTP `403`.
-
----
-
-### Scenario 8 (Min 43–49): HTTPS OT Proxy Read-Only SIS Mutation Block
-**Objective:** Confirm `HTTPSOTPortalProxy` (`GET` / `POST /api/v1/proxy/ot/{asset_id}/{subpath}`) enforces SSRF protection and blocks all mutating verbs on Read-Only / Safety Instrumented System (`ot-l1-sis`) targets.
-
-1. Activate `critical_manufacturing` (includes `ast:sis-guardlogix` in `ot-l1-sis` with `read_only: true`) or register a lab HMI asset pointing to `lab-hmi-portal` (`:8088`).
-2. Issue an audited `GET`:
-   ```bash
-   curl -fsS http://127.0.0.1:8600/api/v1/proxy/ot/ast:sis-guardlogix/api/status
-   ```
-3. Attempt a mutating `POST`:
-   ```bash
-   curl -i -X POST http://127.0.0.1:8600/api/v1/proxy/ot/ast:sis-guardlogix/api/setpoint \
-     -H "Content-Type: application/json" -d '{"setpoint_kv": 14.2}'
-   ```
-4. Verify SSRF protection rejects un-allowlisted `169.254.169.254` metadata or `127.0.0.1` URLs (`403`).
-**Pass Criteria:** `GET` succeeds cleanly (when target is reachable/allowlisted); `POST`/`PUT`/`PATCH`/`DELETE` on `read_only=true` or `ot-l1-sis` returns HTTP `403` and logs `HTTPS_OT_PROXY_READ_ONLY_BLOCKED`.
-
----
-
-### Scenario 9 (Min 49–54): Break-Glass Live `chpasswd` Rotation
-**Objective:** Verify automated post-session credential rotation on `lab-substation-rtac` (`:2225`) via `LinuxSSHRotationDriver` with verify-before-commit.
-
-1. Issue a Break-Glass auto-rotate grant via `POST /api/v1/single-use/issue` (`mode: "break_glass_rotate"`) for an asset configured with `rotation_protocol: "linux_ssh"` targeting `lab-substation-rtac:2225`.
-2. Drain pending rotations:
-   ```bash
-   curl -fsS -X POST http://127.0.0.1:8600/api/v1/vault/rotations/drain
-   curl -fsS http://127.0.0.1:8600/api/v1/vault/rotations
-   ```
-3. Confirm `LinuxSSHRotationDriver` piped `<user>:<new_secret>` to `chpasswd` over stdin, verified SSH login with `new_secret` *before* committing to the vault, and rejected the prior password.
-4. Run `bash /Users/jim/One_PAM/scripts/reset_demo_scenario.sh` (or `uv run python ../scripts/verify_p5_live_matrix.py`) to restore `DemoTarget!2026`.
-**Pass Criteria:** Rotation completes with `verified: true`; old password fails SSH login; new password authenticates cleanly.
-
----
-
-### Scenario 10 (Min 54–60): 1-Click Signed NERC CIP / NIS2 / IEC 62443 Evidence Export & HA Failover Drill
-**Objective:** Validate tamper-evident audit chain verification, signed regulatory exports, Ed25519 CDT Merkle flush, and <30s 2-node Active-Passive HA failover.
-
-1. Verify SHA-256 chain integrity and export signed compliance bundles:
-   ```bash
-   curl -fsS http://127.0.0.1:8600/api/v1/audits/verify
-   curl -fsS "http://127.0.0.1:8600/api/v1/audits/export?framework=NERC_CIP" > /tmp/nerc-cip-bundle.json
-   curl -fsS "http://127.0.0.1:8600/api/v1/audits/export?framework=NIS2" > /tmp/nis2-bundle.json
-   curl -fsS "http://127.0.0.1:8600/api/v1/audits/export?framework=IEC62443" > /tmp/iec62443-bundle.json
-   curl -fsS -X POST http://127.0.0.1:8600/api/v1/audits/cdt-flush
-   ```
-2. Check HA status endpoint (`GET /api/v1/ha/status`) and run the isolated PG18 streaming replication failover drill:
-   ```bash
-   bash /Users/jim/One_PAM/scripts/verify_ha_failover_drill.sh
-   ```
-**Pass Criteria:** Audit chain reports `0` breaks; signed bundles include HMAC-SHA256 `signature` and Sector Pack control mappings; HA drill kills Primary, runs `pg_ctl promote` on Standby, restores readiness in **<30s RTO**, and confirms `0` audit chain forks.
-
----
-
-## 3. Evaluation Pass / Fail Scorecard
-
-| # | Scenario | Time | Key Verification Command / Endpoint | Expected Result | Pass / Fail | Notes / Measured Metric |
+| # | Scenario | Time | Key check | Expected | Result | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | Deployment & CycloneDX 1.6 SBOM Gate | 6m | `generate_sbom_and_check_licenses.py --check` & `/api/health` | `0 violations`; `status: ok`; `koko_retired: true` | `[ ] Pass` `[ ] Fail` | |
-| **2** | Passkey / TOTP / RBAC Enforcement | 6m | `/api/v1/auth/totp/*`, `/passkey/*`, RBAC `403` | Replay rejected (`401`); RBAC/zone enforced (`403`) | `[ ] Pass` `[ ] Fail` | |
-| **3** | Sector Pack Switching (All 4 Packs) | 5m | `POST /api/v1/packs/activate` | `ltree`, graph & Sentinel rules update live | `[ ] Pass` `[ ] Fail` | |
-| **4** | CLI SSH + SFTP SHA-256 Quarantine & `.exe` Block | 7m | `ssh -p 2222` & `sftp -P 2222` (`.cid` vs `.exe`) | `.cid` hashed (`SFTP_FILE_QUARANTINED`); `.exe` blocked | `[ ] Pass` `[ ] Fail` | |
-| **5** | Interactive WS PTY + Sentinel OT Soft-Exit Freeze | 7m | `/ws/terminal/{id}` + `/pause-exit` + `/unlock` | Persistent `cd`/`pwd`; `STEP_UP_FREEZE` keeps link up | `[ ] Pass` `[ ] Fail` | |
-| **6** | RFC 2217 Serial Relay Console | 6m | `/ws/serial/{id}` -> `lab-serial-relay:2217` | `STA`/`ID` return clean ASCII; unsafe trip held | `[ ] Pass` `[ ] Fail` | |
-| **7** | External PG18 Historian RO SQL & Masking | 6m | `POST /api/v1/proxy/historian/{id}/query` | `***MASKED***` on tokens; `DELETE` / `;` -> `403` | `[ ] Pass` `[ ] Fail` | |
-| **8** | HTTPS OT Proxy Read-Only SIS Block | 6m | `/api/v1/proxy/ot/{id}/{subpath}` | `GET` allowed; `POST`/`PUT`/`DELETE` on SIS -> `403` | `[ ] Pass` `[ ] Fail` | |
-| **9** | Break-Glass Live `chpasswd` Rotation | 5m | `POST /api/v1/vault/rotations/drain` | Live `chpasswd` + verify-before-commit (`verified: true`) | `[ ] Pass` `[ ] Fail` | |
-| **10** | Signed Compliance Export & HA Failover Drill | 6m | `/api/v1/audits/export` + `verify_ha_failover_drill.sh` | Signed bundles + `<30s` RTO + `0` audit forks | `[ ] Pass` `[ ] Fail` | Measured RTO: _____ s |
+| 1 | Deploy, SBOM, health, diagnostics | 6m | SBOM gate, `/api/health`, `/api/v1/admin/diagnostics` | 0 violations; `ok`; `2.2.0` | [ ] Pass [ ] Fail | |
+| 2 | Identity, MFA, roles | 6m | ReadOnly calls, TOTP replay, MFA reset | `403`; `401`; audited | [ ] Pass [ ] Fail | |
+| 3 | Sector packs | 4m | `POST /api/v1/packs/activate` | 4 packs switch, audited | [ ] Pass [ ] Fail | |
+| 4 | Register lab targets | 8m | `/admin/vault`, `/admin/assets` | 4 assets, host key pinned | [ ] Pass [ ] Fail | |
+| 5 | CLI SSH and SFTP | 7m | `ssh`/`sftp -P 2224`, `.cast` download | TUI works; `.exe` blocked; recording | [ ] Pass [ ] Fail | |
+| 6 | Soft exit and live console | 6m | `/workspace`, `/approvals` | Freeze without drop; pause and unlock | [ ] Pass [ ] Fail | |
+| 7 | Serial relay console | 4m | `/gateways` serial on `ast:lab-relay` | Clean text; `TRIP` held | [ ] Pass [ ] Fail | |
+| 8 | Historian SQL | 5m | `/api/v1/proxy/historian/...` | Masked; 5-row limit; `DELETE` `403` | [ ] Pass [ ] Fail | |
+| 9 | HTTPS proxy, read-only SIS | 4m | `/api/v1/proxy/ot/ast:lab-sis/...` | `GET` ok; writes `403` | [ ] Pass [ ] Fail | |
+| 10 | Rotation, evidence, failover drill | 10m | `/vault/accounts/{id}/rotate`, `/audits/*`, drill | Verified rotation; 0 breaks; 0 forks | [ ] Pass [ ] Fail | Drill time: _____ s |
 
-**Evaluator Sign-Off:** ___________________________ **Date:** _______________ **Overall Result:** `[ ] PASS (10/10)` `[ ] CONDITIONAL`
+**Evaluator sign-off:** OT / controls lead ______________ CISO / security lead ______________ Date ________ Result: [ ] PASS (10/10) [ ] HOLD
