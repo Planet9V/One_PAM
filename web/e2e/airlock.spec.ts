@@ -111,7 +111,10 @@ test.describe("Eigenia Airlock v2.2.0 E2E", () => {
     await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
     await page.getByRole("button", { name: "Sign In" }).click();
 
-    await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
+    // The default password is still in use, so sign-in lands on the password form first.
+    await page.waitForURL("**/account?change-password=1");
+    await expect(page.getByText("This account still uses its default password.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "admin (SystemAdmin)" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
 
     await page.getByRole("button", { name: "Sign Out" }).click();
@@ -126,7 +129,7 @@ test.describe("Eigenia Airlock v2.2.0 E2E", () => {
     ).toBeVisible();
     await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
     await page.getByRole("button", { name: "Sign In" }).click();
-    await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
+    await expect(page.getByRole("link", { name: "admin (SystemAdmin)" })).toBeVisible();
   });
 
   test("navigates v2.2.0 admin, approvals, audits, and account pages cleanly", async ({
@@ -145,7 +148,7 @@ test.describe("Eigenia Airlock v2.2.0 E2E", () => {
     await page.goto("/login");
     await page.locator("#login-page-pass").fill("AirlockAdmin!2026");
     await page.getByRole("button", { name: "Sign In" }).click();
-    await expect(page.getByText("admin (SystemAdmin)")).toBeVisible();
+    await expect(page.getByRole("link", { name: "admin (SystemAdmin)" })).toBeVisible();
 
     const routeChecks: Array<[string, string]> = [
       ["/admin/assets", "Asset Inventory & ltree Hierarchy Administration"],
