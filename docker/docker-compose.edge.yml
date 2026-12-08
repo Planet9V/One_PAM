@@ -1,0 +1,21 @@
+services:
+  airlock-edge:
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    container_name: onepam-edge
+    command: ["python", "-m", "onepam.edge.agent"]
+    environment:
+      AIRLOCK_EDGE_NODE_ID: "${AIRLOCK_EDGE_NODE_ID}"
+      AIRLOCK_EDGE_TOKEN: "${AIRLOCK_EDGE_TOKEN}"
+      AIRLOCK_EDGE_URL: "${AIRLOCK_EDGE_URL:-wss://onepam-caddy}"
+      AIRLOCK_EDGE_ALLOWED_CIDRS: "${AIRLOCK_EDGE_ALLOWED_CIDRS:-}"
+      AIRLOCK_EDGE_VERIFY_SSL: "${AIRLOCK_EDGE_VERIFY_SSL:-true}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

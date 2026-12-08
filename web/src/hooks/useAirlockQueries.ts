@@ -10,11 +10,14 @@ import {
   AuthProviderConfig,
   BoardCard,
   changeMyPassword,
+  commitAssetImport,
   consumeSingleUseAccess,
   convertEdgeToJitApi,
   createAsset,
   createAssetNode,
+  createEdgeNode,
   createGuestShare,
+  createScimToken,
   createUser,
   createVaultAccount,
   decideJitRequestApi,
@@ -22,12 +25,16 @@ import {
   deleteAssetNode,
   deleteBoardCardApi,
   deleteCaCert,
+  deleteEdgeNode,
   deletePasskey,
   deletePolicyAcl,
+  deleteScimGroup,
+  deleteScimToken,
   deleteUser,
   deleteVaultAccount,
   discoverAiModels,
   drainRotationJobs,
+  EdgeNodeCreatePayload,
   emergencyStopSession,
   enrollPhoneTotp,
   evaluateCommand,
@@ -45,13 +52,18 @@ import {
   fetchBoardBlueprint,
   fetchCaCerts,
   fetchCdtPublicKey,
+  fetchEdgeNodes,
   fetchGatewayStatus,
   fetchHaStatus,
   fetchHealth,
+  fetchImporterSources,
+  fetchImportRuns,
   fetchJitRequests,
   fetchMcpClients,
   fetchMeta,
   fetchRotationJobs,
+  fetchScimGroups,
+  fetchScimTokens,
   fetchSearchStatus,
   fetchSectorPacks,
   fetchSessions,
@@ -68,14 +80,18 @@ import {
   listPasskeys,
   pauseSessionExit,
   PolicyAclKind,
+  previewAssetImport,
   queryHistorianSql,
   reindexSearch,
   resetBoardDefaultsApi,
   resetUserMfa,
+  revokeEdgeNode,
   revokeGuestShare,
+  rotateEdgeNodeToken,
   rotateSshCa,
   rotateSshHostKey,
   rotateVaultAccount,
+  ScimGroupUpsertPayload,
   searchAirlock,
   SearchScope,
   setupStatus,
@@ -84,6 +100,7 @@ import {
   SingleUseMode,
   submitJitRequestApi,
   testAiProvider,
+  triggerInstantOffboard,
   unlockSessionGuard,
   updateAdminSettings,
   updateAsset,
@@ -99,6 +116,7 @@ import {
   upsertCommandAcl,
   upsertFileAcl,
   upsertLoginAcl,
+  upsertScimGroup,
   upsertWorkflowApi,
   UserCreatePayload,
   UserUpdatePayload,
@@ -143,6 +161,11 @@ export const AIRLOCK_QUERY_KEYS = {
   adminDiagnostics: ["airlock", "admin-diagnostics"] as const,
   users: ["airlock", "users"] as const,
   passkeys: (username: string) => ["airlock", "passkeys", username] as const,
+  edgeNodes: ["airlock", "edge-nodes"] as const,
+  scimTokens: ["airlock", "scim-tokens"] as const,
+  scimGroups: ["airlock", "scim-groups"] as const,
+  importerSources: ["airlock", "importer-sources"] as const,
+  importRuns: ["airlock", "import-runs"] as const,
 };
 
 export function useHealthQuery() {
@@ -888,6 +911,153 @@ export function useRevokeGuestShareMutation() {
     mutationFn: (shareId: string) => revokeGuestShare(shareId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares });
+    },
+  });
+}
+
+// --- Wave 2 (v2.3.0): airlock-edge Connectors ---
+
+export function useEdgeNodesQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.edgeNodes, queryFn: fetchEdgeNodes });
+}
+
+export function useCreateEdgeNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: EdgeNodeCreatePayload) => createEdgeNode(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.edgeNodes });
+    },
+  });
+}
+
+export function useRotateEdgeNodeTokenMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => rotateEdgeNodeToken(nodeId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.edgeNodes });
+    },
+  });
+}
+
+export function useRevokeEdgeNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => revokeEdgeNode(nodeId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.edgeNodes });
+    },
+  });
+}
+
+export function useDeleteEdgeNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => deleteEdgeNode(nodeId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.edgeNodes });
+    },
+  });
+}
+
+// --- Wave 2 (v2.3.0): SCIM 2.0 Provisioning & Instant Kill-Switch ---
+
+export function useScimTokensQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.scimTokens, queryFn: fetchScimTokens });
+}
+
+export function useCreateScimTokenMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (label: string) => createScimToken(label),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.scimTokens });
+    },
+  });
+}
+
+export function useDeleteScimTokenMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tokenId: string) => deleteScimToken(tokenId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.scimTokens });
+    },
+  });
+}
+
+export function useScimGroupsQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.scimGroups, queryFn: fetchScimGroups });
+}
+
+export function useUpsertScimGroupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ScimGroupUpsertPayload) => upsertScimGroup(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.scimGroups }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.users }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteScimGroupMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (groupId: string) => deleteScimGroup(groupId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.scimGroups });
+    },
+  });
+}
+
+export function useTriggerInstantOffboardMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (username: string) => triggerInstantOffboard(username),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.users }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.sessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.scimGroups }),
+      ]);
+    },
+  });
+}
+
+// --- Wave 2 (v2.3.0): Read-Only OT & CMDB Importers ---
+
+export function useImporterSourcesQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.importerSources, queryFn: fetchImporterSources });
+}
+
+export function useImportRunsQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.importRuns, queryFn: fetchImportRuns });
+}
+
+export function usePreviewAssetImportMutation() {
+  return useMutation({
+    mutationFn: previewAssetImport,
+  });
+}
+
+export function useCommitAssetImportMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: commitAssetImport,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.importRuns }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.board }),
+      ]);
     },
   });
 }

@@ -165,6 +165,12 @@ async def get_current_principal(request: Request, state: StateDep) -> Principal:
     if claims.token_type == "mfa_pending":
         raise HTTPException(status_code=401, detail="TOTP step-up MFA completion required")
 
+    user_record = await state.auth_store.get_user(claims.sub)
+    if user_record is not None and (
+        not user_record.active or claims.iat < user_record.revoked_before
+    ):
+        raise HTTPException(status_code=401, detail="Account deactivated or session revoked")
+
     return Principal(
         username=claims.sub,
         role=claims.role,
@@ -249,6 +255,12 @@ async def authenticate_websocket(
 
     if claims.token_type == "mfa_pending":
         raise WebSocketAuthError(4401, "TOTP step-up MFA completion required")
+
+    user_record = await state.auth_store.get_user(claims.sub)
+    if user_record is not None and (
+        not user_record.active or claims.iat < user_record.revoked_before
+    ):
+        raise WebSocketAuthError(4401, "Account deactivated or session revoked")
 
     principal = Principal(
         username=claims.sub,

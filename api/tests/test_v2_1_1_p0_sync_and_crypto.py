@@ -518,16 +518,16 @@ def test_compose_and_env_example_align_with_airlock_settings() -> None:
 
 
 def test_version_2_1_1_and_ha_scripts() -> None:
-    """Verify 2.2.1 version consistency and PG18 HA script dynamic PGDATA + standby container."""
-    assert __version__ == "2.2.1"
+    """Verify 2.3.0 version consistency and PG18 HA script dynamic PGDATA + standby container."""
+    assert __version__ == "2.3.0"
     pyproj = tomllib.loads((REPO_ROOT / "api" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproj["project"]["version"] == "2.2.1"
+    assert pyproj["project"]["version"] == "2.3.0"
     pkg_json = json.loads((REPO_ROOT / "web" / "package.json").read_text(encoding="utf-8"))
-    assert pkg_json["version"] == "2.2.1"
+    assert pkg_json["version"] == "2.3.0"
     sbom_txt = (REPO_ROOT / "scripts" / "generate_sbom_and_check_licenses.py").read_text(
         encoding="utf-8"
     )
-    assert '"version": "2.2.1"' in sbom_txt
+    assert '"version": "2.3.0"' in sbom_txt
 
     for script_name in ("ha_promote.sh", "ha_init_standby.sh", "ha_rejoin_standby.sh"):
         content = (REPO_ROOT / "scripts" / script_name).read_text(encoding="utf-8")

@@ -8,12 +8,15 @@ from onepam.routes.audits import router as audits_router
 from onepam.routes.auth import router as auth_router
 from onepam.routes.blueprint import router as blueprint_router
 from onepam.routes.board import router as board_router
+from onepam.routes.edge import router as edge_router
 from onepam.routes.gateways import router as gateways_router
 from onepam.routes.graph import router as graph_router
+from onepam.routes.importers import router as importers_router
 from onepam.routes.mcp import router as mcp_router
 from onepam.routes.packs import router as packs_router
 from onepam.routes.policies import router as policies_router
 from onepam.routes.rdp_ws import router as rdp_ws_router
+from onepam.routes.scim import router as scim_router
 from onepam.routes.search import router as search_router
 from onepam.routes.sentinel import router as sentinel_router
 from onepam.routes.sessions import router as sessions_router
@@ -29,14 +32,17 @@ __all__ = [
     "auth_router",
     "blueprint_router",
     "board_router",
+    "edge_router",
     "gateways_router",
     "graph_router",
+    "importers_router",
     "koko_handshake_router",
     "koko_router",
     "mcp_router",
     "packs_router",
     "policies_router",
     "rdp_ws_router",
+    "scim_router",
     "search_router",
     "sentinel_router",
     "sessions_router",

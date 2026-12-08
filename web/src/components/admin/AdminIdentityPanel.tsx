@@ -22,6 +22,7 @@ import {
   useAuthProvidersQuery,
   useUpsertAuthProviderMutation,
 } from "@/hooks/useAirlockQueries";
+import { AdminScimCard } from "./AdminScimCard";
 import type { AuthProviderConfig } from "@/lib/api";
 
 interface ProviderDraft {
@@ -392,6 +393,8 @@ export function AdminIdentityPanel() {
             ))}
           </div>
         </DataState>
+
+        <AdminScimCard />
       </div>
     </AirlockPanel>
   );

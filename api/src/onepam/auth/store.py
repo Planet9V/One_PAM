@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -64,7 +65,10 @@ AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """,
     """
     ALTER TABLE pam_users
-        ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+        ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS external_id TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS revoked_before BIGINT NOT NULL DEFAULT 0;
     """,
     """
     CREATE TABLE IF NOT EXISTS pam_runtime_state (
@@ -112,6 +116,9 @@ class StoredUser(BaseModel):
     totp_enabled: bool = False
     recovery_hashes: list[str] = []
     must_change_password: bool = False
+    active: bool = True
+    external_id: str = ""
+    revoked_before: int = 0
 
 
 class DemoUserSeed(BaseModel):
@@ -148,6 +155,9 @@ class UserOut(BaseModel):
     role: str
     zones: list[str]
     totp_enabled: bool = False
+    must_change_password: bool = False
+    active: bool = True
+    external_id: str = ""
     created_at: str | None = None
 
 
@@ -400,23 +410,27 @@ class AuthStore:
                         "SELECT * FROM pam_users WHERE username = $1", username
                     )
                 if row is not None:
-                    zones_raw = row["zones"]
-                    rec_raw = row["recovery_hashes"]
+                    row_map = dict(row)
+                    zones_raw = row_map["zones"]
+                    rec_raw = row_map["recovery_hashes"]
                     return StoredUser(
-                        id=str(row["id"]),
-                        username=row["username"],
-                        display_name=row["display_name"],
-                        role=row["role"],
+                        id=str(row_map["id"]),
+                        username=row_map["username"],
+                        display_name=row_map["display_name"],
+                        role=row_map["role"],
                         zones=list(
                             json.loads(zones_raw) if isinstance(zones_raw, str) else zones_raw
                         ),
-                        password_hash=row["password_hash"],
-                        totp_encrypted_secret=row["totp_encrypted_secret"],
-                        totp_enabled=row["totp_enabled"],
+                        password_hash=row_map["password_hash"],
+                        totp_encrypted_secret=row_map["totp_encrypted_secret"],
+                        totp_enabled=row_map["totp_enabled"],
                         recovery_hashes=list(
                             json.loads(rec_raw) if isinstance(rec_raw, str) else rec_raw
                         ),
-                        must_change_password=bool(row.get("must_change_password", False)),
+                        must_change_password=bool(row_map.get("must_change_password", False)),
+                        active=bool(row_map.get("active", True)),
+                        external_id=str(row_map.get("external_id") or ""),
+                        revoked_before=int(row_map.get("revoked_before") or 0),
                     )
                 # The database answered: a missing row means the user does not exist.
                 return None
@@ -443,7 +457,7 @@ class AuthStore:
         uses a published demo password; an admin can set it a new password to keep it.
         """
         user = await self.get_user(username)
-        if user is None or not verify_password(password, user.password_hash):
+        if user is None or not user.active or not verify_password(password, user.password_hash):
             return None
         if self._is_refused_demo_login(username, password):
             _logger.warning(
@@ -802,6 +816,9 @@ class AuthStore:
             role=user.role,
             zones=list(user.zones),
             totp_enabled=bool(user.totp_enabled),
+            must_change_password=bool(user.must_change_password),
+            active=bool(user.active),
+            external_id=str(user.external_id),
             created_at=created_at,
         )
 
@@ -830,7 +847,8 @@ class AuthStore:
                 async with self._pool.acquire() as conn:
                     rows = await conn.fetch(
                         """
-                        SELECT id, username, display_name, role, zones, totp_enabled, created_at
+                        SELECT id, username, display_name, role, zones, totp_enabled,
+                               must_change_password, active, external_id, created_at
                         FROM pam_users
                         ORDER BY username ASC
                         """
@@ -838,11 +856,12 @@ class AuthStore:
                 if rows is not None:
                     results: list[UserOut] = []
                     for r in rows:
-                        zones_raw = r["zones"]
+                        r_map = dict(r)
+                        zones_raw = r_map["zones"]
                         zones_list = list(
                             json.loads(zones_raw) if isinstance(zones_raw, str) else zones_raw
                         )
-                        created_raw = r["created_at"]
+                        created_raw = r_map["created_at"]
                         created_iso = (
                             created_raw.astimezone(UTC).isoformat()
                             if isinstance(created_raw, datetime)
@@ -850,12 +869,15 @@ class AuthStore:
                         )
                         results.append(
                             UserOut(
-                                id=str(r["id"]),
-                                username=str(r["username"]),
-                                display_name=str(r["display_name"]),
-                                role=str(r["role"]),
+                                id=str(r_map["id"]),
+                                username=str(r_map["username"]),
+                                display_name=str(r_map["display_name"]),
+                                role=str(r_map["role"]),
                                 zones=zones_list,
-                                totp_enabled=bool(r["totp_enabled"]),
+                                totp_enabled=bool(r_map["totp_enabled"]),
+                                must_change_password=bool(r_map.get("must_change_password", False)),
+                                active=bool(r_map.get("active", True)),
+                                external_id=str(r_map.get("external_id") or ""),
                                 created_at=created_iso,
                             )
                         )
@@ -881,6 +903,8 @@ class AuthStore:
         role: str,
         zones: list[str],
         password: str,
+        external_id: str = "",
+        active: bool = True,
     ) -> UserOut:
         """Create a local user account with Argon2id password hashing and history."""
         clean_user = username.strip()
@@ -897,6 +921,8 @@ class AuthStore:
             role=role,
             zones=list(zones or ["*"]),
             password_hash=pw_hash,
+            active=active,
+            external_id=external_id.strip(),
         )
         self._users[clean_user] = user
         self._password_history[clean_user] = [pw_hash]
@@ -906,8 +932,9 @@ class AuthStore:
                     """
                     INSERT INTO pam_users (
                         id, username, display_name, role, zones, password_hash,
-                        totp_encrypted_secret, totp_enabled, recovery_hashes
-                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, '', FALSE, '[]'::jsonb)
+                        totp_encrypted_secret, totp_enabled, recovery_hashes,
+                        active, external_id, revoked_before
+                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, '', FALSE, '[]'::jsonb, $7, $8, 0)
                     """,
                     uuid.UUID(user.id),
                     user.username,
@@ -915,6 +942,8 @@ class AuthStore:
                     user.role,
                     json.dumps(user.zones),
                     user.password_hash,
+                    user.active,
+                    user.external_id,
                 )
                 await conn.execute(
                     "INSERT INTO pam_password_history (username, password_hash) VALUES ($1, $2)",
@@ -979,6 +1008,8 @@ class AuthStore:
         role: str | None = None,
         zones: list[str] | None = None,
         password: str | None = None,
+        active: bool | None = None,
+        external_id: str | None = None,
     ) -> UserOut:
         """Update mutable user profile attributes and optionally rotate password."""
         existing = await self.get_user(username)
@@ -991,8 +1022,21 @@ class AuthStore:
         new_display = display_name.strip() if display_name is not None else existing.display_name
         new_role = role if role is not None else existing.role
         new_zones = list(zones) if zones is not None else list(existing.zones)
+        new_active = existing.active if active is None else bool(active)
+        new_ext = external_id.strip() if external_id is not None else existing.external_id
+        new_revoked = existing.revoked_before
+        if active is False:
+            new_revoked = max(existing.revoked_before, int(time.time()) + 1)
+
         updated = existing.model_copy(
-            update={"display_name": new_display, "role": new_role, "zones": new_zones}
+            update={
+                "display_name": new_display,
+                "role": new_role,
+                "zones": new_zones,
+                "active": new_active,
+                "external_id": new_ext,
+                "revoked_before": new_revoked,
+            }
         )
         self._users[username] = updated
         if self._pool is not None:
@@ -1000,15 +1044,132 @@ class AuthStore:
                 await conn.execute(
                     """
                     UPDATE pam_users
-                    SET display_name = $2, role = $3, zones = $4::jsonb
+                    SET display_name = $2, role = $3, zones = $4::jsonb,
+                        active = $5, external_id = $6, revoked_before = $7
                     WHERE username = $1
                     """,
                     username,
                     new_display,
                     new_role,
                     json.dumps(new_zones),
+                    new_active,
+                    new_ext,
+                    new_revoked,
                 )
         return self._to_user_out(updated)
+
+    async def get_user_by_id(self, user_id: str) -> StoredUser | None:
+        """Fetch a user account by UUID string."""
+        for user in self._users.values():
+            if user.id == user_id or user.username == user_id:
+                return user
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        "SELECT username FROM pam_users WHERE id::text = $1 OR username = $1",
+                        user_id,
+                    )
+                if row is not None:
+                    return await self.get_user(str(row["username"]))
+            except Exception as exc:  # noqa: BLE001
+                _logger.warning(f"[onepam-api] AuthStore get_user_by_id DB fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="get_user_by_id",
+                        cause=str(exc),
+                    ) from exc
+        return None
+
+    async def get_user_by_external_id(self, external_id: str) -> StoredUser | None:
+        """Fetch a user account by external SCIM IdP identifier."""
+        clean_ext = external_id.strip()
+        if not clean_ext:
+            return None
+        for user in self._users.values():
+            if user.external_id == clean_ext:
+                return user
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        "SELECT username FROM pam_users WHERE external_id = $1",
+                        clean_ext,
+                    )
+                if row is not None:
+                    return await self.get_user(str(row["username"]))
+            except Exception as exc:  # noqa: BLE001
+                _logger.warning(
+                    f"[onepam-api] AuthStore get_user_by_external_id DB fallback: {exc}"
+                )
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="get_user_by_external_id",
+                        cause=str(exc),
+                    ) from exc
+        return None
+
+    async def deactivate_user(
+        self,
+        username: str,
+        *,
+        revoked_before: int | None = None,
+    ) -> StoredUser | None:
+        """Deactivate a user and stamp ``revoked_before`` to invalidate active tokens."""
+        existing = await self.get_user(username)
+        if existing is None:
+            return None
+        cutoff = (
+            revoked_before
+            if revoked_before is not None
+            else max(existing.revoked_before, int(time.time()) + 1)
+        )
+        updated = existing.model_copy(update={"active": False, "revoked_before": cutoff})
+        self._users[username] = updated
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    await conn.execute(
+                        "UPDATE pam_users SET active = FALSE, revoked_before = $2 "
+                        "WHERE username = $1",
+                        username,
+                        cutoff,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                _logger.warning(f"[onepam-api] AuthStore deactivate_user failed: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="deactivate_user",
+                        cause=str(exc),
+                    ) from exc
+        return updated
+
+    async def reactivate_user(self, username: str) -> StoredUser | None:
+        """Re-enable a deactivated user account."""
+        existing = await self.get_user(username)
+        if existing is None:
+            return None
+        updated = existing.model_copy(update={"active": True})
+        self._users[username] = updated
+        if self._pool is not None:
+            try:
+                async with self._pool.acquire() as conn:
+                    await conn.execute(
+                        "UPDATE pam_users SET active = TRUE WHERE username = $1",
+                        username,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                _logger.warning(f"[onepam-api] AuthStore reactivate_user failed: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="reactivate_user",
+                        cause=str(exc),
+                    ) from exc
+        return updated
 
     async def delete_user(self, username: str) -> bool:
         """Delete a local user account from memory and PG18 ``pam_users``."""

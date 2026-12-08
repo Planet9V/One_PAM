@@ -1713,3 +1713,253 @@ export function revokeGuestShare(shareId: string): Promise<GuestShareStatus> {
 }
 
 export const deleteGuestShare = revokeGuestShare;
+
+// --- Wave 2 (v2.3.0): airlock-edge Connectors, SCIM 2.0 + Kill-Switch, OT/CMDB Importers ---
+
+export interface EdgeNodeItem {
+  id: string;
+  name: string;
+  zone: string;
+  ltree_prefix: string;
+  status: string;
+  agent_version: string;
+  remote_addr: string;
+  capabilities: string[];
+  allowed_cidrs: string[];
+  last_heartbeat_at: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  active_streams: number;
+}
+
+export interface EdgeNodeCreatePayload {
+  id?: string;
+  name: string;
+  zone: string;
+  ltree_prefix?: string;
+  allowed_cidrs?: string[];
+}
+
+export interface EdgeNodeEnrolledResponse {
+  node: EdgeNodeItem;
+  enrollment_token: string;
+  ws_path: string;
+  docker_command: string;
+  cli_command: string;
+}
+
+export function fetchEdgeNodes(): Promise<EdgeNodeItem[]> {
+  return fetchWithRetry<EdgeNodeItem[]>("/api/backend/api/v1/edge/nodes");
+}
+
+export function createEdgeNode(
+  payload: EdgeNodeCreatePayload
+): Promise<EdgeNodeEnrolledResponse> {
+  return fetchWithRetry<EdgeNodeEnrolledResponse>("/api/backend/api/v1/edge/nodes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function rotateEdgeNodeToken(nodeId: string): Promise<EdgeNodeEnrolledResponse> {
+  return fetchWithRetry<EdgeNodeEnrolledResponse>(
+    `/api/backend/api/v1/edge/nodes/${encodeURIComponent(nodeId)}/rotate-token`,
+    { method: "POST" }
+  );
+}
+
+export function revokeEdgeNode(nodeId: string): Promise<EdgeNodeItem> {
+  return fetchWithRetry<EdgeNodeItem>(
+    `/api/backend/api/v1/edge/nodes/${encodeURIComponent(nodeId)}/revoke`,
+    { method: "POST" }
+  );
+}
+
+export function deleteEdgeNode(nodeId: string): Promise<{ deleted: boolean; id: string }> {
+  return fetchWithRetry<{ deleted: boolean; id: string }>(
+    `/api/backend/api/v1/edge/nodes/${encodeURIComponent(nodeId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export interface ScimTokenItem {
+  id: string;
+  label: string;
+  enabled: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface ScimTokenCreatedResponse {
+  token: ScimTokenItem;
+  bearer_token: string;
+  scim_base_url: string;
+}
+
+export interface ScimGroupItem {
+  id: string;
+  display_name: string;
+  external_id: string;
+  mapped_role: string;
+  mapped_zones: string[];
+  members: string[];
+  created_at: string;
+}
+
+export interface ScimGroupUpsertPayload {
+  id?: string;
+  display_name: string;
+  external_id?: string;
+  mapped_role: string;
+  mapped_zones: string[];
+  members: string[];
+}
+
+export interface InstantOffboardResult {
+  username: string;
+  deactivated: boolean;
+  revoked_before: number;
+  revoked_grants: number;
+  terminated_sessions: number;
+}
+
+export function fetchScimTokens(): Promise<ScimTokenItem[]> {
+  return fetchWithRetry<ScimTokenItem[]>("/api/backend/api/v1/admin/scim/tokens");
+}
+
+export function createScimToken(label: string): Promise<ScimTokenCreatedResponse> {
+  return fetchWithRetry<ScimTokenCreatedResponse>("/api/backend/api/v1/admin/scim/tokens", {
+    method: "POST",
+    body: JSON.stringify({ label }),
+  });
+}
+
+export function deleteScimToken(tokenId: string): Promise<{ deleted: boolean; id: string }> {
+  return fetchWithRetry<{ deleted: boolean; id: string }>(
+    `/api/backend/api/v1/admin/scim/tokens/${encodeURIComponent(tokenId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function fetchScimGroups(): Promise<ScimGroupItem[]> {
+  return fetchWithRetry<ScimGroupItem[]>("/api/backend/api/v1/admin/scim/groups");
+}
+
+export function upsertScimGroup(payload: ScimGroupUpsertPayload): Promise<ScimGroupItem> {
+  return fetchWithRetry<ScimGroupItem>("/api/backend/api/v1/admin/scim/groups", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteScimGroup(groupId: string): Promise<{ deleted: boolean; id: string }> {
+  return fetchWithRetry<{ deleted: boolean; id: string }>(
+    `/api/backend/api/v1/admin/scim/groups/${encodeURIComponent(groupId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function triggerInstantOffboard(username: string): Promise<InstantOffboardResult> {
+  return fetchWithRetry<InstantOffboardResult>(
+    `/api/backend/api/v1/admin/scim/offboard/${encodeURIComponent(username)}`,
+    { method: "POST" }
+  );
+}
+
+export type ImportSourceKind =
+  | "claroty"
+  | "dragos"
+  | "nozomi"
+  | "netbox"
+  | "servicenow"
+  | "csv"
+  | "json";
+
+export interface ImportSourcePresetItem {
+  id: ImportSourceKind;
+  label: string;
+  mode: "api_or_payload" | "file_or_payload";
+  default_endpoint_hint: string;
+  auth_header_hint: string;
+  notes: string;
+}
+
+export interface NormalizedAssetCandidate {
+  id: string;
+  name: string;
+  address: string;
+  zone: string;
+  node_id: string;
+  node_name: string;
+  node_path: string;
+  gateway: string;
+  protocols: string[];
+  platform: string;
+  criticality: number;
+  read_only: boolean;
+  http_url: string;
+  serial_host: string;
+  serial_port: number;
+  action: "create" | "update";
+}
+
+export interface ImportPreviewRequestPayload {
+  source: ImportSourceKind;
+  payload?: Record<string, unknown> | Record<string, unknown>[] | null;
+  csv_text?: string;
+  endpoint_url?: string;
+  api_token?: string;
+  default_zone?: string;
+  default_gateway?: string;
+}
+
+export interface ImportPreviewResult {
+  source: ImportSourceKind;
+  dry_run: boolean;
+  nodes_to_create: Array<Record<string, string>>;
+  assets: NormalizedAssetCandidate[];
+  created_count: number;
+  updated_count: number;
+  skipped_count: number;
+  warnings: string[];
+}
+
+export interface ImportRunItem {
+  id: string;
+  source: ImportSourceKind;
+  mode: string;
+  actor: string;
+  dry_run: boolean;
+  created_count: number;
+  updated_count: number;
+  skipped_count: number;
+  nodes_created: number;
+  warnings: string[];
+  created_at: string;
+}
+
+export function fetchImporterSources(): Promise<ImportSourcePresetItem[]> {
+  return fetchWithRetry<ImportSourcePresetItem[]>("/api/backend/api/v1/importers/sources");
+}
+
+export function fetchImportRuns(): Promise<ImportRunItem[]> {
+  return fetchWithRetry<ImportRunItem[]>("/api/backend/api/v1/importers/runs");
+}
+
+export function previewAssetImport(
+  payload: ImportPreviewRequestPayload
+): Promise<ImportPreviewResult> {
+  return fetchWithRetry<ImportPreviewResult>("/api/backend/api/v1/importers/preview", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function commitAssetImport(
+  payload: ImportPreviewRequestPayload
+): Promise<ImportPreviewResult> {
+  return fetchWithRetry<ImportPreviewResult>("/api/backend/api/v1/importers/commit", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

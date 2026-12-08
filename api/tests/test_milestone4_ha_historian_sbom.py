@@ -32,8 +32,8 @@ def _load_sbom_module():
 
 
 async def test_ha_health_status_and_prometheus_metrics() -> None:
-    """Verify v2.2.1 metadata, HA role/lag fields, /api/v1/ha/status, and Prometheus gauges."""
-    assert __version__ == "2.2.1"
+    """Verify v2.3.0 metadata, HA role/lag fields, /api/v1/ha/status, and Prometheus gauges."""
+    assert __version__ == "2.3.0"
 
     fake_conn = AsyncMock()
     fake_conn.fetchval = AsyncMock(side_effect=[1, True, 512])
@@ -53,7 +53,7 @@ async def test_ha_health_status_and_prometheus_metrics() -> None:
     with TestClient(create_app(settings=settings)) as client:
         meta = client.get("/api/v1/meta")
         assert meta.status_code == 200
-        assert meta.json()["version"] == "2.2.1"
+        assert meta.json()["version"] == "2.3.0"
 
         ha = client.get("/api/v1/ha/status")
         assert ha.status_code == 200

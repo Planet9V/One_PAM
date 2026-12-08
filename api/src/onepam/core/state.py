@@ -26,14 +26,18 @@ if TYPE_CHECKING:
     from onepam.board.store import BoardStore
     from onepam.core.runtime_settings import RuntimeSettingsStore
     from onepam.core.telemetry import TelemetryShipper
+    from onepam.edge.broker import EdgeTunnelBroker
+    from onepam.edge.store import EdgeNodeStore
     from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
     from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
     from onepam.gateways.ssh_host_keys import HostKeyStore
     from onepam.gateways.ssh_server import NativeSSHGateway
+    from onepam.importers.service import AssetImporterService
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
     from onepam.packs.schema import SectorPack, SentinelPolicyProfile
     from onepam.policies.store import PolicyStore
+    from onepam.scim.store import SCIMStore
     from onepam.sentinel.copilot import OperatorCopilot
     from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
     from onepam.sentinel.session_guard import SessionGuardStateMachine
@@ -83,6 +87,10 @@ class AirlockState:
     runtime_settings: RuntimeSettingsStore | None = None
     host_key_store: HostKeyStore | None = None
     ssh_ca: SSHCAIssuer | None = None
+    edge_store: EdgeNodeStore | None = None
+    edge_broker: EdgeTunnelBroker | None = None
+    scim_store: SCIMStore | None = None
+    importer_service: AssetImporterService | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

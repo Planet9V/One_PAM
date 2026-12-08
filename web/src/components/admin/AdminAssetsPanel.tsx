@@ -28,6 +28,8 @@ import {
   useUpdateAssetMutation,
   useUpdateAssetNodeMutation,
 } from "@/hooks/useAirlockQueries";
+import { AdminAssetImportCard } from "./AdminAssetImportCard";
+import { AdminEdgeConnectorsCard } from "./AdminEdgeConnectorsCard";
 import type { AssetItem, AssetTreeNode } from "@/lib/api";
 
 interface AssetDraft {
@@ -705,6 +707,9 @@ export function AdminAssetsPanel() {
             ))}
           </div>
         </DataState>
+
+        <AdminEdgeConnectorsCard />
+        <AdminAssetImportCard />
       </div>
     </AirlockPanel>
   );

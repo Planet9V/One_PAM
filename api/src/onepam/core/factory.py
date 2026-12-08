@@ -31,12 +31,15 @@ from onepam.core.logging import configure_logging, get_logger
 from onepam.core.runtime_settings import RuntimeSettingsStore
 from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
+from onepam.edge.broker import EdgeTunnelBroker
+from onepam.edge.store import EdgeNodeStore
 from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
 from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
 from onepam.gateways.ssh_host_keys import HostKeyStore
 from onepam.gateways.ssh_server import NativeSSHGateway
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.graph.sync import start_graph_invalidation_subscriber
+from onepam.importers.service import AssetImporterService
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
 from onepam.mcp.oauth import MCPOAuthManager
 from onepam.packs.loader import build_sentinel_profile, load_sector_pack
@@ -48,14 +51,17 @@ from onepam.routes import (
     auth_router,
     blueprint_router,
     board_router,
+    edge_router,
     gateways_router,
     graph_router,
+    importers_router,
     koko_handshake_router,
     koko_router,
     mcp_router,
     packs_router,
     policies_router,
     rdp_ws_router,
+    scim_router,
     search_router,
     sentinel_router,
     sessions_router,
@@ -64,6 +70,7 @@ from onepam.routes import (
     terminal_ws_router,
     workflows_router,
 )
+from onepam.scim.store import SCIMStore
 from onepam.search.embedder import Qwen3Embedder
 from onepam.search.store import SessionSearchStore
 from onepam.sentinel.copilot import OperatorCopilot
@@ -255,6 +262,13 @@ def create_app(
         window_seconds=cfg.login_window_seconds,
         strict_persistent=strict_persistent,
     )
+    edge_store = EdgeNodeStore(strict_persistent=strict_persistent)
+    edge_broker = EdgeTunnelBroker()
+    scim_store = SCIMStore(strict_persistent=strict_persistent)
+    importer_service = AssetImporterService(
+        asset_store=asset_store,
+        strict_persistent=strict_persistent,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -284,6 +298,9 @@ def create_app(
             operator_copilot.attach_pool(pool)
             host_key_store.attach_pool(pool)
             runtime_settings.attach_pool(pool)
+            edge_store.attach_pool(pool)
+            scim_store.attach_pool(pool)
+            importer_service.attach_pool(pool)
 
             try:
                 from onepam.routes.packs import load_persisted_sector_pack
@@ -334,6 +351,9 @@ def create_app(
             ("koko_verifier", koko_verifier.ensure_schema_and_load()),
             ("vector_guard", sequence_monitor.vector_guard.ensure_seeded_pgvector()),
             ("operator_copilot", operator_copilot.ensure_seeded_pgvector()),
+            ("edge_store", edge_store.ensure_schema_and_load()),
+            ("scim_store", scim_store.ensure_schema_and_load()),
+            ("importer_service", importer_service.ensure_schema_and_load()),
         )
         for step_name, coro in startup_steps:
             try:
@@ -457,6 +477,10 @@ def create_app(
         runtime_settings=runtime_settings,
         host_key_store=host_key_store,
         ssh_ca=ssh_ca,
+        edge_store=edge_store,
+        edge_broker=edge_broker,
+        scim_store=scim_store,
+        importer_service=importer_service,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -495,6 +519,9 @@ def create_app(
     app.include_router(rdp_ws_router)
     app.include_router(packs_router)
     app.include_router(gateways_router)
+    app.include_router(edge_router)
+    app.include_router(scim_router)
+    app.include_router(importers_router)
     configure_opentelemetry(app, cfg)
 
     return app
