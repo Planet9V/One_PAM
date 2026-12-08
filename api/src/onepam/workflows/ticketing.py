@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import sys
 import uuid
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -12,8 +11,11 @@ import httpx
 from pydantic import BaseModel, Field
 
 from onepam.core.config import AirlockSettings
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
 from onepam.sentinel.session_guard import is_ot_zone
+
+_logger = get_logger(__name__)
 
 _BREAK_GLASS_KEYWORDS = ("emergency", "outage", "trip", "fault", "blackout", "break-glass")
 
@@ -342,7 +344,7 @@ class GitHubIssuesTicketProvider:
                 _post, max_attempts=3, base_delay=0.2, operation_name="gh_comment"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-ticket] GitHub comment failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-ticket] GitHub comment failed: {exc}")
             return False
 
 
@@ -524,7 +526,7 @@ class NotionTicketProvider:
                 resp.raise_for_status()
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-ticket] Notion decision append failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-ticket] Notion decision append failed: {exc}")
             return False
 
 
@@ -652,7 +654,7 @@ class JiraTicketProvider:
                 resp.raise_for_status()
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-ticket] Jira comment failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-ticket] Jira comment failed: {exc}")
             return False
 
 
@@ -808,7 +810,7 @@ class ServiceNowTicketProvider:
                 patch_resp.raise_for_status()
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-ticket] ServiceNow work_notes update failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-ticket] ServiceNow work_notes update failed: {exc}")
             return False
 
 
@@ -832,7 +834,7 @@ async def verify_with_ot_break_glass(
             reason=reason,
         )
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-ticket] Provider {provider.name} error: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-ticket] Provider {provider.name} error: {exc}")
         if is_ot_zone(zone, extra_ot_zones) and emergency:
             return TicketVerificationResult(
                 valid=True,

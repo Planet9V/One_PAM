@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from collections.abc import Awaitable, Callable
+
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 
 async def async_retry[T](
@@ -38,11 +41,8 @@ async def async_retry[T](
             return await operation()
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
-            print(
-                f"[onepam-api] {operation_name} failed on attempt "
-                f"{attempt}/{max_attempts}: {exc}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-api] {operation_name} failed on attempt "
+                f"{attempt}/{max_attempts}: {exc}")
             if attempt < max_attempts and base_delay > 0:
                 await asyncio.sleep(base_delay * (2 ** (attempt - 1)))
 

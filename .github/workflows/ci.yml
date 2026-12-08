@@ -28,6 +28,7 @@ jobs:
       - run: uv pip check
       - run: uv run ruff check src tests app.py alembic
       - run: uv run bandit -r src -ll
+      - run: uv run python ../scripts/generate_openapi_types.py --check
       - run: uv run pytest -v
 
   sbom-license-gate:

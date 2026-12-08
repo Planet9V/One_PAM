@@ -5,12 +5,15 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import posixpath
-import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 import asyncssh
+
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 DEFAULT_BLOCKED_EXTENSIONS: tuple[str, ...] = (
     ".exe",
@@ -235,11 +238,8 @@ class AirlockSFTPQuarantineServer(asyncssh.SFTPServer):
                             async with self._upstream_sftp.open(rel_name, "wb") as rel_fh:
                                 await rel_fh.write(payload)
                         except Exception as exc:  # noqa: BLE001
-                            print(
-                                f"[onepam-sftp] Quarantined '{file_obj.filename}'; "
-                                f"upstream home write skipped: {exc}",
-                                file=sys.stderr,
-                            )
+                            _logger.warning(f"[onepam-sftp] Quarantined '{file_obj.filename}'; "
+                                f"upstream home write skipped: {exc}")
         elif file_obj.upstream_file is not None:
             await file_obj.upstream_file.close()
 

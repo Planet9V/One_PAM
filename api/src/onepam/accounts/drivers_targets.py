@@ -7,18 +7,20 @@ import inspect
 import os
 import re
 import ssl
-import sys
 from typing import Any
 
 import asyncssh
 from ldap3 import ALL, MODIFY_REPLACE, Connection, Server, Tls
 
 from onepam.accounts.vault import AccountRecordOut, VaultAccountStore
+from onepam.core.logging import get_logger
 from onepam.koko_bridge.ssh_proxy import (
     PinnedHostKeySSHClient,
     parse_host_port,
     verify_host_key_fingerprint,
 )
+
+_logger = get_logger(__name__)
 
 _POSIX_USER_RE = re.compile(r"^[a-z_][a-z0-9_.\-]{0,63}$")
 _MSSQL_LOGIN_RE = re.compile(r"^[A-Za-z0-9_.\-@\\]{1,128}$")
@@ -495,7 +497,7 @@ class MSSQLRotationDriver:
         try:
             import pytds  # type: ignore[import-not-found]
         except ImportError as exc:
-            print("[onepam-rotator] python-tds missing for MSSQL rotation", file=sys.stderr)
+            _logger.warning("[onepam-rotator] python-tds missing for MSSQL rotation")
             raise RuntimeError(
                 "Optional MIT driver 'python-tds' is required for MSSQL credential rotation."
             ) from exc

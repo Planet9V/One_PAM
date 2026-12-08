@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from collections.abc import Callable
 
 import redis.asyncio as aioredis
+
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 GRAPH_INVALIDATION_CHANNEL = "airlock:graph:invalidate"
 
@@ -20,7 +23,7 @@ async def publish_graph_invalidation(redis_url: str, *, reason: str) -> None:
         await client.publish(GRAPH_INVALIDATION_CHANNEL, reason)
         await client.aclose()
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Graph invalidation publish skipped: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Graph invalidation publish skipped: {exc}")
 
 
 async def run_graph_invalidation_subscriber(
@@ -51,7 +54,7 @@ async def run_graph_invalidation_subscriber(
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-graph] Redis pub/sub listener error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-graph] Redis pub/sub listener error: {exc}")
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2.0, 15.0)
         finally:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from dataclasses import dataclass
 
 from pyrad.client import Client, Timeout
@@ -11,6 +10,9 @@ from pyrad.dictionary import Dictionary
 from pyrad.packet import AccessAccept, AccessChallenge, AccessReject
 
 from onepam.auth.connectors import AuthProviderConfig
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 _MINIMAL_DICT_LINES = (
     "ATTRIBUTE User-Name 1 string\n"
@@ -104,10 +106,10 @@ class LiveRADIUSAuthenticator:
                     )
             except Timeout as exc:
                 last_err = f"Timeout reaching RADIUS {host}:{port}: {exc}"
-                print(f"[onepam-api] {last_err}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] {last_err}")
             except Exception as exc:  # noqa: BLE001
                 last_err = f"RADIUS error on {host}:{port}: {exc}"
-                print(f"[onepam-api] {last_err}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] {last_err}")
 
         return RADIUSAuthResult(status="error", username=username, reply_message=last_err)
 

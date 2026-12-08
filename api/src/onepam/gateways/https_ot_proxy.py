@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ipaddress
 import socket
-import sys
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote, urljoin, urlparse
@@ -12,7 +11,10 @@ from urllib.parse import unquote, urljoin, urlparse
 import httpx
 
 from onepam.assets.store import AssetOut, AssetStore
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 _HOP_BY_HOP_HEADERS = frozenset(
     {
@@ -215,7 +217,7 @@ class HTTPSOTPortalProxy:
                 operation_name="https_ot_proxy",
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-https-proxy] Upstream error for {target_url}: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-https-proxy] Upstream error for {target_url}: {exc}")
             raise HTTPSProxyBlockedError(502, f"OT console unreachable: {exc}") from exc
 
         safe_resp_headers = {

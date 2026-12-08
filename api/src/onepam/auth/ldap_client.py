@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import ssl
-import sys
 from dataclasses import dataclass
 
 from ldap3 import (
@@ -19,6 +18,9 @@ from ldap3 import (
 from ldap3.core.exceptions import LDAPException
 
 from onepam.auth.connectors import AuthProviderConfig, LDAPConnector
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +101,7 @@ class LiveLDAPAuthenticator:
             finally:
                 conn.unbind()
         except LDAPException as exc:
-            print(f"[onepam-api] LDAP bind failed for '{username}': {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] LDAP bind failed for '{username}': {exc}")
             return LDAPAuthResult(
                 authenticated=False,
                 username=username,

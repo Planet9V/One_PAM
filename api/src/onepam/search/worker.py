@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from contextlib import suppress
 from typing import Any
 
 import redis.asyncio as aioredis
 
 from onepam.core.config import get_settings
+from onepam.core.logging import get_logger
 from onepam.search.embedder import Qwen3Embedder, format_pgvector
 from onepam.search.store import SessionSearchStore
+
+_logger = get_logger(__name__)
 
 EMBEDDING_STREAM = "airlock:embeddings:jobs"
 EMBEDDING_GROUP = "airlock-embedders"
@@ -44,7 +46,7 @@ async def enqueue_embedding_job(
         finally:
             await client.aclose()
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-embedder] Enqueue skipped: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-embedder] Enqueue skipped: {exc}")
         return None
 
 
@@ -66,7 +68,7 @@ class EmbeddingStreamWorker:
             )
         except Exception as exc:  # noqa: BLE001
             if "BUSYGROUP" not in str(exc):
-                print(f"[onepam-embedder] xgroup_create warning: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-embedder] xgroup_create warning: {exc}")
 
     async def process_one_entry(
         self,
@@ -150,7 +152,7 @@ class EmbeddingStreamWorker:
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
-                    print(f"[onepam-embedder] Worker iteration error: {exc}", file=sys.stderr)
+                    _logger.warning(f"[onepam-embedder] Worker iteration error: {exc}")
                     await asyncio.sleep(2.0)
         finally:
             with suppress(Exception):
@@ -163,6 +165,9 @@ async def _main() -> None:
         base_url=cfg.embed_base_url,
         model=cfg.embed_model,
         api_key=cfg.embed_api_key,
+        provider=cfg.embed_provider,
+        api_version=cfg.embed_api_version,
+        extra_headers=cfg.embed_extra_headers,
         dimensions=cfg.embed_dimensions,
         timeout_seconds=cfg.embed_timeout_seconds,
         query_instruct=cfg.embed_query_instruct,

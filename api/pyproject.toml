@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "onepam-api"
-version = "2.2.0"
+version = "2.2.1"
 description = "Eigenia Airlock — Local AI-Security-Monitored Privileged Access Management Control Plane"
 requires-python = ">=3.14"
 license = { text = "Apache-2.0" }
@@ -59,7 +59,11 @@ line-length = 100
 target-version = "py314"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "T201"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["T201"]
+"alembic/*.py" = ["T201"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["onepam"]

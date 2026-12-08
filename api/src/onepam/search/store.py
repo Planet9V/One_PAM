@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 import uuid
 from collections import defaultdict
 from contextlib import asynccontextmanager
@@ -12,6 +11,7 @@ from typing import Any
 import asyncpg
 
 from onepam.core.db import create_asyncpg_pool, ensure_monthly_partition
+from onepam.core.logging import get_logger
 from onepam.search.embedder import Qwen3Embedder, format_pgvector
 from onepam.search.models import (
     SearchHitOut,
@@ -25,6 +25,8 @@ from onepam.search.models import (
 )
 from onepam.search.seed import build_catalog_documents, build_seed_sessions
 from onepam.sentinel.rules import evaluate_command_risk
+
+_logger = get_logger(__name__)
 
 _SCHEMA_STATEMENTS: tuple[str, ...] = (
     "CREATE EXTENSION IF NOT EXISTS vector;",
@@ -1094,7 +1096,7 @@ class SessionSearchStore:
                     """
                 )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] Search status query failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] Search status query failed: {exc}")
             return SearchStatusOut(
                 model=self.embedder.model,
                 dimensions=self.embedder.dimensions,

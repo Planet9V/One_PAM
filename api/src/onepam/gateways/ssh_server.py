@@ -6,11 +6,9 @@ import asyncio
 import contextlib
 import hmac
 import inspect
-import json
 import os
 import posixpath
 import secrets
-import sys
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -24,10 +22,17 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from onepam.auth.rbac import Principal, has_permission
 from onepam.core.config import get_settings
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.logging import get_logger
 from onepam.gateways.sftp_quarantine import (
     AirlockSFTPQuarantineServer,
     SFTPPolicy,
     sha256_file_digest,
+)
+from onepam.gateways.ssh_helpers import (
+    _parse_airlock_cert_key_id,
+    _PTYLineBuffer,
+    encode_cast_payload,
+    parse_bastion_target_username,
 )
 from onepam.gateways.ssh_host_keys import HostKeyStore, compute_ed25519_metadata
 from onepam.koko_bridge.ssh_proxy import SSHTargetConfig, SSHTargetProxy, parse_host_port
@@ -40,152 +45,18 @@ from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.session_guard import SessionGuardStateMachine, is_ot_zone
 
+_logger = get_logger(__name__)
+
 __all__ = [
     "AirlockSFTPQuarantineServer",
     "NativeSSHGateway",
     "SFTPPolicy",
+    "_PTYLineBuffer",
+    "_parse_airlock_cert_key_id",
+    "encode_cast_payload",
     "parse_bastion_target_username",
     "sha256_file_digest",
 ]
-
-
-def parse_bastion_target_username(raw_username: str) -> tuple[str, str | None]:
-    """Parse ``operator@asset_id`` or ``operator+asset_id`` into ``(operator, asset_id)``."""
-    raw = raw_username.strip()
-    for sep in ("+", "@"):
-        if sep in raw:
-            left, right = raw.split(sep, 1)
-            if left.strip() and right.strip():
-                return left.strip(), right.strip()
-    return raw or "operator", None
-
-
-def encode_cast_payload(
-    *,
-    session_id: str,
-    start_ts: float,
-    frames: list[tuple[float, str]],
-    width: int = 100,
-    height: int = 28,
-) -> bytes:
-    """Encode interactive SSH frames into an Asciinema v2 ``.cast`` payload."""
-    header = json.dumps(
-        {
-            "version": 2,
-            "width": width,
-            "height": height,
-            "timestamp": int(start_ts),
-            "title": f"Eigenia Airlock {session_id}",
-        }
-    )
-    lines = [header]
-    for offset, text in frames:
-        lines.append(json.dumps([round(max(0.0, offset), 3), "o", text]))
-    return ("\n".join(lines) + "\n").encode("utf-8")
-
-
-def _parse_airlock_cert_key_id(key_id: str) -> tuple[str, str]:
-    """Extract ``(cert_user, cert_asset)`` from ``airlock:<user>:<asset>:<serial>``."""
-    if not key_id.startswith("airlock:"):
-        return "", ""
-    parts = key_id.split(":", 2)
-    if len(parts) < 3:
-        return "", ""
-    cert_user = parts[1]
-    rest = parts[2]
-    if ":" in rest:
-        cert_asset, _serial = rest.rsplit(":", 1)
-        return cert_user, cert_asset
-    return cert_user, ""
-
-
-class _PTYLineBuffer:
-    """Incremental ANSI-aware PTY input parser separating CSI sequences from command text."""
-
-    def __init__(self) -> None:
-        self.line: list[str] = []
-        self._esc_state = ""
-        self._esc_buf: list[str] = []
-        self._last_was_cr = False
-
-    def feed(self, chunk: str) -> list[tuple[str, str]]:
-        """Consume a raw input chunk and yield ``(event_kind, payload)`` tokens.
-
-        Event kinds:
-            - ``passthrough``: Complete ANSI CSI/SS3/Esc sequence or control char for upstream.
-            - ``char``: Printable character appended to shadow line buffer.
-            - ``backspace``: Erase character (`\\x7f` or `\\x08`).
-            - ``ctrl_c``: Interrupt (`\\x03`), clears shadow line buffer.
-            - ``commit``: Line submitted via `\\r` or `\\n` (`payload` is command text).
-        """
-        events: list[tuple[str, str]] = []
-        for ch in chunk:
-            if self._esc_state == "ESC":
-                self._esc_buf.append(ch)
-                if ch == "[":
-                    self._esc_state = "CSI"
-                elif ch == "O":
-                    self._esc_state = "SS3"
-                else:
-                    seq = "".join(self._esc_buf)
-                    self._esc_buf.clear()
-                    self._esc_state = ""
-                    events.append(("passthrough", seq))
-                continue
-
-            if self._esc_state == "CSI":
-                self._esc_buf.append(ch)
-                if 0x40 <= ord(ch) <= 0x7E:
-                    seq = "".join(self._esc_buf)
-                    self._esc_buf.clear()
-                    self._esc_state = ""
-                    events.append(("passthrough", seq))
-                continue
-
-            if self._esc_state == "SS3":
-                self._esc_buf.append(ch)
-                seq = "".join(self._esc_buf)
-                self._esc_buf.clear()
-                self._esc_state = ""
-                events.append(("passthrough", seq))
-                continue
-
-            if ch == "\x1b":
-                self._last_was_cr = False
-                self._esc_state = "ESC"
-                self._esc_buf = [ch]
-                continue
-
-            if ch == "\r":
-                self._last_was_cr = True
-                cmd = "".join(self.line).strip()
-                self.line.clear()
-                events.append(("commit", cmd))
-                continue
-
-            if ch == "\n":
-                if self._last_was_cr:
-                    self._last_was_cr = False
-                    continue
-                cmd = "".join(self.line).strip()
-                self.line.clear()
-                events.append(("commit", cmd))
-                continue
-
-            self._last_was_cr = False
-            if ch == "\x03":
-                self.line.clear()
-                events.append(("ctrl_c", ch))
-            elif ch in ("\x7f", "\x08"):
-                if self.line:
-                    self.line.pop()
-                events.append(("backspace", ch))
-            elif ord(ch) < 0x20:
-                events.append(("passthrough", ch))
-            else:
-                self.line.append(ch)
-                events.append(("char", ch))
-        return events
 
 
 class _AirlockSSHServer(asyncssh.SSHServer):
@@ -379,16 +250,10 @@ class _AirlockSSHServer(asyncssh.SSHServer):
             self._record_context(principal, zone=zone)
             return True
         except SessionAuthorizationError as exc:
-            print(
-                f"[onepam-ssh-gw] Cert authz denied for {operator}: {exc.reason}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-ssh-gw] Cert authz denied for {operator}: {exc.reason}")
             return False
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-ssh-gw] Cert auth rejected for {operator}: {exc}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-ssh-gw] Cert auth rejected for {operator}: {exc}")
             return False
 
     async def validate_password(self, username: str, password: str) -> bool:
@@ -479,15 +344,13 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                 self._record_context(principal, zone=resolved_zone)
                 return True
             except SessionAuthorizationError as exc:
-                print(
-                    f"[onepam-ssh-gw] Single-use SSH authz denied for {operator}: {exc.reason}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-ssh-gw] Single-use SSH authz denied for {operator}: {exc.reason}"
                 )
                 return False
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] Single-use SSH auth rejected for {operator}: {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-ssh-gw] Single-use SSH auth rejected for {operator}: {exc}"
                 )
                 return False
 
@@ -520,10 +383,7 @@ class _AirlockSSHServer(asyncssh.SSHServer):
                     protocol="ssh",
                 )
             except SessionAuthorizationError as exc:
-                print(
-                    f"[onepam-ssh-gw] SSH authz denied for {operator}: {exc.reason}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-ssh-gw] SSH authz denied for {operator}: {exc.reason}")
                 return False
             self._record_context(principal, zone=zone)
             return True
@@ -703,10 +563,7 @@ class NativeSSHGateway:
                 recording_uri = str(stored.storage_uri)
                 recording_sha256 = str(stored.sha256)
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] Failed storing .cast for {session_id}: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-ssh-gw] Failed storing .cast for {session_id}: {exc}")
 
         if self.audit_callback is not None and events_log:
             with contextlib.suppress(Exception):
@@ -747,10 +604,7 @@ class NativeSSHGateway:
                     )
                 )
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] Search ingest skipped for {session_id}: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-ssh-gw] Search ingest skipped for {session_id}: {exc}")
 
     async def _handle_ssh_process(self, process: asyncssh.SSHServerProcess[str]) -> None:
         """Handle exec and interactive PTY/shell streams with Sentinel & .cast recording."""
@@ -965,7 +819,7 @@ class NativeSSHGateway:
                                 process.exit(125)
                                 return
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-ssh-gw] Session error for {operator}: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-ssh-gw] Session error for {operator}: {exc}")
             with contextlib.suppress(Exception):
                 process.exit(125)
         finally:
@@ -1050,11 +904,9 @@ class NativeSSHGateway:
                     try:
                         upstream_sftp = await upstream_proxy._conn.start_sftp_client()
                     except Exception as exc:  # noqa: BLE001
-                        print(
+                        _logger.warning(
                             f"[onepam-ssh-gw] Upstream SFTP unavailable for {asset_id}, "
-                            f"using quarantine-only staging: {exc}",
-                            file=sys.stderr,
-                        )
+                            f"using quarantine-only staging: {exc}")
                         await upstream_proxy.close()
                         upstream_proxy = None
 
@@ -1321,10 +1173,8 @@ async def _serve_forever() -> None:
         production_mode=cfg.production_mode,
     )
     bound_port = await gw.start()
-    print(
-        f"[onepam-ssh-gw] Native Apache-2.0 asyncssh gateway listening on :{bound_port} "
-        f"(host key {gw.host_key_fingerprint})"
-    )
+    _logger.info(f"[onepam-ssh-gw] Native Apache-2.0 asyncssh gateway listening on :{bound_port} "
+        f"(host key {gw.host_key_fingerprint})")
     try:
         await asyncio.Future()
     except (KeyboardInterrupt, asyncio.CancelledError):

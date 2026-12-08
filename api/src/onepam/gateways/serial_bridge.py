@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from contextlib import suppress
 from typing import Any
 
+from onepam.core.logging import get_logger
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.session_guard import SessionGuardStateMachine, is_ot_zone
+
+_logger = get_logger(__name__)
 
 # Telnet & RFC 2217 protocol byte constants
 IAC = 255
@@ -121,10 +123,7 @@ class SerialConsoleBridge:
             await self._writer.drain()
             return True
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-serial] Connect failed for {self.host}:{self.port}: {exc}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-serial] Connect failed for {self.host}:{self.port}: {exc}")
             self._reader = None
             self._writer = None
             return False

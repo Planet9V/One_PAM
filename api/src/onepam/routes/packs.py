@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from onepam.auth.rbac import require_permission
+from onepam.core.logging import get_logger
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.packs.loader import build_sentinel_profile, list_builtin_packs, load_sector_pack
 from onepam.packs.schema import SectorPack
+
+_logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1/packs", tags=["sector-packs"])
 
@@ -53,7 +55,7 @@ async def persist_active_sector_pack(
                 json.dumps({"pack_id": pack_id, "pack_file": pack_file}),
             )
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Persist active sector pack skipped: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Persist active sector pack skipped: {exc}")
 
 
 async def load_persisted_sector_pack(pool: Any) -> str | None:
@@ -76,7 +78,7 @@ async def load_persisted_sector_pack(pool: Any) -> str | None:
         if isinstance(parsed, str):
             return parsed.strip() or None
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Load persisted sector pack skipped: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Load persisted sector pack skipped: {exc}")
     return None
 
 

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   activateSectorPack,
+  AiProviderProbePayload,
   askOperatorCopilot,
   AssetItem,
   AssetTreeNode,
@@ -25,6 +26,7 @@ import {
   deletePolicyAcl,
   deleteUser,
   deleteVaultAccount,
+  discoverAiModels,
   drainRotationJobs,
   emergencyStopSession,
   enrollPhoneTotp,
@@ -33,6 +35,7 @@ import {
   fetchActiveSessions,
   fetchAdminDiagnostics,
   fetchAdminSettings,
+  fetchAiPresets,
   fetchAllPolicies,
   fetchAssetConnectProfile,
   fetchAssets,
@@ -80,6 +83,7 @@ import {
   simulateWhatIfApi,
   SingleUseMode,
   submitJitRequestApi,
+  testAiProvider,
   unlockSessionGuard,
   updateAdminSettings,
   updateAsset,
@@ -134,6 +138,7 @@ export const AIRLOCK_QUERY_KEYS = {
   cdtPublicKey: ["airlock", "cdt-public-key"] as const,
   setupStatus: ["airlock", "setup-status"] as const,
   adminSettings: ["airlock", "admin-settings"] as const,
+  aiPresets: ["airlock", "ai-presets"] as const,
   caCerts: ["airlock", "ca-certs"] as const,
   adminDiagnostics: ["airlock", "admin-diagnostics"] as const,
   users: ["airlock", "users"] as const,
@@ -513,6 +518,25 @@ export function useAdminDiagnosticsQuery() {
   return useQuery({
     queryKey: AIRLOCK_QUERY_KEYS.adminDiagnostics,
     queryFn: fetchAdminDiagnostics,
+  });
+}
+
+export function useAiPresetsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.aiPresets,
+    queryFn: fetchAiPresets,
+  });
+}
+
+export function useTestAiProviderMutation() {
+  return useMutation({
+    mutationFn: (payload: AiProviderProbePayload) => testAiProvider(payload),
+  });
+}
+
+export function useDiscoverAiModelsMutation() {
+  return useMutation({
+    mutationFn: (payload: AiProviderProbePayload) => discoverAiModels(payload),
   });
 }
 

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
 from typing import Any
 
+from onepam.core.logging import get_logger
 from onepam.search.embedder import format_pgvector, lexical_hash_embedding
+
+_logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -198,8 +200,5 @@ class ThreatVectorGuard:
                         }
                     return {"matched": False, "similarity": round(sim, 4), "backend": "pgvector"}
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-sentinel] pgvector Tier-1B query fallback: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-sentinel] pgvector Tier-1B query fallback: {exc}")
         return self.match_command(normalized_command, threshold=threshold)

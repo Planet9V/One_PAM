@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
-import sys
 
-import httpx
 from pydantic import BaseModel, Field
 
+from onepam.ai.llm_client import LLMProviderConfig, UniversalLLMClient
+from onepam.core.logging import get_logger
 from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.session_guard import is_ot_zone
 from onepam.sentinel.vector_guard import ThreatVectorGuard
+
+_logger = get_logger(__name__)
 
 
 class SequenceEventInput(BaseModel):
@@ -152,7 +154,7 @@ class BoundedSequenceMonitor:
     def record_llm_failure(self, err: Exception) -> None:
         """Track provider failures and trip circuit breaker safely after 3 errors."""
         self.consecutive_llm_failures += 1
-        print(f"[onepam-api] Tier-2 sequence LLM fallback: {err}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Tier-2 sequence LLM fallback: {err}")
         if self.consecutive_llm_failures >= 3:
             self.circuit_open = True
 
@@ -171,8 +173,15 @@ class BoundedSequenceMonitor:
         model: str = "qwen3:8b",
         api_key: str = "",
         timeout_seconds: float = 8.0,
+        provider: str = "openai_compatible",
+        api_version: str = "",
+        extra_headers: dict[str, str] | str = "",
+        site_url: str = "",
+        app_name: str = "Eigenia Airlock",
+        verify_ssl: bool = True,
+        extra_ca_pems: list[str] | None = None,
     ) -> SequenceVerdictOut:
-        """Run deterministic sequence floor plus optional quarantined OpenAI-compatible LLM.
+        """Run deterministic sequence floor plus optional quarantined multi-provider LLM.
 
         Never downgrades deterministic risk scores and enforces OT-SCADA safe-mode so an
         LLM verdict alone cannot trigger ``AUTO_KILL`` without a Tier-1 deterministic trigger.
@@ -182,8 +191,22 @@ class BoundedSequenceMonitor:
             zone=zone,
             break_glass_safe_mode=break_glass_safe_mode,
         )
-        cleaned_url = base_url.strip().rstrip("/")
-        if not cleaned_url:
+        llm_cfg = LLMProviderConfig(
+            provider=provider,
+            base_url=base_url,
+            model=model,
+            api_key=api_key,
+            api_version=api_version,
+            extra_headers=extra_headers,
+            site_url=site_url,
+            app_name=app_name,
+            timeout_seconds=timeout_seconds,
+            verify_ssl=verify_ssl,
+            extra_ca_pems=list(extra_ca_pems or []),
+        )
+        normalized_provider = llm_cfg.normalized_provider()
+        resolved_url = llm_cfg.resolved_base_url()
+        if normalized_provider == "disabled" or not resolved_url:
             return base.model_copy(update={"llm_status": "disabled"})
         if self.circuit_open:
             return base.model_copy(
@@ -194,45 +217,22 @@ class BoundedSequenceMonitor:
             )
 
         envelope = build_quarantined_prompt_envelope(zone=zone, events=events[-self.max_window :])
-        headers = {"Content-Type": "application/json"}
-        if api_key.strip():
-            headers["Authorization"] = f"Bearer {api_key.strip()}"
-
-        payload = {
-            "model": model,
-            "temperature": 0.0,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are Eigenia Airlock Tier-2 Sequence Sentinel. Analyze untrusted "
-                        "terminal transcripts strictly inside XML quarantine tags. Respond ONLY "
-                        'with JSON: {"risk_score": 0-100, "recommended_action": '
-                        '"OBSERVE|WARN|STEP_UP|AUTO_KILL", "rationale": "short reason"}.'
-                    ),
-                },
-                {"role": "user", "content": envelope},
-            ],
-        }
+        system_prompt = (
+            "You are Eigenia Airlock Tier-2 Sequence Sentinel. Analyze untrusted "
+            "terminal transcripts strictly inside XML quarantine tags. Respond ONLY "
+            'with JSON: {"risk_score": 0-100, "recommended_action": '
+            '"OBSERVE|WARN|STEP_UP|AUTO_KILL", "rationale": "short reason"}.'
+        )
+        llm_client = UniversalLLMClient()
 
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                resp = await client.post(
-                    f"{cleaned_url}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
-                resp.raise_for_status()
-                body = resp.json()
-            raw_content = str(body["choices"][0]["message"]["content"]).strip()
-            if "</think>" in raw_content:
-                raw_content = raw_content.split("</think>", 1)[1].strip()
-            if "{" in raw_content and "}" in raw_content:
-                raw_content = raw_content[
-                    raw_content.find("{") : raw_content.rfind("}") + 1
-                ]
-            parsed = json.loads(raw_content)
+            completion = await llm_client.complete_json(
+                config=llm_cfg,
+                system_prompt=system_prompt,
+                user_prompt=envelope,
+                temperature=0.0,
+            )
+            parsed = completion.parsed_json
             llm_risk = max(0, min(100, int(parsed.get("risk_score", 0))))
             llm_action = str(parsed.get("recommended_action", "OBSERVE")).upper()
             if llm_action not in {"OBSERVE", "WARN", "STEP_UP", "AUTO_KILL"}:

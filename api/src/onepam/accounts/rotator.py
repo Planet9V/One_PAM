@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-import sys
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -17,6 +16,9 @@ from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore, build_vault_ba
 from onepam.audits.compliance import AuditChainService
 from onepam.core.config import get_settings
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 
 class RotationJobOut(BaseModel):
@@ -99,9 +101,7 @@ class CredentialRotator:
                 last_error=row["last_error"],
                 created_at=row["created_at"].astimezone(UTC).isoformat(),
                 completed_at=(
-                    row["completed_at"].astimezone(UTC).isoformat()
-                    if row["completed_at"]
-                    else None
+                    row["completed_at"].astimezone(UTC).isoformat() if row["completed_at"] else None
                 ),
             )
             for row in rows
@@ -135,7 +135,7 @@ class CredentialRotator:
                     datetime.fromisoformat(job.completed_at) if job.completed_at else None,
                 )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-rotator] Failed to persist rotation job: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-rotator] Failed to persist rotation job: {exc}")
 
     async def drain_pending(self) -> list[RotationJobOut]:
         """Rotate all ``rotation_pending`` accounts with 3-attempt retry and audit events."""
@@ -185,10 +185,9 @@ class CredentialRotator:
                     break
                 except Exception as exc:  # noqa: BLE001
                     last_error = str(exc)
-                    print(
+                    _logger.warning(
                         f"[onepam-rotator] Rotation attempt {attempt}/3 failed for "
-                        f"{account.id}: {exc}",
-                        file=sys.stderr,
+                        f"{account.id}: {exc}"
                     )
                     if attempt < 3:
                         await asyncio.sleep(0.05 * attempt)
@@ -263,9 +262,8 @@ async def run_worker_loop() -> None:
             await vault_store.ensure_schema_and_load()
             jobs = await rotator.drain_pending()
             if jobs:
-                print(
-                    f"[onepam-rotator] Drained {len(jobs)} Break-Glass rotation job(s).",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-rotator] Drained {len(jobs)} Break-Glass rotation job(s)."
                 )
             await asyncio.sleep(cfg.rotator_interval_seconds)
     finally:

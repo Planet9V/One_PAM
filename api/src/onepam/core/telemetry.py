@@ -8,7 +8,6 @@ import hashlib
 import hmac
 import json
 import ssl
-import sys
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
@@ -22,6 +21,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from onepam import __version__
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
 from onepam.core.telemetry_formats import (
     build_cdt_provenance_batch,
@@ -31,6 +31,8 @@ from onepam.core.telemetry_formats import (
     format_ocsf,
     format_rfc5424,
 )
+
+_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -57,7 +59,7 @@ def configure_opentelemetry(app: FastAPI, settings: AirlockSettings) -> bool:
             FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
             configured = True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-otel] OpenTelemetry trace setup skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-otel] OpenTelemetry trace setup skipped: {exc}")
 
     if settings.otel_logs_endpoint:
         try:
@@ -73,7 +75,7 @@ def configure_opentelemetry(app: FastAPI, settings: AirlockSettings) -> bool:
             set_logger_provider(log_provider)
             configured = True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-otel] OpenTelemetry logs setup skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-otel] OpenTelemetry logs setup skipped: {exc}")
 
     return configured
 
@@ -108,7 +110,7 @@ class SIEMForwarder:
                 _post, max_attempts=3, base_delay=0.2, operation_name="siem_forward"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] SIEM forwarding error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] SIEM forwarding error: {exc}")
             return False
 
 
@@ -191,7 +193,7 @@ class SyslogTLSSink:
                 _write, max_attempts=3, base_delay=0.2, operation_name="syslog_send"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] Syslog delivery failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] Syslog delivery failed: {exc}")
             return False
 
 
@@ -230,7 +232,7 @@ class SplunkHECSink:
                 _post, max_attempts=3, base_delay=0.2, operation_name="splunk_hec"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] Splunk HEC delivery failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] Splunk HEC delivery failed: {exc}")
             return False
 
 
@@ -266,7 +268,7 @@ class ElasticHTTPSink:
                 _post, max_attempts=3, base_delay=0.2, operation_name="elastic_sink"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] Elastic/OpenSearch delivery failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] Elastic/OpenSearch delivery failed: {exc}")
             return False
 
 
@@ -305,7 +307,7 @@ class MicrosoftSentinelSink:
         try:
             auth_header = self._build_signature(len(body), rfc1123_date)
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] Sentinel key error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] Sentinel key error: {exc}")
             return False
         url = (
             f"https://{self.workspace_id}.ods.opinsights.azure.com"
@@ -329,7 +331,7 @@ class MicrosoftSentinelSink:
                 _post, max_attempts=3, base_delay=0.2, operation_name="sentinel_sink"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] Microsoft Sentinel delivery failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] Microsoft Sentinel delivery failed: {exc}")
             return False
 
 
@@ -363,7 +365,7 @@ class GoogleChronicleSink:
                 _post, max_attempts=3, base_delay=0.2, operation_name="chronicle_sink"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-siem] Google Chronicle delivery failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-siem] Google Chronicle delivery failed: {exc}")
             return False
 
 
@@ -435,7 +437,7 @@ class CDTProvenanceSink:
                 self.batches_sent += 1
             return ok
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-cdt] CDT provenance flush failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-cdt] CDT provenance flush failed: {exc}")
             return False
 
 
@@ -478,7 +480,7 @@ class TelemetryShipper:
             return True
         except asyncio.QueueFull:
             self.dropped_total += 1
-            print("[onepam-siem] Telemetry queue full; dropping event", file=sys.stderr)
+            _logger.warning("[onepam-siem] Telemetry queue full; dropping event")
             return False
 
     async def _deliver_one(self, event_payload: dict[str, Any]) -> None:
@@ -511,7 +513,7 @@ class TelemetryShipper:
                 await self._deliver_one(item)
             except Exception as exc:  # noqa: BLE001
                 self.dropped_total += 1
-                print(f"[onepam-siem] Worker delivery failure: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-siem] Worker delivery failure: {exc}")
             finally:
                 self._queue.task_done()
 

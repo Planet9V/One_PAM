@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +15,10 @@ import httpx
 from pydantic import BaseModel
 
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 
 class StoredFileOut(BaseModel):
@@ -109,9 +111,7 @@ class MinIOS3Client:
         k_region = _hmac_sha256(k_date, self.region)
         k_service = _hmac_sha256(k_region, "s3")
         k_signing = _hmac_sha256(k_service, "aws4_request")
-        signature = hmac.new(
-            k_signing, string_to_sign.encode("utf-8"), hashlib.sha256
-        ).hexdigest()
+        signature = hmac.new(k_signing, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
 
         auth_header = (
             f"AWS4-HMAC-SHA256 Credential={self.access_key}/{credential_scope}, "
@@ -151,7 +151,7 @@ class MinIOS3Client:
                 _send, max_attempts=3, base_delay=0.25, operation_name="minio_put"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-storage] MinIO PUT failed for '{key}': {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-storage] MinIO PUT failed for '{key}': {exc}")
             raise
 
     async def get_object(self, object_key: str) -> bytes:
@@ -172,7 +172,7 @@ class MinIOS3Client:
                 _send_get, max_attempts=3, base_delay=0.25, operation_name="minio_get"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-storage] MinIO GET failed for '{key}': {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-storage] MinIO GET failed for '{key}': {exc}")
             raise
 
 
@@ -383,9 +383,8 @@ class StorageService:
                 self._index[object_key] = meta
                 backend = "minio"
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-storage] MinIO upload skipped, keeping PG/local copy: {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-storage] MinIO upload skipped, keeping PG/local copy: {exc}"
                 )
 
         if self._pool is not None:
@@ -478,9 +477,8 @@ class StorageService:
                 raw_env = await self.minio_client.get_object(object_key)
                 envelope = raw_env.decode("utf-8")
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-storage] MinIO fallback fetch failed for '{object_key}': {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-storage] MinIO fallback fetch failed for '{object_key}': {exc}"
                 )
 
         if envelope is not None:

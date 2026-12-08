@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-import sys
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from onepam.auth.rbac import Principal, require_permission
+from onepam.core.logging import get_logger
 from onepam.core.state import StateDep
 from onepam.search.models import SessionDetailOut, SessionIngestIn, SessionSummaryOut
+
+_logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 ApproveDep = Annotated[Principal, Depends(require_permission("jit:decide"))]
@@ -44,7 +46,7 @@ async def list_sessions(
             limit=limit,
         )
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Sessions query degraded (PG offline): {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Sessions query degraded (PG offline): {exc}")
         return []
 
 

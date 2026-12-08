@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import sys
 from typing import Any
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
+from onepam.core.logging import get_logger
 from onepam.core.state import AirlockState
 from onepam.gateways.guac_inspector import GuacInstructionParser, GuacPolicyEnforcer
 from onepam.koko_bridge.ssh_proxy import parse_host_port
@@ -19,6 +19,8 @@ from onepam.policies.enforcer import (
     validate_websocket_origin,
 )
 from onepam.sentinel.session_guard import SessionGuardStateMachine
+
+_logger = get_logger(__name__)
 
 router = APIRouter(tags=["rdp-ws"])
 
@@ -265,7 +267,7 @@ async def rdp_guacd_websocket(
             state.settings.guacd_host, state.settings.guacd_port
         )
     except (OSError, TimeoutError) as exc:
-        print(f"[onepam-rdp] guacd bridge unreachable: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-rdp] guacd bridge unreachable: {exc}")
         if mode == "guac":
             with contextlib.suppress(Exception):
                 await websocket.send_text(
@@ -317,7 +319,7 @@ async def rdp_guacd_websocket(
             await websocket.close(code=exc.ws_code, reason=exc.reason)
             return
         except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
-            print(f"[onepam-rdp] guacd handshake failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-rdp] guacd handshake failed: {exc}")
             writer.close()
             with contextlib.suppress(Exception):
                 await websocket.send_text(encode_guac_instruction("error", str(exc), "519"))

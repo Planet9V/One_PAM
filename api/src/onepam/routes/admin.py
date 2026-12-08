@@ -5,12 +5,20 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from onepam import __version__
+from onepam.ai.embed_client import UniversalEmbedder
+from onepam.ai.llm_client import LLMProviderConfig, UniversalLLMClient
+from onepam.ai.providers import (
+    DEFAULT_QWEN3_QUERY_INSTRUCT,
+    EMBED_PROVIDER_PRESETS,
+    LLM_PROVIDER_PRESETS,
+    list_ai_presets_payload,
+)
 from onepam.auth.rbac import Principal, require_permission
 from onepam.core.health import check_postgres_health
 from onepam.core.runtime_settings import CACertOut
@@ -33,6 +41,104 @@ class CACertCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     pem_bundle: str = Field(min_length=1)
     enabled: bool = True
+
+
+class AIProviderProbeIn(BaseModel):
+    """Draft override payload for testing connectivity or listing models."""
+
+    kind: Literal["llm", "embed"] = "llm"
+    provider: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+    api_key: str | None = None
+    api_version: str | None = None
+    extra_headers: str | dict[str, str] | None = None
+    site_url: str | None = None
+    app_name: str | None = None
+    timeout_seconds: float | None = Field(default=None, ge=1.0, le=120.0)
+    query_instruct: str | None = None
+
+
+def _resolve_probe_secret(incoming: str | None, saved: str) -> str:
+    """Use saved encrypted secret when incoming value is omitted or masked as ``***``."""
+    if incoming is None or incoming == "***":
+        return saved
+    return incoming
+
+
+def _build_llm_probe_config(payload: AIProviderProbeIn, state: StateDep) -> LLMProviderConfig:
+    cfg = state.settings
+    raw_provider = payload.provider if payload.provider is not None else cfg.llm_provider
+    provider = raw_provider.strip().lower()
+    if provider not in LLM_PROVIDER_PRESETS:
+        raise HTTPException(status_code=400, detail=f"Unsupported LLM provider '{provider}'")
+    extra_cas = (
+        [c.pem_bundle for c in state.runtime_settings.list_ca_certs() if c.enabled]
+        if state.runtime_settings is not None
+        else []
+    )
+    return LLMProviderConfig(
+        provider=provider,
+        base_url=payload.base_url if payload.base_url is not None else cfg.llm_base_url,
+        model=payload.model if payload.model is not None else cfg.llm_model,
+        api_key=_resolve_probe_secret(payload.api_key, cfg.llm_api_key),
+        api_version=(
+            payload.api_version if payload.api_version is not None else cfg.llm_api_version
+        ),
+        extra_headers=(
+            payload.extra_headers if payload.extra_headers is not None else cfg.llm_extra_headers
+        ),
+        site_url=payload.site_url if payload.site_url is not None else cfg.llm_site_url,
+        app_name=payload.app_name if payload.app_name is not None else cfg.llm_app_name,
+        timeout_seconds=(
+            payload.timeout_seconds
+            if payload.timeout_seconds is not None
+            else cfg.llm_timeout_seconds
+        ),
+        verify_ssl=cfg.verify_ssl,
+        extra_ca_pems=extra_cas,
+    )
+
+
+def _build_embed_probe_client(payload: AIProviderProbeIn, state: StateDep) -> UniversalEmbedder:
+    cfg = state.settings
+    provider = (
+        payload.provider if payload.provider is not None else cfg.embed_provider
+    ).strip().lower()
+    if provider not in EMBED_PROVIDER_PRESETS:
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported embedding provider '{provider}'"
+        )
+    extra_cas = (
+        [c.pem_bundle for c in state.runtime_settings.list_ca_certs() if c.enabled]
+        if state.runtime_settings is not None
+        else []
+    )
+    return UniversalEmbedder(
+        provider=provider,
+        base_url=payload.base_url if payload.base_url is not None else cfg.embed_base_url,
+        model=payload.model if payload.model is not None else cfg.embed_model,
+        api_key=_resolve_probe_secret(payload.api_key, cfg.embed_api_key),
+        api_version=(
+            payload.api_version if payload.api_version is not None else cfg.embed_api_version
+        ),
+        extra_headers=(
+            payload.extra_headers if payload.extra_headers is not None else cfg.embed_extra_headers
+        ),
+        dimensions=cfg.embed_dimensions,
+        timeout_seconds=(
+            payload.timeout_seconds
+            if payload.timeout_seconds is not None
+            else cfg.embed_timeout_seconds
+        ),
+        query_instruct=(
+            payload.query_instruct
+            if payload.query_instruct is not None
+            else (cfg.embed_query_instruct or DEFAULT_QWEN3_QUERY_INSTRUCT)
+        ),
+        verify_ssl=cfg.verify_ssl,
+        extra_ca_pems=extra_cas,
+    )
 
 
 def _compute_sbom_summary() -> tuple[int, int]:
@@ -217,6 +323,13 @@ async def get_admin_diagnostics(
         "ssh_ca_public_key": ssh_ca_public_key,
         "telemetry_queue_depth": queue_depth,
         "active_sessions": len(active_ids),
+        "storage_policy": state.settings.storage_policy,
+        "ai": {
+            "llm_provider": state.settings.llm_provider,
+            "llm_model": state.settings.llm_model,
+            "embed_provider": state.settings.embed_provider,
+            "embed_model": state.settings.embed_model,
+        },
         "ha": {
             "architecture": "active-passive-2-node-vrrp",
             "ha_role": pg.get("ha_role", "primary"),
@@ -277,4 +390,68 @@ async def rotate_ssh_ca_key(
         "key_id": ssh_ca._key_id,
         "fingerprint": fingerprint,
         "ssh_ca_public_key": ca_pub,
+    }
+
+
+@router.get("/ai/presets")
+async def get_ai_presets(_principal: AdminDep) -> dict[str, list[dict[str, Any]]]:
+    """List supported local, hosted, custom, and air-gapped LLM & embedding presets."""
+    return list_ai_presets_payload()
+
+
+@router.post("/ai/test")
+async def test_ai_provider_connection(
+    payload: AIProviderProbeIn,
+    state: StateDep,
+    principal: AdminDep,
+) -> dict[str, Any]:
+    """Test live connectivity and response validity for draft or saved AI configuration."""
+    if payload.kind == "llm":
+        cfg = _build_llm_probe_config(payload, state)
+        res = await UniversalLLMClient().test_connection(cfg)
+    else:
+        embedder = _build_embed_probe_client(payload, state)
+        try:
+            res = await embedder.test_connection()
+        finally:
+            await embedder.close()
+
+    await state.audit_service.record_event(
+        event_category="system",
+        actor=principal.username,
+        zone="corp",
+        action="AI_PROVIDER_TESTED",
+        target=f"{payload.kind}:{res.get('provider', 'unknown')}",
+        payload={
+            "kind": payload.kind,
+            "ok": bool(res.get("ok")),
+            "model": str(res.get("model", "")),
+        },
+    )
+    return res
+
+
+@router.post("/ai/models")
+async def list_ai_provider_models(
+    payload: AIProviderProbeIn,
+    state: StateDep,
+    _principal: AdminDep,
+) -> dict[str, Any]:
+    """Discover available models from the selected AI endpoint or curated preset catalog."""
+    if payload.kind == "llm":
+        cfg = _build_llm_probe_config(payload, state)
+        models = await UniversalLLMClient().list_models(cfg)
+        provider = cfg.normalized_provider()
+    else:
+        embedder = _build_embed_probe_client(payload, state)
+        try:
+            models = await embedder.list_models()
+            provider = embedder.normalized_provider()
+        finally:
+            await embedder.close()
+    return {
+        "ok": True,
+        "kind": payload.kind,
+        "provider": provider,
+        "models": models,
     }

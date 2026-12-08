@@ -76,13 +76,19 @@ async def get_setup_status(state: StateDep) -> dict[str, Any]:
     cfg = state.settings
     pg = await check_postgres_health(cfg.database_url, timeout=0.3)
     rd = await check_redis_health(cfg.redis_url, timeout=0.3)
-    embed_url = (
-        f"{cfg.embed_base_url.rstrip('/')}/models" if cfg.embed_base_url.strip() else ""
-    )
+    embed_provider = (cfg.embed_provider or "ollama").strip().lower()
+    if embed_provider == "local_lexical":
+        embedder_ok = True
+    else:
+        embed_base = cfg.embed_base_url.strip().rstrip("/")
+        if embed_provider == "ollama" and embed_base and not embed_base.lower().endswith("/v1"):
+            embed_url = f"{embed_base}/api/tags"
+        else:
+            embed_url = f"{embed_base}/models" if embed_base else ""
+        embedder_ok = await _probe_http_endpoint(embed_url, verify_ssl=cfg.verify_ssl)
     openbao_url = (
         f"{cfg.openbao_url.rstrip('/')}/v1/sys/health" if cfg.openbao_url.strip() else ""
     )
-    embedder_ok = await _probe_http_endpoint(embed_url, verify_ssl=cfg.verify_ssl)
     openbao_ok = await _probe_http_endpoint(openbao_url, verify_ssl=cfg.verify_ssl)
 
     out: dict[str, Any] = {

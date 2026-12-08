@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import sys
-
 import defusedxml.ElementTree as DefusedET
 import httpx
 
 from onepam.auth.connectors import AuthProviderConfig
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 
 class LiveCASAuthenticator:
@@ -35,7 +36,7 @@ class LiveCASAuthenticator:
             xml_text = await async_retry(_call, max_attempts=3, operation_name="cas_validate")
             root = DefusedET.fromstring(xml_text.encode("utf-8"))
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] CAS validation failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] CAS validation failed: {exc}")
             raise ValueError(f"CAS validation error: {exc}") from exc
 
         for elem in root.iter():

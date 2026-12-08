@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-import sys
 import time
 from typing import Any
 
 import asyncpg
 import redis.asyncio as aioredis
 
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 
 def _to_asyncpg_dsn(database_url: str) -> str:
@@ -78,7 +80,7 @@ async def check_postgres_health(database_url: str, timeout: float = 2.0) -> dict
     try:
         return await async_retry(_probe, max_attempts=3, operation_name="postgres_health")
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] PostgreSQL health check failed: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] PostgreSQL health check failed: {exc}")
         return {
             "healthy": False,
             "pgvector": False,
@@ -121,7 +123,7 @@ async def check_redis_health(redis_url: str, timeout: float = 2.0) -> dict[str, 
     try:
         return await async_retry(_probe, max_attempts=3, operation_name="redis_health")
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Redis health check failed: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Redis health check failed: {exc}")
         return {
             "healthy": False,
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),

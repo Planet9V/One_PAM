@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hmac
 import secrets
-import sys
 import time
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -14,6 +13,9 @@ import redis.asyncio as aioredis
 from pydantic import BaseModel, Field
 
 from onepam.accounts.vault import SSHCAIssuer, VaultAccountStore
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 SingleUseMode = Literal[
     "connection_token",
@@ -206,7 +208,7 @@ class SingleUseAccessManager:
                         datetime.fromtimestamp(expires_at, tz=UTC),
                     )
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] PG single-use insert skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] PG single-use insert skipped: {exc}")
 
         if self.redis_url:
             try:
@@ -214,7 +216,7 @@ class SingleUseAccessManager:
                 await client.setex(f"onepam:sut:{token_id}", payload.ttl_seconds, "1")
                 await client.aclose()
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] Redis single-use setex skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] Redis single-use setex skipped: {exc}")
 
         return record
 
@@ -294,7 +296,7 @@ class SingleUseAccessManager:
             except ValueError:
                 raise
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] Redis GETDEL skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] Redis GETDEL skipped: {exc}")
 
         self._tokens[cleaned] = record.model_copy(update={"consumed": True})
         secret = await self.vault_store.reveal_secret(record.account_id)

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
-import sys
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel
 
+from onepam.core.logging import get_logger
 from onepam.search.embedder import format_pgvector, lexical_hash_embedding
+
+_logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -205,7 +207,7 @@ class OperatorCopilot:
                         guidance=str(best["guidance"]),
                     )
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-copilot] pgvector RAG fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-copilot] pgvector RAG fallback: {exc}")
         return self.advise(question=question, zone=zone)
 
     def advise(self, *, question: str, zone: str = "eu-prod") -> CopilotAdviceOut:

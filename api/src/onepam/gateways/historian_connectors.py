@@ -5,13 +5,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
-import sys
 from typing import Any
 
 import asyncpg
 import httpx
 
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 _LEADING_COMMENTS_RE = re.compile(r"^\s*(?:--[^\n]*\n|/\*.*?\*/\s*)*", re.DOTALL)
 _QUOTED_FILTER_RE = re.compile(r"(?:LIKE|=)\s*'([^']+)'", re.IGNORECASE)
@@ -198,7 +200,7 @@ class ExternalPostgresHistorianConnector:
                 _run, max_attempts=3, base_delay=0.2, operation_name="pg_historian_query"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-historian] External PG query failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-historian] External PG query failed: {exc}")
             raise HistorianConnectionError(
                 502, f"External PostgreSQL historian error: {exc}"
             ) from exc
@@ -291,7 +293,7 @@ class PIWebAPIHistorianConnector:
                 _fetch, max_attempts=3, base_delay=0.2, operation_name="pi_web_api_query"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-historian] PI Web API query failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-historian] PI Web API query failed: {exc}")
             raise HistorianConnectionError(502, f"PI Web API historian error: {exc}") from exc
 
 
@@ -347,5 +349,5 @@ class MSSQLHistorianConnector:
         except HistorianConnectionError:
             raise
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-historian] MSSQL query failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-historian] MSSQL query failed: {exc}")
             raise HistorianConnectionError(502, f"MSSQL historian error: {exc}") from exc

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hmac
 import secrets
-import sys
 import time
 from typing import Any
 
@@ -20,6 +19,10 @@ from onepam.core.crypto import (
     verify_password,
     verify_totp_code,
 )
+from onepam.core.errors import ControlPlaneStorageError
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 
 class TOTPEnrollmentBundle(BaseModel):
@@ -49,8 +52,9 @@ class ReplayGuardedTOTP:
 
     _TOTP_STEP_TTL_SECONDS = 90
 
-    def __init__(self) -> None:
+    def __init__(self, *, strict_persistent: bool = False) -> None:
         """Initialize in-memory, Redis, and PostgreSQL 18 replay-guard state."""
+        self.strict_persistent = strict_persistent
         self._consumed_steps: dict[str, int] = {}
         self._pool: Any | None = None
         self._redis_url: str = ""
@@ -113,7 +117,7 @@ class ReplayGuardedTOTP:
             claimed = await client.set(key, "1", ex=self._TOTP_STEP_TTL_SECONDS, nx=True)
             return bool(claimed)
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] TOTP Redis replay-guard fallback: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] TOTP Redis replay-guard fallback: {exc}")
             return None
         finally:
             if client is not None:
@@ -139,7 +143,7 @@ class ReplayGuardedTOTP:
                 )
             return row is not None
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] TOTP PG18 replay-guard fallback: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] TOTP PG18 replay-guard fallback: {exc}")
             return None
 
     def enroll(
@@ -250,6 +254,13 @@ class ReplayGuardedTOTP:
         pg_claimed = await self._claim_pg_step(username, matched_step)
         if pg_claimed is False:
             return False
+
+        if self.strict_persistent and redis_claimed is None and pg_claimed is None:
+            raise ControlPlaneStorageError(
+                subsystem="totp_replay",
+                operation="claim_step",
+                cause="Neither Redis nor PostgreSQL replay guard available",
+            )
 
         self._consumed_steps[username] = matched_step
         return True

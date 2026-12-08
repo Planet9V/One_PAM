@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import sys
 from typing import TYPE_CHECKING, Protocol
 
 import asyncpg
@@ -20,6 +19,9 @@ from onepam.accounts.vault import (
     SSHCAIssuer,
     VaultAccountStore,
 )
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from onepam.assets.store import AssetOut
@@ -283,7 +285,7 @@ class OpenBaoDynamicDBDriver:
                 _req, max_attempts=3, base_delay=0.25, operation_name="openbao_dyn_db"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-vault] OpenBao dynamic DB fail-closed error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-vault] OpenBao dynamic DB fail-closed error: {exc}")
             raise VaultUnavailableError(
                 f"OpenBao dynamic DB credentials unavailable (fail-closed): {exc}"
             ) from exc
@@ -309,4 +311,4 @@ class OpenBaoDynamicDBDriver:
                 _revoke, max_attempts=3, base_delay=0.25, operation_name="openbao_lease_revoke"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-vault] OpenBao lease revoke error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-vault] OpenBao lease revoke error: {exc}")

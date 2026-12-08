@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import sys
-
 from fastapi import APIRouter, Depends, HTTPException
 
 from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
+from onepam.core.logging import get_logger
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.workflows.chatops import ChatOpsDispatcher
@@ -17,6 +16,8 @@ from onepam.workflows.ticketing import (
     TicketVerificationResult,
     verify_with_ot_break_glass,
 )
+
+_logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["workflows-jit"])
 
@@ -119,7 +120,7 @@ async def create_jit_request(
             )
             await dispatcher.dispatch_webhook(state.settings.chatops_webhook_url, req)
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-chatops] Webhook notification skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-chatops] Webhook notification skipped: {exc}")
     return req
 
 
@@ -172,7 +173,7 @@ async def decide_jit_request(
                 comment=payload.comment or "",
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-ticket] Decision callback skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-ticket] Decision callback skipped: {exc}")
 
     state.graph_engine.materialize_from_stores(
         asset_store=state.asset_store,

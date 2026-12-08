@@ -98,6 +98,11 @@ async def analyze_command_sequence(
     state: StateDep,
 ) -> SequenceVerdictOut:
     """Evaluate multi-step command escalation safely inside prompt-injection quarantine."""
+    extra_cas = (
+        [c.pem_bundle for c in state.runtime_settings.list_ca_certs() if c.enabled]
+        if state.runtime_settings is not None
+        else []
+    )
     return await state.sequence_monitor.analyze_sequence_with_llm(
         events=payload.events,
         zone=payload.zone,
@@ -106,6 +111,13 @@ async def analyze_command_sequence(
         model=state.settings.llm_model,
         api_key=state.settings.llm_api_key,
         timeout_seconds=state.settings.llm_timeout_seconds,
+        provider=state.settings.llm_provider,
+        api_version=state.settings.llm_api_version,
+        extra_headers=state.settings.llm_extra_headers,
+        site_url=state.settings.llm_site_url,
+        app_name=state.settings.llm_app_name,
+        verify_ssl=state.settings.verify_ssl,
+        extra_ca_pems=extra_cas,
     )
 
 
@@ -136,5 +148,9 @@ async def get_sentinel_status(state: StateDep) -> dict[str, object]:
         "tier1b_vector_guard": True,
         "tier2_sequence_quarantine": True,
         "circuit_open": state.sequence_monitor.circuit_open,
+        "llm_provider": state.settings.llm_provider,
+        "llm_model": state.settings.llm_model,
+        "embed_provider": state.settings.embed_provider,
+        "embed_model": state.settings.embed_model,
         "intervention_modes": ["OBSERVE", "WARN", "STEP_UP", "AUTO_KILL"],
     }

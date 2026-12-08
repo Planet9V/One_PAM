@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 import asyncpg
@@ -12,6 +11,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 HOST_KEY_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS pam_gateway_host_keys (
@@ -84,10 +86,7 @@ class HostKeyStore:
                         self._cache[key_id] = pair
                         return pair
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] HostKeyStore PG load skipped for {key_id}: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-ssh-gw] HostKeyStore PG load skipped for {key_id}: {exc}")
 
         file_path = self._file_path(key_id)
         if file_path is not None and file_path.is_file():
@@ -99,9 +98,8 @@ class HostKeyStore:
                 self._cache[key_id] = pair
                 return pair
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] HostKeyStore file load failed ({file_path}): {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-ssh-gw] HostKeyStore file load failed ({file_path}): {exc}"
                 )
 
         # Generate fresh Ed25519 host key once and encrypt/persist it
@@ -132,9 +130,8 @@ class HostKeyStore:
                         fingerprint,
                     )
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] HostKeyStore PG persist skipped for {key_id}: {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-ssh-gw] HostKeyStore PG persist skipped for {key_id}: {exc}"
                 )
 
         if file_path is not None:
@@ -144,9 +141,8 @@ class HostKeyStore:
                 with os.fdopen(fd, "w", encoding="utf-8") as fh:
                     fh.write(encrypted_pem)
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-ssh-gw] HostKeyStore file persist skipped ({file_path}): {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-ssh-gw] HostKeyStore file persist skipped ({file_path}): {exc}"
                 )
 
         pair = (pem, fingerprint)

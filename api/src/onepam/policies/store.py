@@ -5,11 +5,11 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-import sys
 from datetime import UTC, datetime
 
 import asyncpg
 
+from onepam.core.logging import get_logger
 from onepam.policies.models import (
     AssetAccessACL,
     AssetPermissionRule,
@@ -18,6 +18,8 @@ from onepam.policies.models import (
     FileTransferACL,
     LoginACL,
 )
+
+_logger = get_logger(__name__)
 
 
 class PolicyStore:
@@ -145,7 +147,7 @@ class PolicyStore:
                     item_f = FileTransferACL(**spec)
                     self.file_acls[item_f.id] = item_f
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] PolicyStore schema/load skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] PolicyStore schema/load skipped: {exc}")
 
     async def _persist_acl(
         self,
@@ -183,7 +185,7 @@ class PolicyStore:
                     json.dumps(spec),
                 )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] PolicyStore persist skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] PolicyStore persist skipped: {exc}")
 
     async def upsert_login_acl(self, acl: LoginACL) -> LoginACL:
         """Create or update a LoginACL rule."""

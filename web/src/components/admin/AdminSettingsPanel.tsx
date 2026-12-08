@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Activity, Key, LockKeyhole, RefreshCw, Settings2, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import { AdminAiProvidersCard } from "@/components/admin/AdminAiProvidersCard";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -236,7 +237,8 @@ export function AdminSettingsPanel() {
                       active={diag.active_sessions} · queue={diag.telemetry_queue_depth}
                     </p>
                     <p className="text-[11px] text-muted">
-                      ha_role={String(diag.ha?.ha_role ?? "primary")}
+                      ha_role={String(diag.ha?.ha_role ?? "primary")} · storage=
+                      {diag.storage_policy ?? "dev_ephemeral"}
                     </p>
                   </div>
                   <div className="rounded border border-hairline bg-subtle p-3 text-xs md:col-span-2">
@@ -254,6 +256,8 @@ export function AdminSettingsPanel() {
           </CardContent>
         </Card>
 
+        <AdminAiProvidersCard />
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -270,7 +274,9 @@ export function AdminSettingsPanel() {
               onRetry={() => settingsQuery.refetch()}
             >
               <form onSubmit={handleSaveSettings} className="flex flex-col gap-5">
-                {Object.entries(categories).map(([category, fields]) => (
+                {Object.entries(categories)
+                  .filter(([category]) => category !== "ai")
+                  .map(([category, fields]) => (
                   <div
                     key={category}
                     className="flex flex-col gap-3 rounded-md border border-hairline bg-subtle p-4"

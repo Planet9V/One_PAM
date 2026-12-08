@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -14,9 +13,17 @@ from cryptography import x509
 from pydantic import BaseModel
 
 from onepam.accounts.vault import build_vault_backend
+from onepam.ai.providers import (
+    EMBED_PROVIDER_PRESETS,
+    LLM_PROVIDER_PRESETS,
+    parse_extra_headers,
+)
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.logging import get_logger
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
 from onepam.workflows.ticketing import build_ticket_provider
+
+_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -102,13 +109,22 @@ CONFIGURABLE_SETTINGS: dict[str, tuple[str, type[Any]]] = {
     "ticket_servicenow_token": ("itsm", str),
     "chatops_webhook_url": ("itsm", str),
     # AI (LLM & Embedder)
+    "llm_provider": ("ai", str),
     "llm_base_url": ("ai", str),
     "llm_model": ("ai", str),
     "llm_api_key": ("ai", str),
+    "llm_api_version": ("ai", str),
+    "llm_extra_headers": ("ai", str),
+    "llm_site_url": ("ai", str),
+    "llm_app_name": ("ai", str),
     "llm_timeout_seconds": ("ai", float),
+    "embed_provider": ("ai", str),
     "embed_base_url": ("ai", str),
     "embed_model": ("ai", str),
     "embed_api_key": ("ai", str),
+    "embed_api_version": ("ai", str),
+    "embed_extra_headers": ("ai", str),
+    "embed_query_instruct": ("ai", str),
     "embed_timeout_seconds": ("ai", float),
     # OpenTelemetry
     "otel_endpoint": ("otel", str),
@@ -163,7 +179,22 @@ def _coerce_value(key: str, raw: Any, expected_type: type[Any]) -> Any:
         if isinstance(raw, str):
             return [item.strip() for item in raw.split(",") if item.strip()]
         raise ValueError(f"Setting '{key}' expects a list of strings")
-    return str(raw)
+    coerced_str = str(raw)
+    if key == "llm_provider":
+        normalized = coerced_str.strip().lower()
+        if normalized not in LLM_PROVIDER_PRESETS:
+            allowed = ", ".join(sorted(LLM_PROVIDER_PRESETS))
+            raise ValueError(f"Invalid llm_provider '{coerced_str}'. Must be one of: {allowed}")
+        return normalized
+    if key == "embed_provider":
+        normalized = coerced_str.strip().lower()
+        if normalized not in EMBED_PROVIDER_PRESETS:
+            allowed = ", ".join(sorted(EMBED_PROVIDER_PRESETS))
+            raise ValueError(f"Invalid embed_provider '{coerced_str}'. Must be one of: {allowed}")
+        return normalized
+    if key in {"llm_extra_headers", "embed_extra_headers"}:
+        parse_extra_headers(coerced_str)
+    return coerced_str
 
 
 class CACertOut(BaseModel):
@@ -235,9 +266,8 @@ class RuntimeSettingsStore:
                     self._setup_complete = True
                     return True
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-api] RuntimeSettingsStore setup_complete check skipped: {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-api] RuntimeSettingsStore setup_complete check skipped: {exc}"
                 )
         return False
 
@@ -280,7 +310,7 @@ class RuntimeSettingsStore:
                     json.dumps(value),
                 )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] Persist setup_complete skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] Persist setup_complete skipped: {exc}")
 
     async def _record_initial_setup_state(self, conn: asyncpg.Connection) -> None:
         """Decide once, on the first boot of v2.2.1+, whether setup is already done.
@@ -366,9 +396,7 @@ class RuntimeSettingsStore:
                 if is_secret_key(key):
                     enc = str(row["secret_encrypted"] or "")
                     val = (
-                        self.crypto.decrypt_secret(enc, aad=f"onepam:setting:{key}")
-                        if enc
-                        else ""
+                        self.crypto.decrypt_secret(enc, aad=f"onepam:setting:{key}") if enc else ""
                     )
                 else:
                     raw_val = row["value_json"]
@@ -381,10 +409,7 @@ class RuntimeSettingsStore:
                 setattr(settings, key, coerced)
                 loaded_keys.append(key)
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-api] Failed loading setting '{key}' from PG18: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-api] Failed loading setting '{key}' from PG18: {exc}")
 
         for crow in cert_rows or ():
             created_raw = crow["created_at"]
@@ -472,9 +497,7 @@ class RuntimeSettingsStore:
             "openbao_token", settings.openbao_token
         )
         if str(candidate_openbao_url).strip() and not str(candidate_openbao_token).strip():
-            raise ValueError(
-                "openbao_token is required when openbao_url is configured"
-            )
+            raise ValueError("openbao_token is required when openbao_url is configured")
 
         updated_keys: list[str] = []
         for key, category, value in staged:
@@ -562,14 +585,26 @@ class RuntimeSettingsStore:
         if any(k.startswith("embed_") for k in key_set) or "verify_ssl" in key_set:
             embedder = getattr(state.search_store, "embedder", None)
             if embedder is not None:
+                embedder.provider = cfg.embed_provider
                 embedder.base_url = cfg.embed_base_url.rstrip("/")
                 embedder.model = cfg.embed_model
                 embedder.api_key = cfg.embed_api_key
+                embedder.api_version = cfg.embed_api_version
+                embedder.extra_headers = cfg.embed_extra_headers
+                embedder.query_instruct = cfg.embed_query_instruct
                 embedder.timeout_seconds = cfg.embed_timeout_seconds
                 embedder.verify_ssl = cfg.verify_ssl
+                embedder.extra_ca_pems = [
+                    c.pem_bundle for c in self._ca_certs.values() if c.enabled
+                ]
+                close_fn = getattr(embedder, "close", None)
+                if callable(close_fn):
+                    await close_fn()
             reloaded.append("embedder")
 
-        if any(k.startswith("llm_") for k in key_set):
+        if any(k.startswith("llm_") for k in key_set) or "verify_ssl" in key_set:
+            state.sequence_monitor.consecutive_llm_failures = 0
+            state.sequence_monitor.circuit_open = False
             reloaded.append("llm")
 
         if "login_max_attempts" in key_set or "login_window_seconds" in key_set:

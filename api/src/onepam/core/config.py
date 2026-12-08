@@ -78,6 +78,9 @@ class AirlockSettings(BaseSettings):
     embed_base_url: str = "http://host.docker.internal:11434/v1"
     embed_model: str = "qwen3-embedding:0.6b"
     embed_api_key: str = ""
+    embed_provider: str = "ollama"
+    embed_api_version: str = ""
+    embed_extra_headers: str = ""
     embed_dimensions: int = Field(default=1024, ge=64, le=4096)
     embed_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
     embed_query_instruct: str = (
@@ -89,6 +92,7 @@ class AirlockSettings(BaseSettings):
     auth_enforced: bool = False
     production_mode: bool = False
     sandbox_fallback_enabled: bool | None = None
+    strict_persistent_storage: bool | None = None
     bootstrap_admin_username: str = DEFAULT_BOOTSTRAP_ADMIN_USERNAME
     bootstrap_admin_password: str = DEFAULT_BOOTSTRAP_ADMIN_PASSWORD
     bootstrap_token: str = DEFAULT_BOOTSTRAP_TOKEN
@@ -96,9 +100,14 @@ class AirlockSettings(BaseSettings):
     seed_demo_users: bool = False
     demo_user_password: str = DEFAULT_DEMO_USER_PASSWORD
     storage_dir: str = "/var/lib/airlock/storage"
+    llm_provider: str = "openai_compatible"
     llm_base_url: str = ""
     llm_model: str = "qwen3:8b"
     llm_api_key: str = ""
+    llm_api_version: str = ""
+    llm_extra_headers: str = ""
+    llm_site_url: str = ""
+    llm_app_name: str = "Eigenia Airlock"
     llm_timeout_seconds: float = Field(default=8.0, ge=1.0, le=60.0)
     rotator_interval_seconds: int = Field(default=30, ge=5, le=3600)
     hsts_enabled: bool = False
@@ -261,6 +270,29 @@ class AirlockSettings(BaseSettings):
             ),
         }
 
+    @property
+    def effective_strict_persistent_storage(self) -> bool:
+        """Return whether control-plane stores must fail closed when DB/Redis fail.
+
+        Production mode always enforces strict persistence. Outside production mode,
+        ``strict_persistent_storage`` defaults to ``False`` so isolated in-memory unit
+        tests continue to run cleanly unless explicitly opted in.
+        """
+        if self.production_mode:
+            return True
+        if self.strict_persistent_storage is not None:
+            return self.strict_persistent_storage
+        return False
+
+    @property
+    def storage_policy(self) -> Literal["strict_persistent", "dev_ephemeral"]:
+        """Return the resolved storage durability policy label."""
+        return (
+            "strict_persistent"
+            if self.effective_strict_persistent_storage
+            else "dev_ephemeral"
+        )
+
     def validate_production_security(self) -> None:
         """Fail closed at startup if ``production_mode=True`` with insecure dev defaults.
 
@@ -298,6 +330,10 @@ class AirlockSettings(BaseSettings):
         if self.sandbox_fallback_enabled is True:
             raise RuntimeError(
                 "AIRLOCK_PRODUCTION_MODE=true forbids AIRLOCK_SANDBOX_FALLBACK_ENABLED=true"
+            )
+        if self.strict_persistent_storage is False:
+            raise RuntimeError(
+                "AIRLOCK_PRODUCTION_MODE=true forbids AIRLOCK_STRICT_PERSISTENT_STORAGE=false"
             )
         if "*" in self.cors_origins:
             raise RuntimeError("AIRLOCK_PRODUCTION_MODE=true forbids wildcard CORS origins")

@@ -6,7 +6,6 @@ import base64
 import hashlib
 import os
 import struct
-import sys
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -14,7 +13,10 @@ import defusedxml.ElementTree as DefusedET
 import httpx
 from pydantic import BaseModel, Field, field_validator
 
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 ProviderKind = Literal["ldap", "radius", "oidc", "saml", "cas"]
 
@@ -58,9 +60,8 @@ class LDAPConnector:
     def __init__(self, config: AuthProviderConfig, *, base_dn: str = "dc=eigenia,dc=local") -> None:
         """Initialize the LDAP/AD connector."""
         if not config.verify_ssl:
-            print(
-                "[onepam-api] Warning: LDAP connector initialized with verify_ssl=False",
-                file=sys.stderr,
+            _logger.warning(
+                "[onepam-api] Warning: LDAP connector initialized with verify_ssl=False"
             )
         self.config = config
         self.base_dn = base_dn
@@ -209,7 +210,7 @@ class OIDCConnector:
         try:
             return await async_retry(_call, max_attempts=3, operation_name="oidc_discover")
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] OIDC discovery failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] OIDC discovery failed: {exc}")
             raise
 
 
@@ -228,7 +229,7 @@ class SAML2Connector:
             f'<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" '
             f'entityID="{self.entity_id}">'
             f'<SPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">'
-            f'<AssertionConsumerService '
+            f"<AssertionConsumerService "
             f'Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" '
             f'Location="{self.acs_url}" index="1"/>'
             f"</SPSSODescriptor></EntityDescriptor>"
@@ -304,5 +305,5 @@ class CASConnector:
         try:
             return await async_retry(_call, max_attempts=3, operation_name="cas_validate")
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] CAS ticket validation failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] CAS ticket validation failed: {exc}")
             raise

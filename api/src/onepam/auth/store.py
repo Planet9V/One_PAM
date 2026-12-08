@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -15,6 +14,10 @@ from onepam.auth.connectors import AuthProviderConfig
 from onepam.auth.passkey import PasskeyCredentialOut
 from onepam.core.config import DEFAULT_DEMO_USER_PASSWORD
 from onepam.core.crypto import EnvelopeCrypto, hash_password, verify_password
+from onepam.core.errors import ControlPlaneStorageError
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
@@ -199,9 +202,16 @@ def _default_providers() -> list[AuthProviderConfig]:
 class AuthStore:
     """Pooled PostgreSQL 18 identity store with seamless test-mode memory backing."""
 
-    def __init__(self, *, crypto: EnvelopeCrypto) -> None:
-        """Initialize the identity store."""
+    def __init__(self, *, crypto: EnvelopeCrypto, strict_persistent: bool = False) -> None:
+        """Initialize the identity store.
+
+        Args:
+            crypto: Deployment envelope encryption engine.
+            strict_persistent: When ``True``, DB query/write errors fail closed by
+                raising ``ControlPlaneStorageError`` instead of falling back to memory.
+        """
         self.crypto = crypto
+        self.strict_persistent = strict_persistent
         self._pool: asyncpg.Pool | None = None
         self._users: dict[str, StoredUser] = {}
         self._providers: dict[str, AuthProviderConfig] = {
@@ -346,12 +356,11 @@ class AuthStore:
                         verify_password(pw, str(row["password_hash"]))
                         for pw in self._refused_demo_passwords
                     ):
-                        print(
+                        _logger.warning(
                             f"[onepam-api] WARNING: demo account '{row['username']}' exists "
                             "with a published demo password; its sign-in is refused while "
                             "AIRLOCK_SEED_DEMO_USERS is off. Delete it or set it a new "
-                            "password in Admin > Users.",
-                            file=sys.stderr,
+                            "password in Admin > Users."
                         )
             for prov in self._providers.values():
                 await conn.execute(
@@ -412,7 +421,13 @@ class AuthStore:
                 # The database answered: a missing row means the user does not exist.
                 return None
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore get_user DB fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore get_user DB fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="get_user",
+                        cause=str(exc),
+                    ) from exc
         return self._users.get(username)
 
     def _is_refused_demo_login(self, username: str, password: str) -> bool:
@@ -431,10 +446,9 @@ class AuthStore:
         if user is None or not verify_password(password, user.password_hash):
             return None
         if self._is_refused_demo_login(username, password):
-            print(
+            _logger.warning(
                 f"[onepam-api] Sign-in refused: demo account '{username}' still uses a "
-                "published demo password and AIRLOCK_SEED_DEMO_USERS is off",
-                file=sys.stderr,
+                "published demo password and AIRLOCK_SEED_DEMO_USERS is off"
             )
             return None
         return user
@@ -524,7 +538,13 @@ class AuthStore:
                         )
                     return results
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore list_providers DB fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore list_providers DB fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="list_providers",
+                        cause=str(exc),
+                    ) from exc
         return list(self._providers.values())
 
     async def upsert_provider(self, config: AuthProviderConfig) -> AuthProviderConfig:
@@ -631,7 +651,13 @@ class AuthStore:
                 if row is not None:
                     return str(row["public_key_pem"]), int(row["sign_count"])
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore passkey fetch fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore passkey fetch fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="get_passkey_key_and_count",
+                        cause=str(exc),
+                    ) from exc
         return self._passkey_cose.get(credential_id)
 
     async def update_passkey_sign_count(self, credential_id: str, new_count: int) -> None:
@@ -651,7 +677,7 @@ class AuthStore:
                         new_count,
                     )
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore sign_count update skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore sign_count update skipped: {exc}")
 
     @staticmethod
     def validate_password_complexity(password: str) -> None:
@@ -686,7 +712,13 @@ class AuthStore:
                     if rows:
                         recent_hashes = [str(r["password_hash"]) for r in rows]
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] Password history query fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] Password history query fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="rotate_local_password.history_read",
+                        cause=str(exc),
+                    ) from exc
 
         for old_hash in recent_hashes[:5]:
             if verify_password(new_password, old_hash):
@@ -714,7 +746,13 @@ class AuthStore:
                         new_hash,
                     )
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] Password history persist skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] Password history persist skipped: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="rotate_local_password.persist",
+                        cause=str(exc),
+                    ) from exc
 
     async def list_passkeys(self, username: str) -> list[PasskeyCredentialOut]:
         """List registered WebAuthn Passkeys for a user."""
@@ -738,7 +776,13 @@ class AuthStore:
                         for r in rows
                     ]
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore list_passkeys DB fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore list_passkeys DB fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="list_passkeys",
+                        cause=str(exc),
+                    ) from exc
         return [p for p in self._passkeys if p.username == username]
 
     def summary(self) -> dict[str, Any]:
@@ -770,7 +814,13 @@ class AuthStore:
                 if val is not None:
                     return int(val)
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore count_users DB fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore count_users DB fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="count_users",
+                        cause=str(exc),
+                    ) from exc
         return len(self._users)
 
     async def list_users(self) -> list[UserOut]:
@@ -811,7 +861,13 @@ class AuthStore:
                         )
                     return results
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] AuthStore list_users DB fallback: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] AuthStore list_users DB fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="list_users",
+                        cause=str(exc),
+                    ) from exc
         return [
             self._to_user_out(u)
             for u in sorted(self._users.values(), key=lambda item: item.username)
@@ -1007,10 +1063,13 @@ class AuthStore:
                 if row is not None:
                     return str(row["username"])
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-api] AuthStore passkey owner lookup fallback: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-api] AuthStore passkey owner lookup fallback: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="auth_store",
+                        operation="get_passkey_owner",
+                        cause=str(exc),
+                    ) from exc
         return None
 
     async def delete_passkey(self, cred_id: str) -> bool:

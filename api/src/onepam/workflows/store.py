@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import sys
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -13,8 +12,12 @@ from typing import Any
 
 import asyncpg
 
+from onepam.core.errors import ControlPlaneStorageError
+from onepam.core.logging import get_logger
 from onepam.sentinel.session_guard import is_ot_zone
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, JITRequestOut, WorkflowDefinition
+
+_logger = get_logger(__name__)
 
 WORKFLOW_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
@@ -130,7 +133,8 @@ def _default_workflows() -> list[WorkflowDefinition]:
 class WorkflowStore:
     """Manages Visual Approval Workflow graphs and live JIT elevation requests."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, strict_persistent: bool = False) -> None:
+        self.strict_persistent = strict_persistent
         self._pool: asyncpg.Pool | None = None
         self._workflows: dict[str, WorkflowDefinition] = {
             w.id: w for w in _default_workflows()
@@ -473,10 +477,13 @@ class WorkflowStore:
                     return True
                 return False
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-jit] Grant lookup fallback to memory: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-jit] Grant lookup fallback to memory: {exc}")
+                if self.strict_persistent:
+                    raise ControlPlaneStorageError(
+                        subsystem="workflow_store",
+                        operation="has_active_approved_grant_async",
+                        cause=str(exc),
+                    ) from exc
         return self.has_active_approved_grant(
             requester=requester,
             zone=zone,
@@ -524,7 +531,13 @@ class WorkflowStore:
                 )
                 self._requests[req.id] = req
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-jit] Reaper PG18 sync skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-jit] Reaper PG18 sync skipped: {exc}")
+            if self.strict_persistent:
+                raise ControlPlaneStorageError(
+                    subsystem="workflow_store",
+                    operation="_sync_active_requests_from_pool",
+                    cause=str(exc),
+                ) from exc
 
     async def reap_expired_grants(
         self,
@@ -570,7 +583,13 @@ class WorkflowStore:
                 try:
                     await self.persist_request(req)
                 except Exception as exc:  # noqa: BLE001
-                    print(f"[onepam-jit] Persist expired grant skipped: {exc}", file=sys.stderr)
+                    _logger.warning(f"[onepam-jit] Persist expired grant skipped: {exc}")
+                    if self.strict_persistent:
+                        raise ControlPlaneStorageError(
+                            subsystem="workflow_store",
+                            operation="persist_request",
+                            cause=str(exc),
+                        ) from exc
                 if koko_active_sessions:
                     for sid, meta in list(koko_active_sessions.items()):
                         if meta.get("user") == req.requester and meta.get("asset") == req.asset_id:

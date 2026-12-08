@@ -5,12 +5,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import sys
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from onepam.auth.tokens import issue_token, verify_token
+from onepam.core.errors import ControlPlaneStorageError
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 
 class MCPAgentClient(BaseModel):
@@ -58,8 +61,9 @@ class MCPOAuthManager:
 
     RESOURCE_URI = "https://airlock.eigenia.local/koko/mcp"
 
-    def __init__(self, *, master_key_b64: str) -> None:
+    def __init__(self, *, master_key_b64: str, strict_persistent: bool = False) -> None:
         self._master_key = master_key_b64
+        self.strict_persistent = strict_persistent
         self._pool: Any | None = None
         self._clients: dict[str, MCPAgentClient] = {c.client_id: c for c in _seeded_clients()}
         self._auth_codes: dict[str, tuple[str, str, str, list[str]]] = {}
@@ -134,7 +138,13 @@ class MCPOAuthManager:
                             client.require_pkce,
                         )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] MCPOAuthManager PG18 load fallback: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] MCPOAuthManager PG18 load fallback: {exc}")
+            if self.strict_persistent:
+                raise ControlPlaneStorageError(
+                    subsystem="mcp_oauth",
+                    operation="ensure_schema_and_load",
+                    cause=str(exc),
+                ) from exc
 
     async def upsert_client(self, client: MCPAgentClient) -> MCPAgentClient:
         """Register or update a governed MCP agent client and persist to PostgreSQL 18."""

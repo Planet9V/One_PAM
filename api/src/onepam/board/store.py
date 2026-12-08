@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 
 import asyncpg
 
@@ -13,6 +12,9 @@ from onepam.board.catalog import (
     BoardLink,
     build_default_onboarding_board,
 )
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 BOARD_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
@@ -219,7 +221,7 @@ class BoardStore:
                 async with self._pool.acquire() as conn:
                     await self._write_blueprint_to_db(conn, self._blueprint)
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] BoardStore upsert_card error: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] BoardStore upsert_card error: {exc}")
         return self._blueprint
 
     async def delete_card(self, card_id: str) -> BoardBlueprint:

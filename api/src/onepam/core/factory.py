@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from contextlib import asynccontextmanager, suppress
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
@@ -26,6 +26,8 @@ from onepam.auth.totp import ReplayGuardedTOTP
 from onepam.board.store import BoardStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.errors import ControlPlaneStorageError
+from onepam.core.logging import configure_logging, get_logger
 from onepam.core.runtime_settings import RuntimeSettingsStore
 from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
@@ -69,6 +71,8 @@ from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
 from onepam.storage.service import MinIOS3Client, StorageService
 from onepam.workflows.store import WorkflowStore
 from onepam.workflows.ticketing import build_ticket_provider
+
+_logger = get_logger(__name__)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -115,12 +119,17 @@ def create_app(
         FastAPI: Configured ASGI application with modular domain routers.
     """
     cfg = settings or get_settings()
+    configure_logging(cfg.log_level)
     cfg.validate_production_security()
+    strict_persistent = cfg.effective_strict_persistent_storage
     crypto = EnvelopeCrypto(cfg.master_key)
     embedder = Qwen3Embedder(
         base_url=cfg.embed_base_url,
         model=cfg.embed_model,
         api_key=cfg.embed_api_key,
+        provider=cfg.embed_provider,
+        api_version=cfg.embed_api_version,
+        extra_headers=cfg.embed_extra_headers,
         dimensions=cfg.embed_dimensions,
         timeout_seconds=cfg.embed_timeout_seconds,
         query_instruct=cfg.embed_query_instruct,
@@ -130,8 +139,8 @@ def create_app(
     if not hasattr(store, "assert_awaited_once"):
         store.attach_redis(cfg.redis_url)
     graph_engine = build_demo_critical_infra_graph()
-    auth_store = AuthStore(crypto=crypto)
-    totp_manager = ReplayGuardedTOTP()
+    auth_store = AuthStore(crypto=crypto, strict_persistent=strict_persistent)
+    totp_manager = ReplayGuardedTOTP(strict_persistent=strict_persistent)
     if cfg.redis_url:
         totp_manager.attach_redis(cfg.redis_url)
     rp_id = urlparse(cfg.public_url).hostname or "localhost"
@@ -185,10 +194,13 @@ def create_app(
         signing_key=cfg.master_key,
     )
     board_store = BoardStore(organization=cfg.organization_name)
-    workflow_store = WorkflowStore()
+    workflow_store = WorkflowStore(strict_persistent=strict_persistent)
     sequence_monitor = BoundedSequenceMonitor()
     operator_copilot = OperatorCopilot()
-    mcp_oauth = MCPOAuthManager(master_key_b64=cfg.master_key)
+    mcp_oauth = MCPOAuthManager(
+        master_key_b64=cfg.master_key,
+        strict_persistent=strict_persistent,
+    )
     policy_store = PolicyStore()
     runtime_settings = RuntimeSettingsStore(crypto=crypto)
     telemetry_shipper = build_telemetry_shipper(cfg)
@@ -198,9 +210,7 @@ def create_app(
     audit_service.attach_compliance_controls(active_pack.compliance_controls)
     audit_service.seed_defaults()
 
-    async def _ssh_audit_cb(
-        actor: str, zone: str, action: str, payload: dict[str, object]
-    ) -> None:
+    async def _ssh_audit_cb(actor: str, zone: str, action: str, payload: dict[str, object]) -> None:
         await audit_service.record_event(
             event_category="gateway",
             actor=actor,
@@ -243,6 +253,7 @@ def create_app(
         redis_url=cfg.redis_url,
         max_attempts=cfg.login_max_attempts,
         window_seconds=cfg.login_window_seconds,
+        strict_persistent=strict_persistent,
     )
 
     @asynccontextmanager
@@ -252,10 +263,7 @@ def create_app(
             await store.ensure_schema()
             await store.seed_if_empty(organization=cfg.organization_name)
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-api] Startup search schema/seed skipped: {exc}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-api] Startup search schema/seed skipped: {exc}")
 
         pool = getattr(store, "_pool", None)
         if pool is not None and not hasattr(pool, "assert_awaited_once"):
@@ -301,9 +309,8 @@ def create_app(
                     _app.state.airlock.active_pack = restored_pack
                     _app.state.airlock.sentinel_profile = restored_profile
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-api] Startup persisted sector pack restore skipped: {exc}",
-                    file=sys.stderr,
+                _logger.warning(
+                    f"[onepam-api] Startup persisted sector pack restore skipped: {exc}"
                 )
 
         startup_steps = (
@@ -339,10 +346,7 @@ def create_app(
                         start_shipper=False,
                     )
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-api] Startup {step_name} skipped: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-api] Startup {step_name} skipped: {exc}")
 
         graph_engine.materialize_from_stores(
             asset_store=asset_store,
@@ -359,9 +363,7 @@ def create_app(
                 workflow_store=workflow_store,
             )
 
-        graph_sub_task = start_graph_invalidation_subscriber(
-            cfg.redis_url, _on_graph_invalidation
-        )
+        graph_sub_task = start_graph_invalidation_subscriber(cfg.redis_url, _on_graph_invalidation)
 
         async def _jit_expiry_loop() -> None:
             while True:
@@ -376,7 +378,7 @@ def create_app(
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
-                    print(f"[onepam-jit] Reaper error: {exc}", file=sys.stderr)
+                    _logger.warning(f"[onepam-jit] Reaper error: {exc}")
 
         jit_reaper_task = asyncio.create_task(_jit_expiry_loop(), name="onepam-jit-reaper")
         telemetry_shipper.start()
@@ -397,10 +399,7 @@ def create_app(
                 await telemetry_shipper.stop()
                 await store.close()
             except Exception as exc:  # noqa: BLE001
-                print(
-                    f"[onepam-api] Shutdown cleanup skipped: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-api] Shutdown cleanup skipped: {exc}")
 
     app = FastAPI(
         title=cfg.brand_name,
@@ -408,6 +407,24 @@ def create_app(
         version=__version__,
         lifespan=lifespan,
     )
+
+    @app.exception_handler(ControlPlaneStorageError)
+    async def _handle_control_plane_storage_error(
+        _request: Request,
+        exc: ControlPlaneStorageError,
+    ) -> JSONResponse:
+        _logger.error(
+            f"[onepam-api] Fail-closed persistent storage error: {exc}",
+            subsystem=exc.subsystem,
+            operation=exc.operation,
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Control-plane persistent storage unavailable",
+                "subsystem": exc.subsystem,
+            },
+        )
     app.state.airlock = AirlockState(
         settings=cfg,
         crypto=crypto,

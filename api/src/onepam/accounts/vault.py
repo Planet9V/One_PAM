@@ -6,7 +6,6 @@ import base64
 import hashlib
 import secrets
 import struct
-import sys
 import time
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -20,7 +19,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from pydantic import BaseModel, Field
 
 from onepam.core.crypto import EnvelopeCrypto
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from onepam.core.config import AirlockSettings
@@ -85,7 +87,7 @@ class OpenBaoVault:
         try:
             return await async_retry(_call, max_attempts=3, operation_name="openbao_write")
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] OpenBao fail-closed write error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] OpenBao fail-closed write error: {exc}")
             raise VaultUnavailableError(f"OpenBao unavailable (fail-closed): {exc}") from exc
 
     async def read_secret(self, path: str, ref: str) -> str:
@@ -102,7 +104,7 @@ class OpenBaoVault:
         try:
             return await async_retry(_call, max_attempts=3, operation_name="openbao_read")
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] OpenBao fail-closed read error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] OpenBao fail-closed read error: {exc}")
             raise VaultUnavailableError(f"OpenBao unavailable (fail-closed): {exc}") from exc
 
 
@@ -110,9 +112,7 @@ def build_vault_backend(cfg: AirlockSettings, crypto: EnvelopeCrypto) -> VaultBa
     """Select OpenBao KVv2 when configured (fail-closed) or LocalEnvelopeVault otherwise."""
     if cfg.openbao_url.strip():
         if not cfg.openbao_token.strip():
-            raise ValueError(
-                "AIRLOCK_OPENBAO_TOKEN is required when AIRLOCK_OPENBAO_URL is set"
-            )
+            raise ValueError("AIRLOCK_OPENBAO_TOKEN is required when AIRLOCK_OPENBAO_URL is set")
         return OpenBaoVault(
             base_url=cfg.openbao_url,
             token=cfg.openbao_token,
@@ -437,7 +437,7 @@ class VaultAccountStore:
                     record.rotation_pending,
                 )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] VaultAccountStore persist skipped: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] VaultAccountStore persist skipped: {exc}")
 
     async def seed_defaults(self) -> None:
         """Seed representative vaulted accounts using AES-256-GCM envelope encryption."""
@@ -519,9 +519,8 @@ class VaultAccountStore:
                     self._accounts[account_id] = entry
                     return entry
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-api] VaultAccountStore PG refresh skipped for {account_id}: {exc}",
-                file=sys.stderr,
+            _logger.warning(
+                f"[onepam-api] VaultAccountStore PG refresh skipped for {account_id}: {exc}"
             )
         return self._accounts.get(account_id)
 
@@ -530,9 +529,7 @@ class VaultAccountStore:
         entry = await self._refresh_account_from_pg(account_id)
         return entry[0] if entry is not None else None
 
-    async def list_accounts_async(
-        self, *, asset_id: str | None = None
-    ) -> list[AccountRecordOut]:
+    async def list_accounts_async(self, *, asset_id: str | None = None) -> list[AccountRecordOut]:
         """Refresh accounts from PG18 when attached and list sanitized metadata."""
         if self._pool is not None:
             with_err = False
@@ -559,10 +556,7 @@ class VaultAccountStore:
                     self._accounts[rec.id] = (rec, str(row["secret_ref"]))
             except Exception as exc:  # noqa: BLE001
                 with_err = True
-                print(
-                    f"[onepam-api] VaultAccountStore list refresh skipped: {exc}",
-                    file=sys.stderr,
-                )
+                _logger.warning(f"[onepam-api] VaultAccountStore list refresh skipped: {exc}")
             _ = with_err
         return self.list_accounts(asset_id=asset_id)
 

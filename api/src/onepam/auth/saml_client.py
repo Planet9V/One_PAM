@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import base64
-import sys
 
 import defusedxml.ElementTree as DefusedET
 from lxml import etree
 from signxml import XMLVerifier
 
 from onepam.auth.connectors import SAML2Connector
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 
 class VerifiedSAMLValidator:
@@ -50,7 +52,7 @@ class VerifiedSAMLValidator:
             verified = XMLVerifier().verify(doc, x509_cert=self.idp_x509_cert_pem)
             verified_xml = etree.tostring(verified.signed_xml, encoding="unicode")
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] SAML XMLDSig verification failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] SAML XMLDSig verification failed: {exc}")
             raise ValueError(f"SAML cryptographic signature invalid: {exc}") from exc
 
         # 3. Extract Issuer & Subject NameID from verified subtree

@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import hmac
 import secrets
-import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import asyncssh
+
+from onepam.core.logging import get_logger
+
+_logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from onepam.core.state import AirlockState
@@ -136,12 +139,9 @@ class SSHTargetProxy:
             and not _normalize_fingerprint(self.config.expected_host_key_fingerprint)
             and self.config.known_hosts is None
         ):
-            print(
-                f"[onepam-api] SSH target proxy refused connection to "
+            _logger.warning(f"[onepam-api] SSH target proxy refused connection to "
                 f"{self.config.host}:{self.config.port}: missing host key fingerprint "
-                f"in production_mode (fail-closed)",
-                file=sys.stderr,
-            )
+                f"in production_mode (fail-closed)")
             self._conn = None
             return False
 
@@ -179,11 +179,8 @@ class SSHTargetProxy:
             self._conn = conn
             return True
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-api] SSH target proxy connect failed for "
-                f"{self.config.username}@{self.config.host}:{self.config.port}: {exc}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-api] SSH target proxy connect failed for "
+                f"{self.config.username}@{self.config.host}:{self.config.port}: {exc}")
             self._conn = None
             return False
 
@@ -214,7 +211,7 @@ class SSHTargetProxy:
             await self._drain_initial_banner(timeout=0.35)
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] SSH PTY allocation failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] SSH PTY allocation failed: {exc}")
             self._pty_proc = None
             return False
 
@@ -249,7 +246,7 @@ class SSHTargetProxy:
             try:
                 self._pty_proc.change_terminal_size(max(20, cols), max(5, rows))
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] SSH PTY resize skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] SSH PTY resize skipped: {exc}")
 
     async def read_pty(self, timeout: float = 0.15) -> str:
         """Read available chunk from the active upstream PTY stdout."""
@@ -327,7 +324,7 @@ class SSHTargetProxy:
             try:
                 self._pty_proc.close()
             except Exception as exc:  # noqa: BLE001
-                print(f"[onepam-api] SSH PTY close skipped: {exc}", file=sys.stderr)
+                _logger.warning(f"[onepam-api] SSH PTY close skipped: {exc}")
             finally:
                 self._pty_proc = None
         if self._conn is None:
@@ -336,7 +333,7 @@ class SSHTargetProxy:
             self._conn.close()
             await self._conn.wait_closed()
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] SSH proxy close error: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] SSH proxy close error: {exc}")
         finally:
             self._conn = None
 
@@ -398,10 +395,7 @@ async def resolve_ssh_target(state: AirlockState, asset_id: str) -> SSHTargetCon
             password = await state.vault_store.reveal_secret(preferred.id)
             username = preferred.username
         except Exception as exc:  # noqa: BLE001
-            print(
-                f"[onepam-api] Vault secret lookup skipped for {preferred.id}: {exc}",
-                file=sys.stderr,
-            )
+            _logger.warning(f"[onepam-api] Vault secret lookup skipped for {preferred.id}: {exc}")
 
     return SSHTargetConfig(
         host=host,

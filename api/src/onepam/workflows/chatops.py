@@ -5,13 +5,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import sys
 from typing import Any
 
 import httpx
 
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
 from onepam.workflows.models import JITRequestOut
+
+_logger = get_logger(__name__)
 
 
 class ChatOpsDispatcher:
@@ -59,7 +61,7 @@ class ChatOpsDispatcher:
             await async_retry(_send, max_attempts=3, operation_name="chatops_webhook")
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] ChatOps webhook dispatch failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] ChatOps webhook dispatch failed: {exc}")
             return False
 
     async def dispatch_session_alert(
@@ -106,5 +108,5 @@ class ChatOpsDispatcher:
             await async_retry(_send, max_attempts=3, operation_name="chatops_session_alert")
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] ChatOps session alert failed: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] ChatOps session alert failed: {exc}")
             return False

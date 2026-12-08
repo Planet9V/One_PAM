@@ -1208,7 +1208,84 @@ export interface AdminDiagnosticsResponse {
   ssh_ca_public_key: string;
   telemetry_queue_depth: number;
   active_sessions: number;
+  storage_policy?: string;
+  ai?: {
+    llm_provider: string;
+    llm_model: string;
+    embed_provider: string;
+    embed_model: string;
+  };
   ha: Record<string, unknown>;
+}
+
+export interface AiProviderPreset {
+  id: string;
+  label: string;
+  kind: "llm" | "embed";
+  deployment: "local" | "cloud" | "custom" | "offline";
+  default_base_url: string;
+  default_model: string;
+  sample_models: string[];
+  requires_api_key: boolean;
+  wire_protocol: string;
+  default_api_version?: string;
+  default_query_instruct?: string;
+  notes: string;
+}
+
+export interface AiPresetsResponse {
+  llm: AiProviderPreset[];
+  embed: AiProviderPreset[];
+}
+
+export interface AiProviderProbePayload {
+  kind: "llm" | "embed";
+  provider?: string;
+  base_url?: string;
+  model?: string;
+  api_key?: string;
+  api_version?: string;
+  extra_headers?: string;
+  site_url?: string;
+  app_name?: string;
+  timeout_seconds?: number;
+  query_instruct?: string;
+}
+
+export interface AiTestResponse {
+  ok: boolean;
+  provider: string;
+  model: string;
+  base_url: string;
+  latency_ms: number;
+  detail: string;
+  vector_dimensions?: number;
+  raw_dimensions?: number;
+}
+
+export interface AiModelsResponse {
+  ok: boolean;
+  kind: "llm" | "embed";
+  provider: string;
+  models: string[];
+}
+
+export function fetchAiPresets(): Promise<AiPresetsResponse> {
+  return fetchWithRetry<AiPresetsResponse>("/api/backend/api/v1/admin/ai/presets");
+}
+
+export function testAiProvider(payload: AiProviderProbePayload): Promise<AiTestResponse> {
+  return fetchWithRetry<AiTestResponse>("/api/backend/api/v1/admin/ai/test", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function discoverAiModels(payload: AiProviderProbePayload): Promise<AiModelsResponse> {
+  return fetchWithRetry<AiModelsResponse>("/api/backend/api/v1/admin/ai/models", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function fetchAdminSettings(): Promise<AdminSettingsResponse> {

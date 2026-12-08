@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,7 +10,10 @@ from joserfc import jwt
 from joserfc.jwk import KeySet
 
 from onepam.auth.connectors import AuthProviderConfig
+from onepam.core.logging import get_logger
 from onepam.core.retry import async_retry
+
+_logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +110,7 @@ class LiveOIDCAuthenticator:
                 _jwks_call, max_attempts=3, operation_name="oidc_jwks"
             )
         except Exception as exc:  # noqa: BLE001
-            print(f"[onepam-api] OIDC callback HTTP failure: {exc}", file=sys.stderr)
+            _logger.warning(f"[onepam-api] OIDC callback HTTP failure: {exc}")
             raise
 
         id_token = str(token_payload.get("id_token", ""))

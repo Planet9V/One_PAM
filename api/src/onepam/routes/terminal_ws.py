@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import sys
 import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from onepam.auth.rbac import WebSocketAuthError, authenticate_websocket
+from onepam.core.logging import get_logger
 from onepam.core.state import AirlockState
 from onepam.koko_bridge.signatures import verify_koko_ws_auth
 from onepam.koko_bridge.ssh_proxy import SSHTargetProxy, resolve_ssh_target
@@ -26,6 +26,8 @@ from onepam.sentinel.deobfuscator import evaluate_tier1a
 from onepam.sentinel.sequence_monitor import SequenceEventInput
 from onepam.sentinel.session_guard import SessionGuardStateMachine, is_ot_zone
 from onepam.workflows.chatops import ChatOpsDispatcher
+
+_logger = get_logger(__name__)
 
 router = APIRouter(tags=["terminal-ws"])
 
@@ -124,7 +126,7 @@ async def _finalize_terminal_session(
             },
         )
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Audit record failed for terminal session: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Audit record failed for terminal session: {exc}")
 
     try:
         await state.search_store.ingest_session(
@@ -147,7 +149,7 @@ async def _finalize_terminal_session(
             )
         )
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Search ingest skipped for terminal session: {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Search ingest skipped for terminal session: {exc}")
 
 
 @router.websocket("/ws/terminal/{session_id}")
@@ -559,10 +561,7 @@ async def interactive_terminal_ws(
                 try:
                     simulated = await ssh_proxy.run_pty_command(cmd)
                 except Exception as exc:  # noqa: BLE001
-                    print(
-                        f"[onepam-api] SSH command failed: {exc}",
-                        file=sys.stderr,
-                    )
+                    _logger.warning(f"[onepam-api] SSH command failed: {exc}")
                     if not state.settings.effective_sandbox_fallback:
                         err_ansi = f"\r\n\x1b[1;31m[SSH UPSTREAM ERROR] {exc}\x1b[0m\r\n"
                         cast_frames.append((time.time() - start_ts, err_ansi))

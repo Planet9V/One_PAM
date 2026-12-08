@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import sys
-
 from fastapi import APIRouter, Depends
 
 from onepam.auth.rbac import require_permission
+from onepam.core.logging import get_logger
 from onepam.core.state import StateDep
 from onepam.search.models import SearchQueryIn, SearchResponseOut, SearchStatusOut
+
+_logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1/search", tags=["search"])
 
@@ -26,7 +27,7 @@ async def search_records(
     try:
         return await state.search_store.search(payload)
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Search query degraded (PG offline): {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Search query degraded (PG offline): {exc}")
         return SearchResponseOut(
             query=payload.query,
             scope=payload.scope,
@@ -57,7 +58,7 @@ async def get_search_status(state: StateDep) -> SearchStatusOut:
     try:
         return await state.search_store.status()
     except Exception as exc:  # noqa: BLE001
-        print(f"[onepam-api] Search status degraded (PG offline): {exc}", file=sys.stderr)
+        _logger.warning(f"[onepam-api] Search status degraded (PG offline): {exc}")
         return SearchStatusOut(
             model=state.settings.embed_model,
             dimensions=state.settings.embed_dimensions,
