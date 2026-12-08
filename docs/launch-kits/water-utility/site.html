@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eigenia Airlock Water — Municipal Water &amp; Wastewater Treatment Utilities</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700" />
+  <style>
+    :root {
+      --bg: #061626;
+      --surface: #0c2238;
+      --text: #f0f9ff;
+      --muted: #93c5fd;
+      --accent: #0ea5e9;
+      --accent2: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Manrope', sans-serif;
+      line-height: 1.55;
+    }
+    h1, h2, h3 { font-family: 'Outfit', sans-serif; line-height: 1.15; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    header.nav {
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      padding: 16px 0;
+      position: sticky; top: 0; background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(10px); z-index: 20;
+    }
+    .nav-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 800; letter-spacing: 0.04em; color: var(--accent); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px; border-radius: 8px;
+      text-decoration: none; font-size: 13px; font-weight: 600; border: 1px solid rgba(255,255,255,0.2);
+      color: var(--text); background: var(--surface); cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    section { padding: 48px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .hero h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); margin: 10px 0 14px; }
+    .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent2); letter-spacing: 0.14em; text-transform: uppercase; }
+    .kpi-grid, .grid-2, .grid-3 {
+      display: grid; gap: 18px; margin-top: 22px;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    }
+    .card {
+      background: var(--surface); border: 1px solid rgba(255,255,255,0.12);
+      border-top: 3px solid var(--accent); border-radius: 10px; padding: 20px;
+    }
+    .badge {
+      display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      padding: 3px 8px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--accent2);
+    }
+    .price { font-size: 28px; font-weight: 800; margin: 10px 0 4px; color: var(--accent); }
+    .muted { color: var(--muted); font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    th { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent2); text-transform: uppercase; }
+    .ctrl { background: var(--surface); padding: 14px; border-radius: 8px; border-left: 3px solid var(--accent2); display: flex; flex-direction: column; gap: 5px; }
+    form.lead-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 18px; }
+    input, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2);
+      background: var(--bg); color: var(--text); font-family: inherit;
+    }
+    footer { padding: 28px 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <div class="brand">Eigenia Airlock Water · v2.4</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn" href="./slides.html">Interactive HTML5 Deck</a>
+        <a class="btn" href="./Airlock-Water-Pitch-Deck-v2.4.pptx">Download PPTX Pitch</a>
+        <a class="btn" href="../../product-sheet/Eigenia-Airlock-Executive-One-Pager.pdf">4-Page Brochure PDF</a>
+        <a class="btn primary" href="#pilot">Book Pilot</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <div class="eyebrow" id="liveBadge">Municipal Water &amp; Wastewater Treatment Utilities · LIVE BACKEND PACK: water_utility</div>
+      <h1>Life-safety chemical dosing guardrails, cellular lift-station RTU access, and turnkey AWIA §1433 / EPA Sanitary Survey compliance.</h1>
+      <p class="muted" style="max-width:70ch;">Water and wastewater districts face heightened nation-state targeting against chlorine and chemical dosing HMIs, remote cellular lift-station RTUs, and public-works budgets that cannot afford $150k/year incumbent enterprise PAM bloat.</p>
+      <div class="kpi-grid">
+        <div class="card"><span class="badge">SECTOR PACK ASSETS</span><div class="price" id="kpiAssets">4 Targets</div><p class="muted">Across 5 ltree zones</p></div>
+        <div class="card"><span class="badge">MARKET OPPORTUNITY</span><div class="price">$58.2M ARR</div><p class="muted">SAM $21.4M ARR · 19.6% CAGR (2026-2031)</p></div>
+        <div class="card"><span class="badge">DEPLOYMENT</span><div class="price">$10k + $800/mo</div><p class="muted">Helm, Signed Air-Gap Bundle &amp; Edge</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">ARCHITECTURE</div>
+      <h2>Why Eigenia Airlock Water Outperforms Flat VPNs &amp; IT PAM</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>4-Eyes Chemical Dosing &amp; Coil Guard</h3>
+          <p>Requires dual-operator approval on disinfection assets and blocks direct Modbus coil writes or chlorine/fluoride setpoint tampering in real time.</p>
+        </article>
+        
+        <article class="card">
+          <h3>Remote Lift Station &amp; Cellular RTU Edge</h3>
+          <p>Connects SCADAPack, Motorola ACE, and serial RTUs via outbound-only airlock-edge tunnels and RFC 2217 serial-to-browser bridging.</p>
+        </article>
+        
+        <article class="card">
+          <h3>Read-Only LIMS &amp; Water Quality SQL</h3>
+          <p>Brokers LIMS and PostgreSQL/MSSQL telemetry queries through native wire inspection with sensitive column masking and immutable query hashes.</p>
+        </article>
+        
+        <article class="card">
+          <h3>Turnkey AWIA §1433 &amp; EPA Evidence</h3>
+          <p>Exports signed replay, MFA, and ticket-linked evidence ready for AWIA Risk &amp; Resilience audits and EPA CYB-4 Sanitary Surveys.</p>
+        </article>
+        </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">LIVE SECTOR PACK BLUEPRINT</div>
+      <h2>Water &amp; Wastewater Utilities Pack — Equipment &amp; Compliance Mapping</h2>
+      <table>
+        <thead><tr><th>Asset</th><th>ltree Zone</th><th>Brokered Protocols</th><th>Guardrail</th></tr></thead>
+        <tbody>
+        <tr>
+          <td><strong>VTScada / Wonderware WTP HMI</strong></td>
+          <td><code>ot-wtp</code></td>
+          <td>RDP (guacd), VNC, HTTPS OT Proxy</td>
+          <td>Criticality 100</td>
+        </tr>
+        
+        <tr>
+          <td><strong>Disinfection / Chemical Dosing Controller</strong></td>
+          <td><code>ot-wtp</code></td>
+          <td>HTTPS OT Proxy, RDP (EWS)</td>
+          <td>Criticality 100</td>
+        </tr>
+        
+        <tr>
+          <td><strong>SCADAPack Remote Lift Station RTU</strong></td>
+          <td><code>ot-rtu</code></td>
+          <td>Serial/Telnet (RFC 2217), HTTPS OT Proxy, SSH</td>
+          <td>Criticality 90</td>
+        </tr>
+        
+        <tr>
+          <td><strong>Clearwell Water Quality LIMS &amp; Historian</strong></td>
+          <td><code>ot-dmz</code></td>
+          <td>RDP (guacd), PostgreSQL 18, HTTPS OT Proxy</td>
+          <td>Criticality 85</td>
+        </tr>
+        </tbody>
+      </table>
+      <div class="grid-2" style="margin-top:22px;">
+        <div class="ctrl">
+          <span class="badge">AWIA_EPA · AWIA §1433 / RRA-ERP</span>
+          <strong>MFA-gated vendor remote access to chemical dosing &amp; SCADA systems</strong>
+          <small>jit_4eyes + totp_fido2 + ot_soft_exit</small>
+        </div>
+        
+        <div class="ctrl">
+          <span class="badge">AWIA_EPA · EPA Sanitary Survey CYB-4</span>
+          <strong>Remote terminal access logs, blast-radius isolation &amp; vendor session expiry</strong>
+          <small>audit_chain + graph_minimum_cut + jit_reaper</small>
+        </div>
+        
+        <div class="ctrl">
+          <span class="badge">IEC62443 · SR 2.10</span>
+          <strong>Response to audit processing failure &amp; non-blocking SIEM/CDT buffering</strong>
+          <small>telemetry_shipper + cdt_merkle_root</small>
+        </div>
+        </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">PACKAGING &amp; LAUNCH KIT ARTIFACTS</div>
+      <h2>Partner-Delivered Tiers &amp; Downloads</h2>
+      <div class="grid-3">
+        <article class="card pricing">
+          <span class="badge">$10,000 one-time</span>
+          <h3>Municipal Plant Core</h3>
+          <div class="price">$800 / month</div>
+          <p class="muted">Single water or wastewater district · avg 8 remote vendor connections</p>
+          <ul><li>Water Utility Sector Pack + chemical dosing 4-eyes gate</li><li>VTScada/Wonderware browser RDP + cellular RTU serial bridge</li><li>AWIA §1433 &amp; EPA Sanitary Survey audit evidence exports</li></ul>
+        </article>
+        
+        <article class="card pricing">
+          <span class="badge">$19,500 one-time</span>
+          <h3>Distributed Lift-Station Edge</h3>
+          <div class="price">$1,650 / month</div>
+          <p class="muted">Plant SCADA + remote pump/tank airlock-edge + LIMS DB wire proxy</p>
+          <ul><li>Outbound TLS/443 lift-station edge tunnels (no open cellular IPs)</li><li>Read-only LIMS/SQL wire proxy + SFTP AV/CDR quarantine</li><li>Active AI Sentinel + SCIM 2.0 instant contractor revocation</li></ul>
+        </article>
+        
+        <article class="card pricing">
+          <span class="badge">$40,000 one-time</span>
+          <h3>Regional Water Authority / MSSP</h3>
+          <div class="price">$4,800 / month</div>
+          <p class="muted">Unified Fleet dashboard managing 10-50 municipal districts</p>
+          <ul><li>Single-pane cross-district monitoring with sovereign tenant isolation</li><li>FIPS 140-3 crypto profile + signed offline release bundles</li><li>Local partner SLA + quarterly incident tabletop exercises</li></ul>
+        </article>
+        </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px;">
+        <a class="btn" href="./market-opportunity-analysis-2026.md">Market Opportunity Report (TAM/SAM/SOM)</a>
+        <a class="btn" href="../../product-sheet/Eigenia-Airlock-Product-Spec-Sheet.pdf">Public Technical Spec Sheet (PDF)</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="pilot">
+    <div class="wrap">
+      <div class="eyebrow">START EVALUATION</div>
+      <h2>Request a 30-Day Eigenia Airlock Water Pilot</h2>
+      <form class="lead-form" id="leadForm">
+        <input required name="organization" placeholder="Organization / Facility Name" />
+        <input required name="contact_name" placeholder="Your Full Name" />
+        <input required type="email" name="email" placeholder="Work Email" />
+        <input name="role_title" value="Water Utility Director, SCADA Superintendent &amp; Municipal CISO" />
+        <button class="btn primary" type="submit">Submit Pilot Request</button>
+      </form>
+      <p id="leadMsg" class="muted" style="margin-top:10px;"></p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">Eigenia Airlock v2.4 · Open-Core Apache-2.0 · info@eigenia.nl · www.eigenia.nl</div>
+  </footer>
+
+  <script>
+    const FALLBACK = {"slug": "water-utility", "brand_name": "Eigenia Airlock Water", "asset_count": 4, "zone_count": 5, "version": "2.4.0"};
+    (async function hydrateFromBackend() {
+      try {
+        const res = await fetch("/api/backend/api/v1/solutions/water-utility");
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("kpiAssets").textContent = data.asset_count + " Targets";
+        document.getElementById("liveBadge").textContent =
+          data.vertical_title + " · BACKEND VERIFIED v" + data.version + " (" + data.pack_id + ")";
+      } catch (_) {
+        // Opened offline via file:// — embedded build snapshot remains visible.
+      }
+    })();
+
+    document.getElementById("leadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.site_count = 1;
+      const msg = document.getElementById("leadMsg");
+      try {
+        const res = await fetch("/api/backend/api/v1/solutions/water-utility/leads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const created = await res.json();
+          msg.textContent = "Pilot request recorded cleanly (ID: " + created.id + ").";
+          e.target.reset();
+        } else {
+          msg.textContent = "Backend returned HTTP " + res.status + " — email info@eigenia.nl directly.";
+        }
+      } catch (_) {
+        msg.textContent = "Offline preview mode — send this pilot request to info@eigenia.nl.";
+      }
+    });
+  </script>
+</body>
+</html>

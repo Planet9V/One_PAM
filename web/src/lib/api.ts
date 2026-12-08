@@ -2157,3 +2157,113 @@ export function pollAllFleetNodes(): Promise<FleetSummaryResponse> {
     method: "POST",
   });
 }
+
+// --- Vertical Business Sites & Launch Kits (/api/v1/solutions) ---
+
+export interface SolutionArtifactItem {
+  key: string;
+  title: string;
+  kind: string;
+  format: string;
+  download_path: string;
+  available: boolean;
+  size_bytes: number;
+}
+
+export interface SolutionPricingTierItem {
+  name: string;
+  setup_fee_usd: string;
+  monthly_fee_usd: string;
+  scope: string;
+  highlights: string[];
+}
+
+export interface SolutionTamSummary {
+  tam_usd: string;
+  sam_usd: string;
+  som_y3_usd: string;
+  som_y5_usd: string;
+  cagr: string;
+  bottom_up_formula: string;
+  key_drivers: string[];
+}
+
+export interface SolutionSummaryItem {
+  slug: string;
+  pack_id: string;
+  brand_name: string;
+  vertical_title: string;
+  buyer_persona: string;
+  tagline: string;
+  accent_hex: string;
+  secondary_hex: string;
+  version: string;
+  asset_count: number;
+  zone_count: number;
+  compliance_frameworks: string[];
+  headline_kpi: string;
+  tam_summary: SolutionTamSummary;
+}
+
+export interface SolutionDetailItem extends SolutionSummaryItem {
+  problem_statement: string;
+  solution_pillars: Array<{ title: string; detail: string }>;
+  differentiators: string[];
+  wave_capabilities: string[];
+  pricing_tiers: SolutionPricingTierItem[];
+  pack_nodes: Array<Record<string, unknown>>;
+  pack_assets: Array<Record<string, unknown>>;
+  compliance_controls: Array<Record<string, unknown>>;
+  sentinel_rules: Array<Record<string, unknown>>;
+  protocol_gaps: Array<Record<string, unknown>>;
+  artifacts: SolutionArtifactItem[];
+}
+
+export interface SolutionLeadCreatePayload {
+  organization: string;
+  contact_name: string;
+  email: string;
+  role_title?: string;
+  site_count?: number;
+  notes?: string;
+}
+
+export interface SolutionLeadItem {
+  id: string;
+  slug: string;
+  brand_name: string;
+  organization: string;
+  contact_name: string;
+  email: string;
+  role_title: string;
+  site_count: number;
+  notes: string;
+  created_at: string;
+}
+
+export function fetchSolutions(): Promise<SolutionSummaryItem[]> {
+  return fetchWithRetry<SolutionSummaryItem[]>("/api/backend/api/v1/solutions");
+}
+
+export function fetchSolutionDetail(slug: string): Promise<SolutionDetailItem> {
+  return fetchWithRetry<SolutionDetailItem>(
+    `/api/backend/api/v1/solutions/${encodeURIComponent(slug)}`
+  );
+}
+
+export function solutionArtifactUrl(slug: string, artifactKey: string): string {
+  return `/api/backend/api/v1/solutions/${encodeURIComponent(slug)}/artifacts/${encodeURIComponent(artifactKey)}`;
+}
+
+export function submitSolutionLead(
+  slug: string,
+  payload: SolutionLeadCreatePayload
+): Promise<SolutionLeadItem> {
+  return fetchWithRetry<SolutionLeadItem>(
+    `/api/backend/api/v1/solutions/${encodeURIComponent(slug)}/leads`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}

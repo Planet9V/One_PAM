@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from onepam.sentinel.copilot import OperatorCopilot
     from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
     from onepam.sentinel.session_guard import SessionGuardStateMachine
+    from onepam.solutions.store import SolutionLeadStore
     from onepam.storage.service import StorageService
     from onepam.workflows.store import WorkflowStore
     from onepam.workflows.ticketing import TicketProvider
@@ -97,6 +98,7 @@ class AirlockState:
     sftp_av_scanner: SFTPAVScanner | None = None
     db_wire_proxy: DatabaseWireProxyManager | None = None
     fleet_store: FleetStore | None = None
+    solution_lead_store: SolutionLeadStore | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

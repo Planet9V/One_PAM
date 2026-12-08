@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   Cpu,
@@ -333,6 +334,9 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/solutions">Business Sites &amp; Decks</Link>
+            </Button>
             <div className="flex items-center rounded-md border border-hairline bg-subtle p-0.5">
               {LOCALES.map((code) => (
                 <button

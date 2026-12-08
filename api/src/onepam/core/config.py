@@ -181,6 +181,25 @@ class AirlockSettings(BaseSettings):
     ticket_servicenow_url: str = ""
     ticket_servicenow_token: str = ""
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: Any) -> Any:
+        """Normalize standard ``postgres://`` or ``postgresql://`` URLs to asyncpg.
+
+        Args:
+            value: Raw database connection string supplied via environment or settings.
+
+        Returns:
+            Any: Normalized SQLAlchemy asyncpg URL when given a standard Postgres URL.
+        """
+        if isinstance(value, str):
+            raw = value.strip()
+            if raw.startswith("postgres://"):
+                return "postgresql+asyncpg://" + raw[len("postgres://") :]
+            if raw.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + raw[len("postgresql://") :]
+        return value
+
     @field_validator("supported_locales")
     @classmethod
     def validate_locales(cls, value: tuple[str, ...]) -> tuple[str, ...]:

@@ -731,6 +731,10 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             ))}
           </div>
 
+          <Button asChild type="button" variant="outline" size="sm">
+            <Link href="/solutions">Business Sites &amp; Decks</Link>
+          </Button>
+
           <Button type="button" variant="outline" size="sm" onClick={toggleTheme}>
             {theme === "dark" ? (
               <Sun className="size-3.5" data-icon="inline-start" />

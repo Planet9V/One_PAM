@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eigenia Airlock Factory — Critical &amp; Precision Manufacturing (Purdue L0-L4)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500;700" />
+  <style>
+    :root {
+      --bg: #12100e;
+      --surface: #1c1915;
+      --text: #faf7f2;
+      --muted: #b8afa3;
+      --accent: #e85a0c;
+      --accent2: #14b8a6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      line-height: 1.55;
+    }
+    h1, h2, h3 { font-family: 'Syne', sans-serif; line-height: 1.15; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    header.nav {
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      padding: 16px 0;
+      position: sticky; top: 0; background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(10px); z-index: 20;
+    }
+    .nav-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 800; letter-spacing: 0.04em; color: var(--accent); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px; border-radius: 8px;
+      text-decoration: none; font-size: 13px; font-weight: 600; border: 1px solid rgba(255,255,255,0.2);
+      color: var(--text); background: var(--surface); cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    section { padding: 48px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .hero h1 { font-size: clamp(2rem, 4.4vw, 3.3rem); margin: 10px 0 14px; }
+    .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent2); letter-spacing: 0.14em; text-transform: uppercase; }
+    .kpi-grid, .grid-2, .grid-3 {
+      display: grid; gap: 18px; margin-top: 22px;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    }
+    .card {
+      background: var(--surface); border: 1px solid rgba(255,255,255,0.12);
+      border-top: 3px solid var(--accent); border-radius: 10px; padding: 20px;
+    }
+    .badge {
+      display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      padding: 3px 8px; border-radius: 4px; background: rgba(255,255,255,0.08); color: var(--accent2);
+    }
+    .price { font-size: 28px; font-weight: 800; margin: 10px 0 4px; color: var(--accent); }
+    .muted { color: var(--muted); font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    th { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent2); text-transform: uppercase; }
+    .ctrl { background: var(--surface); padding: 14px; border-radius: 8px; border-left: 3px solid var(--accent2); display: flex; flex-direction: column; gap: 5px; }
+    form.lead-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 18px; }
+    input, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2);
+      background: var(--bg); color: var(--text); font-family: inherit;
+    }
+    footer { padding: 28px 0; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <div class="brand">Eigenia Airlock Factory · v2.4</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn" href="./slides.html">Interactive HTML5 Deck</a>
+        <a class="btn" href="./Airlock-Factory-Pitch-Deck-v2.4.pptx">Download PPTX Pitch</a>
+        <a class="btn" href="../../product-sheet/Eigenia-Airlock-Executive-One-Pager.pdf">4-Page Brochure PDF</a>
+        <a class="btn primary" href="#pilot">Book Pilot</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <div class="eyebrow" id="liveBadge">Critical &amp; Precision Manufacturing (Purdue L0-L4) · LIVE BACKEND PACK: critical_manufacturing</div>
+      <h1>Zero-trust OEM machine-builder remote access, Safety SIS read-only locks, and IEC 62443 / NIS2 compliance without stopping production lines.</h1>
+      <p class="muted" style="max-width:70ch;">Precision and process manufacturers let dozens of OEM machine builders into Studio 5000, TIA Portal, DeltaV DCS, and robotics cells over flat VPNs. One compromised contractor laptop or accidental PLC halt costs $50k-$500k per hour.</p>
+      <div class="kpi-grid">
+        <div class="card"><span class="badge">SECTOR PACK ASSETS</span><div class="price" id="kpiAssets">5 Targets</div><p class="muted">Across 5 ltree zones</p></div>
+        <div class="card"><span class="badge">MARKET OPPORTUNITY</span><div class="price">$185.0M ARR</div><p class="muted">SAM $54.0M ARR · 21.2% CAGR (2026-2031)</p></div>
+        <div class="card"><span class="badge">DEPLOYMENT</span><div class="price">$10k + $800/mo</div><p class="muted">Helm, Signed Air-Gap Bundle &amp; Edge</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">ARCHITECTURE</div>
+      <h2>Why Eigenia Airlock Factory Outperforms Flat VPNs &amp; IT PAM</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Purdue Level-1 Safety SIS Lock</h3>
+          <p>Enforces proxy-level read-only blocking on GuardLogix and DeltaV Safety Instrumented Systems while allowing diagnostic visibility.</p>
+        </article>
+        
+        <article class="card">
+          <h3>Passive Claroty, Dragos &amp; Nozomi Onboarding</h3>
+          <p>Imports existing passive OT discovery inventories directly into PostgreSQL ltree Purdue cells in 10 minutes with zero active network scanning.</p>
+        </article>
+        
+        <article class="card">
+          <h3>SFTP Firmware AV/CDR &amp; Wire DB Proxy</h3>
+          <p>Blocks disguised executables inside PLC/HMI files and inspects native PostgreSQL/MSSQL/AVEVA PI historian queries on the wire.</p>
+        </article>
+        
+        <article class="card">
+          <h3>SCIM 2.0 Instant OEM Offboarding</h3>
+          <p>When a vendor rotation ends in Entra ID or Okta, active tokens, JIT passes, and live OEM sessions terminate within a second.</p>
+        </article>
+        </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">LIVE SECTOR PACK BLUEPRINT</div>
+      <h2>Critical &amp; Precision Manufacturing Pack — Equipment &amp; Compliance Mapping</h2>
+      <table>
+        <thead><tr><th>Asset</th><th>ltree Zone</th><th>Brokered Protocols</th><th>Guardrail</th></tr></thead>
+        <tbody>
+        <tr>
+          <td><strong>Ignition / FactoryTalk SCADA HMI</strong></td>
+          <td><code>ot-l3-mes</code></td>
+          <td>HTTPS OT Proxy, RDP (guacd)</td>
+          <td>Criticality 95</td>
+        </tr>
+        
+        <tr>
+          <td><strong>Emerson DeltaV DCS Engineering Station</strong></td>
+          <td><code>ot-l2-plc</code></td>
+          <td>RDP (guacd)</td>
+          <td>Criticality 100</td>
+        </tr>
+        
+        <tr>
+          <td><strong>Studio 5000 / TIA Portal OEM Jump EWS</strong></td>
+          <td><code>ot-l35-dmz</code></td>
+          <td>RDP (guacd), VNC, SFTP Staging</td>
+          <td>Criticality 95</td>
+        </tr>
+        
+        <tr>
+          <td><strong>AVEVA PI / Plant Historian</strong></td>
+          <td><code>ot-l3-mes</code></td>
+          <td>RDP (guacd), HTTPS OT Proxy, SSH/SFTP</td>
+          <td>Criticality 85</td>
+        </tr>
+        
+        <tr>
+          <td><strong>GuardLogix / DeltaV SIS Diagnostic Viewer (Read-Only)</strong></td>
+          <td><code>ot-l1-sis</code></td>
+          <td>HTTPS OT Proxy, RDP (Read-Only)</td>
+          <td>Read-Only SIS Lock</td>
+        </tr>
+        </tbody>
+      </table>
+      <div class="grid-2" style="margin-top:22px;">
+        <div class="ctrl">
+          <span class="badge">IEC62443 · SR 1.1</span>
+          <strong>Human user identification &amp; multifactor authentication across Purdue boundaries</strong>
+          <small>totp_fido2 + oidc_saml_auth</small>
+        </div>
+        
+        <div class="ctrl">
+          <span class="badge">IEC62443 · SR 2.8</span>
+          <strong>Tamper-evident auditable security events &amp; session replay integrity</strong>
+          <small>audit_chain + asciinema_sha256</small>
+        </div>
+        
+        <div class="ctrl">
+          <span class="badge">IEC62443 · SR 3.1</span>
+          <strong>Communication integrity and read-only SIS enforcement</strong>
+          <small>ssh_ca + https_ot_proxy_ro_guard</small>
+        </div>
+        </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="eyebrow">PACKAGING &amp; LAUNCH KIT ARTIFACTS</div>
+      <h2>Partner-Delivered Tiers &amp; Downloads</h2>
+      <div class="grid-3">
+        <article class="card pricing">
+          <span class="badge">$10,000 one-time</span>
+          <h3>Single Plant IDMZ</h3>
+          <div class="price">$800 / month</div>
+          <p class="muted">Single manufacturing facility · avg 8 remote OEM links</p>
+          <ul><li>Manufacturing Sector Pack (Purdue L1-L4 + SIS read-only)</li><li>HTML5 RDP/VNC + SFTP AV/CDR staging + Vendor Passes</li><li>IEC 62443 / NIS2 hash-chained compliance bundles</li></ul>
+        </article>
+        
+        <article class="card pricing">
+          <span class="badge">$25,000 one-time</span>
+          <h3>Multi-Cell Factory &amp; Historian</h3>
+          <div class="price">$2,400 / month</div>
+          <p class="muted">Airlock-edge cells + Claroty/Dragos/ServiceNow sync + Wire DB proxy</p>
+          <ul><li>Passive Claroty/Dragos/Nozomi inventory synchronization</li><li>Native PG/MSSQL + AVEVA PI read-only masked queries</li><li>SCIM 2.0 instant OEM kill-switch + Kubernetes Helm</li></ul>
+        </article>
+        
+        <article class="card pricing">
+          <span class="badge">$55,000 one-time</span>
+          <h3>Global Industrial Fleet</h3>
+          <div class="price">$6,800 / month</div>
+          <p class="muted">Multi-plant regional Fleet dashboard with FIPS 140-3 &amp; offline SLSA</p>
+          <ul><li>Federated plant oversight across 10-50 facilities</li><li>FIPS 140-3 crypto profile + Ed25519 signed bundles</li><li>Custom OEM workflow &amp; SIEM streaming integration</li></ul>
+        </article>
+        </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px;">
+        <a class="btn" href="./market-opportunity-analysis-2026.md">Market Opportunity Report (TAM/SAM/SOM)</a>
+        <a class="btn" href="../../product-sheet/Eigenia-Airlock-Product-Spec-Sheet.pdf">Public Technical Spec Sheet (PDF)</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="pilot">
+    <div class="wrap">
+      <div class="eyebrow">START EVALUATION</div>
+      <h2>Request a 30-Day Eigenia Airlock Factory Pilot</h2>
+      <form class="lead-form" id="leadForm">
+        <input required name="organization" placeholder="Organization / Facility Name" />
+        <input required name="contact_name" placeholder="Your Full Name" />
+        <input required type="email" name="email" placeholder="Work Email" />
+        <input name="role_title" value="VP Manufacturing IT/OT, Plant CISO &amp; Controls Director" />
+        <button class="btn primary" type="submit">Submit Pilot Request</button>
+      </form>
+      <p id="leadMsg" class="muted" style="margin-top:10px;"></p>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">Eigenia Airlock v2.4 · Open-Core Apache-2.0 · info@eigenia.nl · www.eigenia.nl</div>
+  </footer>
+
+  <script>
+    const FALLBACK = {"slug": "critical-manufacturing", "brand_name": "Eigenia Airlock Factory", "asset_count": 5, "zone_count": 5, "version": "2.4.0"};
+    (async function hydrateFromBackend() {
+      try {
+        const res = await fetch("/api/backend/api/v1/solutions/critical-manufacturing");
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("kpiAssets").textContent = data.asset_count + " Targets";
+        document.getElementById("liveBadge").textContent =
+          data.vertical_title + " · BACKEND VERIFIED v" + data.version + " (" + data.pack_id + ")";
+      } catch (_) {
+        // Opened offline via file:// — embedded build snapshot remains visible.
+      }
+    })();
+
+    document.getElementById("leadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.site_count = 1;
+      const msg = document.getElementById("leadMsg");
+      try {
+        const res = await fetch("/api/backend/api/v1/solutions/critical-manufacturing/leads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const created = await res.json();
+          msg.textContent = "Pilot request recorded cleanly (ID: " + created.id + ").";
+          e.target.reset();
+        } else {
+          msg.textContent = "Backend returned HTTP " + res.status + " — email info@eigenia.nl directly.";
+        }
+      } catch (_) {
+        msg.textContent = "Offline preview mode — send this pilot request to info@eigenia.nl.";
+      }
+    });
+  </script>
+</body>
+</html>

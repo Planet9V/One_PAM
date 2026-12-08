@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eigenia Airlock Water v2.4 — Interactive Pitch Presentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700" />
+  <style>
+    /* ===========================================
+   VIEWPORT FITTING: MANDATORY BASE STYLES
+   Include this ENTIRE file in every presentation.
+   These styles ensure slides fit exactly in the viewport.
+   =========================================== */
+
+/* 1. Lock html/body to viewport */
+html, body {
+    height: 100%;
+    overflow-x: hidden;
+}
+
+html {
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+}
+
+/* 2. Each slide = exact viewport height */
+.slide {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh; /* Dynamic viewport height for mobile browsers */
+    overflow: hidden; /* CRITICAL: Prevent ANY overflow */
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+/* 3. Content container with flex for centering */
+.slide-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-height: 100%;
+    overflow: hidden; /* Double-protection against overflow */
+    padding: var(--slide-padding);
+}
+
+/* 4. ALL typography uses clamp() for responsive scaling */
+:root {
+    /* Titles scale from mobile to desktop */
+    --title-size: clamp(1.5rem, 5vw, 4rem);
+    --h2-size: clamp(1.25rem, 3.5vw, 2.5rem);
+    --h3-size: clamp(1rem, 2.5vw, 1.75rem);
+
+    /* Body text */
+    --body-size: clamp(0.75rem, 1.5vw, 1.125rem);
+    --small-size: clamp(0.65rem, 1vw, 0.875rem);
+
+    /* Spacing scales with viewport */
+    --slide-padding: clamp(1rem, 4vw, 4rem);
+    --content-gap: clamp(0.5rem, 2vw, 2rem);
+    --element-gap: clamp(0.25rem, 1vw, 1rem);
+}
+
+/* 5. Cards/containers use viewport-relative max sizes */
+.card, .container, .content-box {
+    max-width: min(90vw, 1000px);
+    max-height: min(80vh, 700px);
+}
+
+/* 6. Lists auto-scale with viewport */
+.feature-list, .bullet-list {
+    gap: clamp(0.4rem, 1vh, 1rem);
+}
+
+.feature-list li, .bullet-list li {
+    font-size: var(--body-size);
+    line-height: 1.4;
+}
+
+/* 7. Grids adapt to available space */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: clamp(0.5rem, 1.5vw, 1rem);
+}
+
+/* 8. Images constrained to viewport */
+img, .image-container {
+    max-width: 100%;
+    max-height: min(50vh, 400px);
+    object-fit: contain;
+}
+
+/* ===========================================
+   RESPONSIVE BREAKPOINTS
+   Aggressive scaling for smaller viewports
+   =========================================== */
+
+/* Short viewports (< 700px height) */
+@media (max-height: 700px) {
+    :root {
+        --slide-padding: clamp(0.75rem, 3vw, 2rem);
+        --content-gap: clamp(0.4rem, 1.5vw, 1rem);
+        --title-size: clamp(1.25rem, 4.5vw, 2.5rem);
+        --h2-size: clamp(1rem, 3vw, 1.75rem);
+    }
+}
+
+/* Very short viewports (< 600px height) */
+@media (max-height: 600px) {
+    :root {
+        --slide-padding: clamp(0.5rem, 2.5vw, 1.5rem);
+        --content-gap: clamp(0.3rem, 1vw, 0.75rem);
+        --title-size: clamp(1.1rem, 4vw, 2rem);
+        --body-size: clamp(0.7rem, 1.2vw, 0.95rem);
+    }
+
+    /* Hide non-essential elements */
+    .nav-dots, .keyboard-hint, .decorative {
+        display: none;
+    }
+}
+
+/* Extremely short (landscape phones, < 500px height) */
+@media (max-height: 500px) {
+    :root {
+        --slide-padding: clamp(0.4rem, 2vw, 1rem);
+        --title-size: clamp(1rem, 3.5vw, 1.5rem);
+        --h2-size: clamp(0.9rem, 2.5vw, 1.25rem);
+        --body-size: clamp(0.65rem, 1vw, 0.85rem);
+    }
+}
+
+/* Narrow viewports (< 600px width) */
+@media (max-width: 600px) {
+    :root {
+        --title-size: clamp(1.25rem, 7vw, 2.5rem);
+    }
+
+    /* Stack grids vertically */
+    .grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ===========================================
+   REDUCED MOTION
+   Respect user preferences
+   =========================================== */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+
+    html {
+        scroll-behavior: auto;
+    }
+}
+
+
+    :root {
+      --bg-primary: #061626;
+      --bg-surface: #0c2238;
+      --text-primary: #f0f9ff;
+      --text-muted: #93c5fd;
+      --accent: #0ea5e9;
+      --accent2: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'Manrope', sans-serif;
+    }
+    h1, h2, h3 { font-family: 'Outfit', sans-serif; }
+    .slide {
+      background:
+        radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 45%),
+        radial-gradient(circle at 12% 85%, color-mix(in srgb, var(--accent2) 14%, transparent), transparent 45%),
+        var(--bg-primary);
+      padding-right: clamp(2rem, 5vw, 4.5rem);
+    }
+    .eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: var(--small-size);
+      letter-spacing: 0.16em;
+      color: var(--accent);
+      margin-bottom: clamp(0.4rem, 1vw, 0.8rem);
+      text-transform: uppercase;
+    }
+    .hero-title {
+      font-size: var(--title-size);
+      line-height: 1.06;
+      font-weight: 800;
+      margin-bottom: clamp(0.6rem, 1.5vw, 1.2rem);
+    }
+    h2 {
+      font-size: var(--h2-size);
+      line-height: 1.15;
+      margin-bottom: clamp(0.6rem, 1.5vw, 1.2rem);
+    }
+    .lede {
+      font-size: clamp(0.9rem, 1.8vw, 1.35rem);
+      color: var(--text-muted);
+      max-width: 62ch;
+      line-height: 1.45;
+    }
+    .kpi-pill {
+      display: inline-block;
+      margin-top: clamp(0.8rem, 2vw, 1.5rem);
+      padding: 0.5rem 0.9rem;
+      border: 1px solid var(--accent);
+      background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: var(--small-size);
+      max-width: fit-content;
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+      gap: clamp(0.6rem, 1.4vw, 1.1rem);
+      max-height: min(68vh, 520px);
+    }
+    .glass-card {
+      background: var(--bg-surface);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-top: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: clamp(0.75rem, 1.4vw, 1.2rem);
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .highlight-card {
+      border-top-color: var(--accent2);
+      box-shadow: 0 0 0 1px var(--accent2);
+    }
+    .glass-card h3 { font-size: clamp(0.95rem, 1.7vw, 1.25rem); }
+    .glass-card p { font-size: var(--small-size); color: var(--text-muted); line-height: 1.4; }
+    .card-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: clamp(0.6rem, 0.95vw, 0.78rem);
+      color: var(--accent2);
+      letter-spacing: 0.08em;
+    }
+    .big-num {
+      font-size: clamp(1.2rem, 2.4vw, 1.9rem);
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .mono-sm { font-family: 'JetBrains Mono', monospace; font-size: clamp(0.62rem, 0.9vw, 0.76rem); }
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      max-width: 78ch;
+    }
+    .bullet-list li {
+      padding: clamp(0.45rem, 0.9vh, 0.75rem) clamp(0.7rem, 1.2vw, 1rem);
+      background: var(--bg-surface);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+    }
+    .bullet-list li span { color: var(--text-muted); font-size: var(--small-size); }
+    .progress-bar {
+      position: fixed; top: 0; left: 0; height: 3px; background: var(--accent);
+      z-index: 50; transition: width 0.25s ease;
+    }
+    .nav-dots {
+      position: fixed; right: 1rem; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 0.5rem; z-index: 40;
+    }
+    .nav-dot {
+      width: 10px; height: 10px; border-radius: 999px; border: 1px solid var(--text-muted);
+      background: transparent; cursor: pointer;
+    }
+    .nav-dot.active { background: var(--accent); border-color: var(--accent); transform: scale(1.25); }
+    .keyboard-hint {
+      position: fixed; bottom: 0.8rem; right: 1.2rem;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--text-muted);
+      z-index: 40;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide.in-view .reveal {
+      animation: fadeUp 0.55s ease both;
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+  <nav class="nav-dots" id="navDots" aria-label="Slide navigation"></nav>
+  <div class="keyboard-hint">↑ / ↓ / Space Navigate · E Edit Text</div>
+
+  <section class="slide in-view">
+    <div class="slide-content">
+      <div class="eyebrow reveal">EIGENIA AIRLOCK v2.4 · Municipal Water &amp; Wastewater Treatment Utilities</div>
+      <h1 class="hero-title reveal">Eigenia Airlock Water</h1>
+      <p class="lede reveal">Life-safety chemical dosing guardrails, cellular lift-station RTU access, and turnkey AWIA §1433 / EPA Sanitary Survey compliance.</p>
+      <div class="kpi-pill reveal">4-Eyes Chemical Dosing Gate · AWIA §1433 &amp; EPA CYB-4 · Cellular Edge</div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">01 · OPERATIONAL PROBLEM</div>
+      <h2 class="reveal">Why Standing VPNs &amp; Hard Timeouts Fail</h2>
+      <p class="lede reveal" style="margin-bottom: clamp(0.6rem, 1.5vw, 1.2rem);">Water and wastewater districts face heightened nation-state targeting against chlorine and chemical dosing HMIs, remote cellular lift-station RTUs, and public-works budgets that cannot afford $150k/year incumbent enterprise PAM bloat.</p>
+      <ul class="bullet-list reveal"><li>Exposed cellular lift-station RTUs and VTScada HMIs face active targeting.</li><li>Public health risk: chlorine &amp; chemical dosing HMIs demand strict 4-eyes approval.</li><li>Municipal budgets cannot carry $150k/yr incumbent enterprise PAM appliances.</li><li>AWIA §1433 &amp; EPA CYB-4 Sanitary Surveys require verified vendor access logs.</li></ul>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">02 · ARCHITECTURE &amp; CONTROL PLANE</div>
+      <h2 class="reveal">Purpose-Built Capabilities for Water</h2>
+      <div class="cards-grid reveal">
+        <div class="glass-card">
+          <div class="card-tag">01 · CAPABILITY</div>
+          <h3>4-Eyes Chemical Dosing &amp; Coil Guard</h3>
+          <p>Requires dual-operator approval on disinfection assets and blocks direct Modbus coil writes or chlorine/fluoride setpoint tampering in real time.</p>
+        </div>
+        
+        <div class="glass-card">
+          <div class="card-tag">02 · CAPABILITY</div>
+          <h3>Remote Lift Station &amp; Cellular RTU Edge</h3>
+          <p>Connects SCADAPack, Motorola ACE, and serial RTUs via outbound-only airlock-edge tunnels and RFC 2217 serial-to-browser bridging.</p>
+        </div>
+        
+        <div class="glass-card">
+          <div class="card-tag">03 · CAPABILITY</div>
+          <h3>Read-Only LIMS &amp; Water Quality SQL</h3>
+          <p>Brokers LIMS and PostgreSQL/MSSQL telemetry queries through native wire inspection with sensitive column masking and immutable query hashes.</p>
+        </div>
+        
+        <div class="glass-card">
+          <div class="card-tag">04 · CAPABILITY</div>
+          <h3>Turnkey AWIA §1433 &amp; EPA Evidence</h3>
+          <p>Exports signed replay, MFA, and ticket-linked evidence ready for AWIA Risk &amp; Resilience audits and EPA CYB-4 Sanitary Surveys.</p>
+        </div>
+        </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">03 · BACKEND SECTOR PACK INVENTORY</div>
+      <h2 class="reveal">Water &amp; Wastewater Utilities Pack (4 Core Targets)</h2>
+      <ul class="bullet-list reveal"><li><strong>VTScada / Wonderware WTP HMI</strong> <span>(ot-wtp · RDP (guacd), VNC)</span></li><li><strong>Disinfection / Chemical Dosing Controller</strong> <span>(ot-wtp · HTTPS OT Proxy, RDP (EWS))</span></li><li><strong>SCADAPack Remote Lift Station RTU</strong> <span>(ot-rtu · Serial/Telnet (RFC 2217), HTTPS OT Proxy)</span></li><li><strong>Clearwell Water Quality LIMS &amp; Historian</strong> <span>(ot-dmz · RDP (guacd), PostgreSQL 18)</span></li></ul>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">04 · REGULATORY PROOF &amp; COMPLIANCE</div>
+      <h2 class="reveal">Cryptographic Audit Evidence Mapped Live</h2>
+      <div class="cards-grid reveal">
+        <div class="glass-card">
+          <div class="card-tag">AWIA_EPA · AWIA §1433 / RRA-ERP</div>
+          <h3>MFA-gated vendor remote access to chemical dosing &amp; SCADA systems</h3>
+          <p class="mono-sm">Evidence: jit_4eyes + totp_fido2 + ot_soft_exit</p>
+        </div>
+        
+        <div class="glass-card">
+          <div class="card-tag">AWIA_EPA · EPA Sanitary Survey CYB-4</div>
+          <h3>Remote terminal access logs, blast-radius isolation &amp; vendor session expiry</h3>
+          <p class="mono-sm">Evidence: audit_chain + graph_minimum_cut + jit_reaper</p>
+        </div>
+        
+        <div class="glass-card">
+          <div class="card-tag">IEC62443 · SR 2.10</div>
+          <h3>Response to audit processing failure &amp; non-blocking SIEM/CDT buffering</h3>
+          <p class="mono-sm">Evidence: telemetry_shipper + cdt_merkle_root</p>
+        </div>
+        </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">05 · MARKET OPPORTUNITY (TAM / SAM / SOM)</div>
+      <h2 class="reveal">4,900 mid-to-large municipal water/wastewater utilities (US+EU) x ACV</h2>
+      <div class="cards-grid reveal">
+        <div class="glass-card"><div class="card-tag">BOTTOM-UP TAM</div><div class="big-num">$58.2M ARR</div><p>19.6% CAGR (2026-2031)</p></div>
+        <div class="glass-card"><div class="card-tag">FILTERED SAM</div><div class="big-num">$21.4M ARR</div><p>Regulated + Partner Reachable</p></div>
+        <div class="glass-card highlight-card"><div class="card-tag">YEAR 3 → YEAR 5 SOM</div><div class="big-num">$1.8M ARR → $4.9M ARR</div><p>Driven by 1-to-many Fleet &amp; Partner rollout</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">06 · TRANSPARENT PACKAGING &amp; PARTNER CHANNEL</div>
+      <h2 class="reveal">Predictable Pricing — Regional Partner Delivered</h2>
+      <div class="cards-grid reveal">
+        <div class="glass-card ">
+          <div class="card-tag">$10,000 one-time</div>
+          <h3>Municipal Plant Core</h3>
+          <div class="big-num">$800 / month</div>
+          <p>Single water or wastewater district · avg 8 remote vendor connections</p>
+        </div>
+        
+        <div class="glass-card highlight-card">
+          <div class="card-tag">$19,500 one-time</div>
+          <h3>Distributed Lift-Station Edge</h3>
+          <div class="big-num">$1,650 / month</div>
+          <p>Plant SCADA + remote pump/tank airlock-edge + LIMS DB wire proxy</p>
+        </div>
+        
+        <div class="glass-card ">
+          <div class="card-tag">$40,000 one-time</div>
+          <h3>Regional Water Authority / MSSP</h3>
+          <div class="big-num">$4,800 / month</div>
+          <p>Unified Fleet dashboard managing 10-50 municipal districts</p>
+        </div>
+        </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="slide-content">
+      <div class="eyebrow reveal">07 · LAUNCH YOUR PILOT</div>
+      <h1 class="hero-title reveal">Zero Inbound Ports. Zero OT Bricking.</h1>
+      <p class="lede reveal">Deploy Eigenia Airlock Water on-premise via Kubernetes Helm, signed offline Air-Gap bundle, or Linux containers in under 1 hour.</p>
+      <div class="kpi-pill reveal">info@eigenia.nl · www.eigenia.nl · github.com/Planet9V/One_PAM</div>
+    </div>
+  </section>
+
+  <script>
+    const slides = [...document.querySelectorAll(".slide")];
+    const dotsWrap = document.getElementById("navDots");
+    const bar = document.getElementById("progressBar");
+    let currentIdx = 0;
+
+    slides.forEach((_, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "nav-dot" + (idx === 0 ? " active" : "");
+      btn.setAttribute("aria-label", "Slide " + (idx + 1));
+      btn.onclick = () => slides[idx].scrollIntoView({ behavior: "smooth" });
+      dotsWrap.appendChild(btn);
+    });
+
+    const dots = [...dotsWrap.querySelectorAll(".nav-dot")];
+    function syncUi(idx) {
+      currentIdx = idx;
+      bar.style.width = (((idx + 1) / slides.length) * 100) + "%";
+      dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+    }
+
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add("in-view");
+          syncUi(slides.indexOf(e.target));
+        }
+      });
+    }, { threshold: 0.6 });
+    slides.forEach((s) => obs.observe(s));
+
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key) && !document.body.isContentEditable) {
+        e.preventDefault();
+        const next = Math.min(slides.length - 1, currentIdx + 1);
+        slides[next].scrollIntoView({ behavior: "smooth" });
+      } else if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key) && !document.body.isContentEditable) {
+        e.preventDefault();
+        const prev = Math.max(0, currentIdx - 1);
+        slides[prev].scrollIntoView({ behavior: "smooth" });
+      } else if (e.key.toLowerCase() === "e" && e.target === document.body) {
+        const editable = document.body.contentEditable === "true";
+        document.body.contentEditable = editable ? "false" : "true";
+      }
+    });
+  </script>
+</body>
+</html>

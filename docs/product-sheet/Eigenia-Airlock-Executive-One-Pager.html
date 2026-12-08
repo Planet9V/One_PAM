@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8" />
-  <title>Eigenia Airlock v2.2: AI-Guarded OT Privileged Access Platform</title>
+  <title>Eigenia Airlock v2.4: AI-Guarded OT Privileged Access Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet"
@@ -688,7 +688,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">AI-GUARDED OT PRIVILEGED ACCESS PLATFORM · v2.2</div>
+      <div class="topbar-sub">AI-GUARDED OT PRIVILEGED ACCESS PLATFORM · v2.4</div>
     </header>
 
     <div class="content">
@@ -758,20 +758,20 @@
 
       <div class="contrast-two">
         <div class="dark-box">
-          <h3>Why Eigenia Airlock v2.2</h3>
+          <h3>Why Eigenia Airlock v2.4</h3>
           <ul class="bullets">
+            <li><strong>Zero inbound firewall ports (airlock-edge).</strong> Outbound TLS/443 substation tunnels proxy
+              SSH, RDP, Serial, HTTPS &amp; DBs safely.</li>
             <li><strong>Zero OT bricking risk.</strong> Dual warnings and Step-Up Freeze stop unsafe actions without
-              dropping live PLC, DCS, or protective relay connections.</li>
-            <li><strong>Full Admin Console &amp; first-run setup.</strong> Role-scoped Operate, Approve,
-              Govern &amp; Administer views with SIEM, ITSM and vault settings that apply without a restart.</li>
-            <li><strong>Slim, modular Sector Packs.</strong> Activates strictly your industry's zones, devices, and
-              threat rules across restarts to minimize bloat and attack surface.</li>
-            <li><strong>Pinned multifactor enterprise identity.</strong> Enforces hardware passkeys, mobile TOTP, pinned
-              SAML 2.0/OIDC, Active Directory, RADIUS &amp; CAS.</li>
-            <li><strong>Resilient 2-node high availability.</strong> Active-passive failover with a 30-second target and one
-              audit trail.</li>
-            <li><strong>AI-agent ready governance.</strong> Supervises automated bots with persisted OAuth 2.1 tokens,
-              command scoring, and multi-step sequence detection.</li>
+              dropping live PLC or relay links.</li>
+            <li><strong>Passive OT sync &amp; SCIM kill-switch.</strong> Auto-imports Claroty/Dragos/Nozomi/CMDB
+              assets and revokes offboarded sessions sub-second.</li>
+            <li><strong>FIPS 140-3, AV/CDR &amp; DB wire proxy.</strong> Optional PBKDF2/KAT mode, ClamAV/ICAP SFTP
+              scans, and live PG/MSSQL wire filtering.</li>
+            <li><strong>Kubernetes Helm, Air-Gap &amp; Fleet Ops.</strong> Signed offline SLSA bundles, 30s 2-node HA,
+              and 10-50 site G&amp;T Co-op Fleet visibility.</li>
+            <li><strong>Provider-agnostic AI Sentinel.</strong> Run Ollama, vLLM, OpenRouter, OpenAI, Anthropic, or
+              Gemini models with OAuth 2.1 governance.</li>
           </ul>
         </div>
         <div class="light-box">
@@ -807,7 +807,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">CONNECTIONS, PROTOCOLS &amp; MULTIFACTOR IDENTITY · v2.2</div>
+      <div class="topbar-sub">CONNECTIONS, PROTOCOLS &amp; MULTIFACTOR IDENTITY · v2.4</div>
     </header>
 
     <div class="content">
@@ -847,14 +847,14 @@
         <div>
           <div class="col-hdr">On-Premise Control Plane</div>
           <div class="center-tower">
-            <h4>Eigenia Airlock v2.2</h4>
-            <div class="sub">Single-tenant control plane · On-prem or Private Cloud</div>
-            <div class="tower-item">Native SSH-2 Raw PTY, OpenSSH Certs &amp; SFTP</div>
-            <div class="tower-item">HTML5 RDP/VNC Vault Injection &amp; Wire Filter</div>
-            <div class="tower-item">Serial RS-232 / Telnet Console Bridge</div>
-            <div class="tower-item">Sandboxed HTTPS OT Web Portal Proxy</div>
-            <div class="tower-item">Read-Only Bounded Masked Historian SQL</div>
-            <div class="tower-item">Active AI Sentinel &amp; Live Soft-Exit Guard</div>
+            <h4>Eigenia Airlock v2.4</h4>
+            <div class="sub">Single-tenant control plane · Helm, Air-Gap or Edge</div>
+            <div class="tower-item">Outbound airlock-edge TLS/443 (Zero Inbound)</div>
+            <div class="tower-item">Native SSH-2, SFTP (ClamAV/ICAP AV/CDR)</div>
+            <div class="tower-item">HTML5 RDP/VNC Vault Injection &amp; Serial Bridge</div>
+            <div class="tower-item">Native PG/MSSQL Wire &amp; Historian SQL Proxy</div>
+            <div class="tower-item">SCIM 2.0 Kill-Switch &amp; FIPS 140-3 Profile</div>
+            <div class="tower-item">Provider-Agnostic AI Sentinel &amp; Fleet View</div>
           </div>
         </div>
 
@@ -889,11 +889,10 @@
         </thead>
         <tbody>
           <tr>
-            <td><strong>SSH &amp; SFTP</strong></td>
-            <td>Native SSH-2 raw PTY TUI &amp; SFTP pass-through/quarantine bastion</td>
+            <td><strong>SSH &amp; SFTP (AV/CDR)</strong></td>
+            <td>Native SSH-2 PTY, certs &amp; AV/CDR-scanned SFTP quarantine</td>
             <td>Linux SCADA hosts, substation RTACs, Cisco IE / RuggedCom switches</td>
-            <td>Encrypted host keys, pre-auth SHA-256 pinning, OpenSSH user certs, SFTP ACLs &amp; <code>.cast</code>
-              replay</td>
+            <td>ClamAV/ICAP/EICAR/binary-CDR scans, SHA-256 host pinning &amp; <code>.cast</code> replay</td>
           </tr>
           <tr>
             <td><strong>RDP &amp; VNC</strong></td>
@@ -915,10 +914,10 @@
             <td>Strips upstream auth tokens, validates DNS/IPv6 targets, enforces read-only Safety SIS locks</td>
           </tr>
           <tr>
-            <td><strong>Historian SQL</strong></td>
-            <td>Read-only, row-bounded, column-masked industrial SQL proxy</td>
-            <td>PostgreSQL / TimescaleDB, AVEVA PI Web API, MSSQL historians &amp; LIMS</td>
-            <td>Blocks DDL/DML/dollar-quote bypasses, caps result rows, masks tokens &amp; logs query hashes</td>
+            <td><strong>Historian &amp; DB Wire</strong></td>
+            <td>Native PG/MSSQL wire proxy &amp; masked Historian SQL proxy</td>
+            <td><code>psql</code>, DBeaver, SSMS, PostgreSQL/TimescaleDB, AVEVA PI &amp; LIMS</td>
+            <td>Protocol-native wire error blocks, row caps, column masking &amp; audit query hashes</td>
           </tr>
           <tr>
             <td><strong>AI agents</strong></td>
@@ -970,7 +969,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">MODULAR SINGLE-TENANT SECTOR PACKS · v2.2</div>
+      <div class="topbar-sub">MODULAR SINGLE-TENANT SECTOR PACKS · v2.4</div>
     </header>
 
     <div class="content">
@@ -1074,7 +1073,7 @@
             <li><strong>First-run setup &amp; onboarding.</strong> Sector Pack templates launch with real plant terminology on day one.</li>
             <li><strong>Single-tenant isolation.</strong> Each cooperative, plant, or utility owns its dedicated
               enclave, either on-premise or in its own cloud account.</li>
-            <li><strong>Expandable across sites.</strong> Export a site's blueprint (assets, workflows, runbooks) and import it at the next site.</li>
+            <li><strong>Expandable across sites &amp; Fleet Ops.</strong> Monitor 10-50 sites from the G&amp;T Co-op / MSSP Fleet dashboard and ingest Claroty/Dragos/Nozomi/CMDB inventory in minutes.</li>
           </ul>
         </div>
       </div>
@@ -1096,7 +1095,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">AUDIT &amp; PROVE RESILIENCE · SAFETY, SIEM, CDT &amp; HA · v2.2</div>
+      <div class="topbar-sub">AUDIT &amp; PROVE RESILIENCE · SAFETY, SIEM, CDT &amp; HA · v2.4</div>
     </header>
 
     <div class="content">
@@ -1242,8 +1241,8 @@
                 (<code>.guac</code>), and quarantine files encrypt at rest with SHA-256 verification on download.</li>
               <li><strong>Compliance Bundles in One Click:</strong> Generate and download signed evidence reports
                 covering NERC CIP, IEC 62443, AWIA / EPA, NIS2, ISO 27001, and SOC 2.</li>
-              <li><strong>Hardened Production &amp; Clean SBOM:</strong> Non-root, capability-dropped containers, pinned
-                images, and a CycloneDX SBOM gate with zero GPLv3/AGPL/SSPL.</li>
+              <li><strong>Helm, FIPS 140-3 &amp; Signed Air-Gap SBOM:</strong> Kubernetes Helm chart, FIPS KAT
+                self-tests, Ed25519 + SLSA offline bundles, and CycloneDX zero-copyleft SBOM.</li>
             </ul>
           </div>
         </div>

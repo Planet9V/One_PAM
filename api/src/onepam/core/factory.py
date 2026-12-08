@@ -71,6 +71,7 @@ from onepam.routes import (
     sentinel_router,
     sessions_router,
     setup_router,
+    solutions_router,
     system_router,
     terminal_ws_router,
     workflows_router,
@@ -80,6 +81,7 @@ from onepam.search.embedder import Qwen3Embedder
 from onepam.search.store import SessionSearchStore
 from onepam.sentinel.copilot import OperatorCopilot
 from onepam.sentinel.sequence_monitor import BoundedSequenceMonitor
+from onepam.solutions.store import SolutionLeadStore
 from onepam.storage.service import MinIOS3Client, StorageService
 from onepam.workflows.store import WorkflowStore
 from onepam.workflows.ticketing import build_ticket_provider
@@ -239,6 +241,7 @@ def create_app(
         strict_persistent=strict_persistent,
         verify_ssl=cfg.verify_ssl,
     )
+    solution_lead_store = SolutionLeadStore(strict_persistent=strict_persistent)
     native_ssh_gateway = NativeSSHGateway(
         host=cfg.native_ssh_gateway_host,
         port=cfg.native_ssh_gateway_port,
@@ -315,6 +318,7 @@ def create_app(
             scim_store.attach_pool(pool)
             importer_service.attach_pool(pool)
             fleet_store.attach_pool(pool)
+            solution_lead_store.attach_pool(pool)
 
             try:
                 from onepam.routes.packs import load_persisted_sector_pack
@@ -369,6 +373,7 @@ def create_app(
             ("scim_store", scim_store.ensure_schema_and_load()),
             ("importer_service", importer_service.ensure_schema_and_load()),
             ("fleet_store", fleet_store.ensure_schema_and_load()),
+            ("solution_lead_store", solution_lead_store.ensure_schema_and_load()),
         )
         for step_name, coro in startup_steps:
             try:
@@ -500,6 +505,7 @@ def create_app(
         sftp_av_scanner=sftp_av_scanner,
         db_wire_proxy=db_wire_proxy,
         fleet_store=fleet_store,
+        solution_lead_store=solution_lead_store,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -543,6 +549,7 @@ def create_app(
     app.include_router(importers_router)
     app.include_router(fips_router)
     app.include_router(fleet_router)
+    app.include_router(solutions_router)
     configure_opentelemetry(app, cfg)
 
     return app

@@ -76,6 +76,8 @@ import {
   fetchSectorPacks,
   fetchSessions,
   fetchSftpAvConfig,
+  fetchSolutionDetail,
+  fetchSolutions,
   fetchStorageFiles,
   fetchTopology,
   fetchUsers,
@@ -112,8 +114,10 @@ import {
   SftpAvConfigItem,
   simulateWhatIfApi,
   SingleUseMode,
+  SolutionLeadCreatePayload,
   stopDbWireSession,
   submitJitRequestApi,
+  submitSolutionLead,
   testAiProvider,
   testSftpAvScan,
   triggerInstantOffboard,
@@ -188,6 +192,8 @@ export const AIRLOCK_QUERY_KEYS = {
   dbWireSessions: ["airlock", "db-wire-sessions"] as const,
   fleetSummary: ["airlock", "fleet-summary"] as const,
   fleetNodes: ["airlock", "fleet-nodes"] as const,
+  solutions: ["airlock", "solutions"] as const,
+  solutionDetail: (slug: string) => ["airlock", "solution-detail", slug] as const,
 };
 
 export function useHealthQuery() {
@@ -1193,5 +1199,25 @@ export function usePollAllFleetNodesMutation() {
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetSummary }),
       ]);
     },
+  });
+}
+
+// --- Vertical Business Sites (/api/v1/solutions) ---
+
+export function useSolutionsQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.solutions, queryFn: fetchSolutions });
+}
+
+export function useSolutionDetailQuery(slug: string) {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.solutionDetail(slug),
+    queryFn: () => fetchSolutionDetail(slug),
+    enabled: Boolean(slug),
+  });
+}
+
+export function useSubmitSolutionLeadMutation(slug: string) {
+  return useMutation({
+    mutationFn: (payload: SolutionLeadCreatePayload) => submitSolutionLead(slug, payload),
   });
 }

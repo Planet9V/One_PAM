@@ -32,8 +32,11 @@ COPY --from=builder /app/alembic.ini ./
 COPY --from=builder /app/alembic ./alembic
 COPY --from=builder /app/src ./src
 COPY --from=builder /app/app.py ./
+COPY docs/product-sheet ./docs/product-sheet
+COPY docs/launch-kits ./docs/launch-kits
+RUN chown -R airlock:airlock /app/docs
 
 USER airlock
 EXPOSE 8600
 
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8600"]
+CMD ["sh", "-c", "if [ \"${AIRLOCK_AUTO_MIGRATE:-false}\" = \"true\" ]; then alembic upgrade head; fi && exec uvicorn app:app --host 0.0.0.0 --port ${PORT:-8600}"]
