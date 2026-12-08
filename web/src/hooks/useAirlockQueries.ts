@@ -67,8 +67,10 @@ import {
   fetchImporterSources,
   fetchImportRuns,
   fetchJitRequests,
+  fetchKMSStatus,
   fetchMcpClients,
   fetchMeta,
+  fetchOTL7Sessions,
   fetchRotationJobs,
   fetchScimGroups,
   fetchScimTokens,
@@ -77,6 +79,7 @@ import {
   fetchSessions,
   fetchSftpAvConfig,
   fetchSolutionDetail,
+  fetchSolutionLeads,
   fetchSolutions,
   fetchStorageFiles,
   fetchTopology,
@@ -86,10 +89,12 @@ import {
   FleetNodeCreatePayload,
   flushCdtProvenance,
   initializeSetup,
+  inspectOTL7Frame,
   issueDynamicDbLease,
   issueSingleUseAccess,
   listGuestShares,
   listPasskeys,
+  OTProtocolKind,
   pauseSessionExit,
   PolicyAclKind,
   pollAllFleetNodes,
@@ -98,6 +103,7 @@ import {
   queryHistorianSql,
   reindexSearch,
   resetBoardDefaultsApi,
+  runKMSRoundtripTest,
   resetUserMfa,
   revokeEdgeNode,
   revokeGuestShare,
@@ -115,7 +121,10 @@ import {
   simulateWhatIfApi,
   SingleUseMode,
   SolutionLeadCreatePayload,
+  SolutionLeadStatus,
+  startOTL7Session,
   stopDbWireSession,
+  stopOTL7Session,
   submitJitRequestApi,
   submitSolutionLead,
   testAiProvider,
@@ -126,6 +135,7 @@ import {
   updateAsset,
   updateAssetNode,
   updateSftpAvConfig,
+  updateSolutionLeadStatus,
   updateUser,
   updateVaultAccount,
   uploadCaCert,
@@ -194,6 +204,9 @@ export const AIRLOCK_QUERY_KEYS = {
   fleetNodes: ["airlock", "fleet-nodes"] as const,
   solutions: ["airlock", "solutions"] as const,
   solutionDetail: (slug: string) => ["airlock", "solution-detail", slug] as const,
+  solutionLeads: ["airlock", "solution-leads"] as const,
+  otL7Sessions: ["airlock", "ot-l7-sessions"] as const,
+  kmsStatus: ["airlock", "kms-status"] as const,
 };
 
 export function useHealthQuery() {
@@ -1208,16 +1221,111 @@ export function useSolutionsQuery() {
   return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.solutions, queryFn: fetchSolutions });
 }
 
-export function useSolutionDetailQuery(slug: string) {
+export function useSolutionDetailQuery(
+  slug: string,
+  initialData?: Awaited<ReturnType<typeof fetchSolutionDetail>> | null
+) {
   return useQuery({
     queryKey: AIRLOCK_QUERY_KEYS.solutionDetail(slug),
     queryFn: () => fetchSolutionDetail(slug),
     enabled: Boolean(slug),
+    initialData: initialData ?? undefined,
   });
 }
 
 export function useSubmitSolutionLeadMutation(slug: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: SolutionLeadCreatePayload) => submitSolutionLead(slug, payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.solutionLeads });
+    },
+  });
+}
+
+export function useSolutionLeadsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.solutionLeads,
+    queryFn: fetchSolutionLeads,
+  });
+}
+
+export function useUpdateSolutionLeadStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ leadId, status }: { leadId: string; status: SolutionLeadStatus }) =>
+      updateSolutionLeadStatus(leadId, status),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.solutionLeads });
+    },
+  });
+}
+
+export function useOTL7SessionsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.otL7Sessions,
+    queryFn: fetchOTL7Sessions,
+  });
+}
+
+export function useStartOTL7SessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      protocol: OTProtocolKind;
+      target_host: string;
+      target_port: number;
+      zone?: string;
+      read_only?: boolean;
+    }) => startOTL7Session(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.otL7Sessions });
+    },
+  });
+}
+
+export function useStopOTL7SessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => stopOTL7Session(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.otL7Sessions });
+    },
+  });
+}
+
+export function useInspectOTL7Mutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      protocol: OTProtocolKind;
+      preset?: string;
+      payload_hex?: string;
+      read_only?: boolean;
+      zone?: string;
+    }) => inspectOTL7Frame(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents });
+    },
+  });
+}
+
+export function useKMSStatusQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.kmsStatus,
+    queryFn: fetchKMSStatus,
+  });
+}
+
+export function useKMSRoundtripMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: runKMSRoundtripTest,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.kmsStatus }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
+    },
   });
 }

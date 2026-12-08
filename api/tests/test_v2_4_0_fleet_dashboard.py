@@ -83,7 +83,7 @@ def test_fleet_multi_node_registration_poll_and_summary() -> None:
                 if url.endswith("/health"):
                     return {"status": "healthy", "active_sessions": 4, "edge_nodes_online": 3}
                 if url.endswith("/api/v1/meta"):
-                    return {"version": "2.4.0"}
+                    return {"version": "2.5.0"}
                 if url.endswith("/api/v1/admin/fips/status"):
                     return {"fips_mode_enabled": True}
             raise ConnectionError("Timed out dialing remote site")

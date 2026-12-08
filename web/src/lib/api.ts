@@ -26,6 +26,7 @@ export interface MetaResponse {
   locales: string[];
   auth_enforced?: boolean;
   production_mode?: boolean;
+  demo_sandbox?: boolean;
   version: string;
 }
 
@@ -2228,6 +2229,13 @@ export interface SolutionLeadCreatePayload {
   notes?: string;
 }
 
+export type SolutionLeadStatus =
+  | "new"
+  | "contacted"
+  | "pilot_scheduled"
+  | "qualified"
+  | "archived";
+
 export interface SolutionLeadItem {
   id: string;
   slug: string;
@@ -2238,6 +2246,7 @@ export interface SolutionLeadItem {
   role_title: string;
   site_count: number;
   notes: string;
+  status: SolutionLeadStatus;
   created_at: string;
 }
 
@@ -2266,4 +2275,119 @@ export function submitSolutionLead(
       body: JSON.stringify(payload),
     }
   );
+}
+
+export function fetchSolutionLeads(): Promise<SolutionLeadItem[]> {
+  return fetchWithRetry<SolutionLeadItem[]>("/api/backend/api/v1/solutions/leads");
+}
+
+export function updateSolutionLeadStatus(
+  leadId: string,
+  status: SolutionLeadStatus
+): Promise<SolutionLeadItem> {
+  return fetchWithRetry<SolutionLeadItem>(
+    `/api/backend/api/v1/solutions/leads/${encodeURIComponent(leadId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }
+  );
+}
+
+// --- Wave 4 (v2.5.0) Layer-7 OT Wire Proxy & KMS Auto-Unseal ---
+
+export type OTProtocolKind = "modbus_tcp" | "dnp3" | "opcua" | "iec61850";
+
+export interface OTInspectionVerdictItem {
+  protocol: OTProtocolKind;
+  allowed: boolean;
+  action: "ALLOW" | "BLOCK";
+  operation: string;
+  function_code: string;
+  reason: string;
+  read_only_enforced: boolean;
+  response_frame_hex: string;
+}
+
+export interface OTProxySessionItem {
+  id: string;
+  protocol: OTProtocolKind;
+  target_host: string;
+  target_port: number;
+  listen_host: string;
+  listen_port: number;
+  zone: string;
+  read_only: boolean;
+  actor: string;
+  started_at: string;
+  frames_inspected: number;
+  frames_blocked: number;
+  status: "active" | "stopped";
+}
+
+export interface KmsStatusResponse {
+  provider: "local" | "openbao_transit" | "aws_kms" | "azure_keyvault" | "pkcs11_hsm";
+  configured: boolean;
+  key_id: string;
+  endpoint: string;
+  fips_aligned: boolean;
+  auto_unseal_ready: boolean;
+  last_verified_at: string;
+  detail: string;
+}
+
+export interface KmsRoundtripResponse {
+  provider: KmsStatusResponse["provider"];
+  passed: boolean;
+  ciphertext_prefix: string;
+  latency_ms: number;
+  checked_at: string;
+  detail: string;
+}
+
+export function fetchOTL7Sessions(): Promise<OTProxySessionItem[]> {
+  return fetchWithRetry<OTProxySessionItem[]>("/api/backend/api/v1/gateways/ot-l7/sessions");
+}
+
+export function startOTL7Session(payload: {
+  protocol: OTProtocolKind;
+  target_host: string;
+  target_port: number;
+  zone?: string;
+  read_only?: boolean;
+}): Promise<OTProxySessionItem> {
+  return fetchWithRetry<OTProxySessionItem>("/api/backend/api/v1/gateways/ot-l7/sessions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function stopOTL7Session(sessionId: string): Promise<{ stopped: boolean; id: string }> {
+  return fetchWithRetry<{ stopped: boolean; id: string }>(
+    `/api/backend/api/v1/gateways/ot-l7/sessions/${encodeURIComponent(sessionId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function inspectOTL7Frame(payload: {
+  protocol: OTProtocolKind;
+  preset?: string;
+  payload_hex?: string;
+  read_only?: boolean;
+  zone?: string;
+}): Promise<OTInspectionVerdictItem> {
+  return fetchWithRetry<OTInspectionVerdictItem>("/api/backend/api/v1/gateways/ot-l7/inspect", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchKMSStatus(): Promise<KmsStatusResponse> {
+  return fetchWithRetry<KmsStatusResponse>("/api/backend/api/v1/admin/kms/status");
+}
+
+export function runKMSRoundtripTest(): Promise<KmsRoundtripResponse> {
+  return fetchWithRetry<KmsRoundtripResponse>("/api/backend/api/v1/admin/kms/test-roundtrip", {
+    method: "POST",
+  });
 }

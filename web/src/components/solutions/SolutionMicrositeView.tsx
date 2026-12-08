@@ -24,10 +24,19 @@ import {
   useSolutionDetailQuery,
   useSubmitSolutionLeadMutation,
 } from "@/hooks/useAirlockQueries";
-import { solutionArtifactUrl } from "@/lib/api";
+import { solutionArtifactUrl, type SolutionDetailItem } from "@/lib/api";
 
-export function SolutionMicrositeView({ slug }: { slug: string }) {
-  const detailQuery = useSolutionDetailQuery(slug);
+const DEMO_SANDBOX_URL =
+  process.env.NEXT_PUBLIC_DEMO_SANDBOX_URL || "https://airlock-demo-production.up.railway.app";
+
+export function SolutionMicrositeView({
+  slug,
+  initialData = null,
+}: {
+  slug: string;
+  initialData?: SolutionDetailItem | null;
+}) {
+  const detailQuery = useSolutionDetailQuery(slug, initialData);
   const submitLead = useSubmitSolutionLeadMutation(slug);
 
   const [organization, setOrganization] = useState("");
@@ -83,6 +92,12 @@ export function SolutionMicrositeView({ slug }: { slug: string }) {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <a href={DEMO_SANDBOX_URL} target="_blank" rel="noreferrer">
+                <ShieldCheck className="size-3.5" data-icon="inline-start" />
+                Launch Interactive Sandbox
+              </a>
+            </Button>
             <Button asChild variant="outline" size="sm">
               <a href={solutionArtifactUrl(slug, "slides.html")} target="_blank" rel="noreferrer">
                 <Layers className="size-3.5" data-icon="inline-start" />

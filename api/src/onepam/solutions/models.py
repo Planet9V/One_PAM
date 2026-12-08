@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+LeadStatus = Literal["new", "contacted", "pilot_scheduled", "qualified", "archived"]
 
 
 class SolutionArtifactOut(BaseModel):
@@ -99,4 +101,11 @@ class SolutionLeadOut(BaseModel):
     role_title: str
     site_count: int
     notes: str
+    status: LeadStatus = "new"
     created_at: str
+
+
+class SolutionLeadStatusUpdateIn(BaseModel):
+    """Admin workflow status update for a captured pilot lead."""
+
+    status: LeadStatus

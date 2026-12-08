@@ -10,6 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSolutionsQuery } from "@/hooks/useAirlockQueries";
 import { solutionArtifactUrl } from "@/lib/api";
 
+const DEMO_SANDBOX_URL =
+  process.env.NEXT_PUBLIC_DEMO_SANDBOX_URL || "https://airlock-demo-production.up.railway.app";
+
 export function SolutionsHubView() {
   const solutionsQuery = useSolutionsQuery();
   const solutions = solutionsQuery.data ?? [];
@@ -48,6 +51,12 @@ export function SolutionsHubView() {
               >
                 <FileText className="size-3.5" data-icon="inline-start" />
                 4-Page Brochure PDF
+              </a>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <a href={DEMO_SANDBOX_URL} target="_blank" rel="noreferrer">
+                <ShieldCheck className="size-3.5" data-icon="inline-start" />
+                Launch Interactive Sandbox
               </a>
             </Button>
             <Button asChild size="sm">

@@ -315,6 +315,25 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
     }
   };
 
+  const handleDemoQuickSignIn = async (demoUser: string, demoPass: string) => {
+    setAuthMode("local");
+    setUsername(demoUser);
+    setPassword(demoPass);
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await signIn(demoUser, demoPass);
+      if (!res.mfa_required) {
+        await refreshPrincipal();
+        onAuthenticated?.();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Demo sandbox sign-in failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-primary">
       <header className="border-b border-hairline bg-surface/90 backdrop-blur">
@@ -409,6 +428,37 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     </a>{" "}
                     with the bootstrap token, or sign in with the default administrator account
                     from the README.
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {meta?.demo_sandbox && (
+                <Alert variant="info">
+                  <AlertDescription className="flex flex-col gap-2">
+                    <span className="font-semibold text-primary">
+                      Interactive Demo Sandbox — 1-Click Role Sign-In
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ["ot-lead", "OTLead!2026", "OT Operator (ot-lead)"],
+                          ["approver", "OTLead!2026", "4-Eyes Approver"],
+                          ["auditor", "OTLead!2026", "Security Auditor"],
+                          ["admin", "AirlockAdmin!2026", "System Admin"],
+                        ] as const
+                      ).map(([u, p, label]) => (
+                        <Button
+                          key={u}
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={submitting}
+                          onClick={() => void handleDemoQuickSignIn(u, p)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
                   </AlertDescription>
                 </Alert>
               )}

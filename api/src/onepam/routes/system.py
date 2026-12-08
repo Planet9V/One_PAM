@@ -40,6 +40,7 @@ async def get_metadata(state: StateDep) -> dict[str, object]:
         "organization": cfg.organization_name,
         "locales": list(cfg.supported_locales),
         "auth_enforced": cfg.auth_enforced,
+        "demo_sandbox": bool(cfg.seed_demo_users and not cfg.production_mode),
         "version": __version__,
     }
 

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
-from onepam.auth.rbac import require_permission
+from onepam.auth.rbac import PrincipalDep, require_permission
+from onepam.core.logging import get_logger
 from onepam.core.state import StateDep
 from onepam.solutions.catalog import (
     get_solution_detail,
@@ -16,10 +18,40 @@ from onepam.solutions.models import (
     SolutionDetailOut,
     SolutionLeadCreateIn,
     SolutionLeadOut,
+    SolutionLeadStatusUpdateIn,
     SolutionSummaryOut,
 )
 
+_logger = get_logger(__name__)
 router = APIRouter(prefix="/api/v1/solutions", tags=["solutions"])
+
+
+async def _notify_lead_webhook(webhook_url: str, lead: SolutionLeadOut, verify_ssl: bool) -> None:
+    """Send an alert webhook for incoming pilot requests with up to 3 attempts."""
+    payload = {
+        "event": "SOLUTION_DEMO_REQUESTED",
+        "lead_id": lead.id,
+        "slug": lead.slug,
+        "brand_name": lead.brand_name,
+        "organization": lead.organization,
+        "contact_name": lead.contact_name,
+        "email": lead.email,
+        "site_count": lead.site_count,
+        "text": (
+            f"[{lead.brand_name}] Pilot request from {lead.organization} "
+            f"({lead.contact_name}, {lead.site_count} sites)"
+        ),
+    }
+    for attempt in range(3):
+        try:
+            async with httpx.AsyncClient(timeout=4.0, verify=verify_ssl) as client:
+                resp = await client.post(webhook_url, json=payload)
+                resp.raise_for_status()
+            return
+        except Exception as exc:  # noqa: BLE001
+            _logger.warning(
+                f"[onepam-solutions] Lead webhook attempt {attempt + 1}/3 failed: {exc}"
+            )
 
 
 @router.get("", response_model=list[SolutionSummaryOut])
@@ -90,4 +122,37 @@ async def submit_solution_lead(
             "site_count": lead.site_count,
         },
     )
+    webhook_url = (
+        state.settings.lead_webhook_url or state.settings.chatops_webhook_url
+    ).strip()
+    if webhook_url:
+        await _notify_lead_webhook(webhook_url, lead, verify_ssl=state.settings.verify_ssl)
     return lead
+
+
+@router.patch(
+    "/leads/{lead_id}",
+    response_model=SolutionLeadOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def update_solution_lead_status(
+    lead_id: str,
+    payload: SolutionLeadStatusUpdateIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> SolutionLeadOut:
+    """Update admin inbox triage status on a submitted pilot lead."""
+    if state.solution_lead_store is None:
+        raise HTTPException(status_code=503, detail="SolutionLeadStore unavailable")
+    updated = await state.solution_lead_store.update_lead_status(lead_id, payload.status)
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Lead '{lead_id}' not found")
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone="corp",
+        action="SOLUTION_LEAD_STATUS_UPDATED",
+        target=lead_id,
+        payload={"status": payload.status, "organization": updated.organization},
+    )
+    return updated

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Database, FileScan, Plus, Save, Trash2 } from "lucide-react";
+import { Database, FileScan, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,12 +18,14 @@ import {
 import {
   useCreateDbWireSessionMutation,
   useDbWireSessionsQuery,
+  useInspectOTL7Mutation,
+  useOTL7SessionsQuery,
   useSftpAvConfigQuery,
   useStopDbWireSessionMutation,
   useTestSftpAvScanMutation,
   useUpdateSftpAvConfigMutation,
 } from "@/hooks/useAirlockQueries";
-import type { SftpAvVerdictItem } from "@/lib/api";
+import type { OTInspectionVerdictItem, OTProtocolKind, SftpAvVerdictItem } from "@/lib/api";
 
 export function AdminProtocolDepthCard() {
   const avQuery = useSftpAvConfigQuery();
@@ -32,6 +34,10 @@ export function AdminProtocolDepthCard() {
   const dbSessionsQuery = useDbWireSessionsQuery();
   const startDbSession = useCreateDbWireSessionMutation();
   const stopDbSession = useStopDbWireSessionMutation();
+  const otSessionsQuery = useOTL7SessionsQuery();
+  const inspectOt = useInspectOTL7Mutation();
+
+  const [otVerdict, setOtVerdict] = useState<OTInspectionVerdictItem | null>(null);
 
   const [engine, setEngine] = useState<"builtin" | "clamav" | "icap">("builtin");
   const [avHost, setAvHost] = useState("127.0.0.1");
@@ -110,6 +116,22 @@ export function AdminProtocolDepthCard() {
   }
 
   const dbSessions = dbSessionsQuery.data ?? [];
+
+  async function handleInspectPreset(protocol: OTProtocolKind, preset: string) {
+    setNotice("");
+    setErrorMsg("");
+    try {
+      const verdict = await inspectOt.mutateAsync({
+        protocol,
+        preset,
+        read_only: true,
+        zone: "ot-scada",
+      });
+      setOtVerdict(verdict);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -274,6 +296,61 @@ export function AdminProtocolDepthCard() {
                   </Button>
                 </div>
               ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <ShieldAlert className="size-4 text-dutchOrange" />
+            Layer-7 OT Protocol Wire Guard ({(otSessionsQuery.data ?? []).length} active)
+          </CardTitle>
+          <Badge variant="info">Modbus · DNP3 · OPC-UA · IEC 61850</Badge>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-xs">
+          <p className="text-muted">
+            Inspect live binary frames in read-only mode — permits telemetry polling while blocking
+            coil writes, breaker operates, and PLC restarts with safe protocol exceptions.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["modbus_tcp", "modbus_read_coils", "Modbus FC01 Read (Allow)"],
+                ["modbus_tcp", "modbus_write_coil", "Modbus FC05 Coil Write (Block)"],
+                ["dnp3", "dnp3_read", "DNP3 Read (Allow)"],
+                ["dnp3", "dnp3_breaker_operate", "DNP3 Breaker Operate (Block)"],
+                ["opcua", "opcua_write", "OPC-UA WriteRequest (Block)"],
+                ["iec61850", "iec61850_operate", "IEC 61850 MMS Operate (Block)"],
+              ] as Array<[OTProtocolKind, string, string]>
+            ).map(([proto, preset, label]) => (
+              <Button
+                key={preset}
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={inspectOt.isPending}
+                onClick={() => void handleInspectPreset(proto, preset)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {otVerdict && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-subtle p-2.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-semibold text-primary">
+                  {otVerdict.protocol} · {otVerdict.operation} ({otVerdict.function_code})
+                </span>
+                <span className="text-muted">{otVerdict.reason}</span>
+                {otVerdict.response_frame_hex && (
+                  <span className="font-mono text-[11px] text-secondary">
+                    Exception PDU Hex: {otVerdict.response_frame_hex}
+                  </span>
+                )}
+              </div>
+              <Badge variant={otVerdict.allowed ? "success" : "danger"}>{otVerdict.action}</Badge>
             </div>
           )}
         </CardContent>

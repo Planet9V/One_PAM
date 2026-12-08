@@ -27,6 +27,7 @@ from onepam.board.store import BoardStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.errors import ControlPlaneStorageError
+from onepam.core.kms import KMSAutoUnsealManager
 from onepam.core.logging import configure_logging, get_logger
 from onepam.core.runtime_settings import RuntimeSettingsStore
 from onepam.core.state import AirlockState
@@ -38,6 +39,7 @@ from onepam.gateways.av_scanner import SFTPAVScanner
 from onepam.gateways.db_wire_proxy import DatabaseWireProxyManager
 from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
 from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
+from onepam.gateways.ot_l7_proxy import OTProtocolProxyManager
 from onepam.gateways.ssh_host_keys import HostKeyStore
 from onepam.gateways.ssh_server import NativeSSHGateway
 from onepam.graph.engine import build_demo_critical_infra_graph
@@ -236,6 +238,19 @@ def create_app(
 
     sftp_av_scanner = SFTPAVScanner()
     db_wire_proxy = DatabaseWireProxyManager(audit_service=audit_service)
+    ot_l7_proxy = OTProtocolProxyManager(audit_service=audit_service)
+    kms_manager = KMSAutoUnsealManager(
+        provider=cfg.kms_provider,
+        key_id=cfg.kms_key_id,
+        endpoint=cfg.kms_endpoint,
+        token=cfg.kms_token,
+        transit_mount=cfg.kms_transit_mount,
+        pkcs11_library=cfg.kms_pkcs11_library,
+        pkcs11_slot=cfg.kms_pkcs11_slot,
+        master_key_b64=cfg.master_key,
+        verify_ssl=cfg.verify_ssl,
+        fips_mode=cfg.fips_mode,
+    )
     fleet_store = FleetStore(
         crypto=crypto,
         strict_persistent=strict_persistent,
@@ -435,6 +450,7 @@ def create_app(
                         await bg_task
             try:
                 await db_wire_proxy.stop_all()
+                await ot_l7_proxy.stop_all()
                 if cfg.native_ssh_gateway_enabled:
                     await native_ssh_gateway.stop()
                 await telemetry_shipper.stop()
@@ -504,6 +520,8 @@ def create_app(
         importer_service=importer_service,
         sftp_av_scanner=sftp_av_scanner,
         db_wire_proxy=db_wire_proxy,
+        ot_l7_proxy=ot_l7_proxy,
+        kms_manager=kms_manager,
         fleet_store=fleet_store,
         solution_lead_store=solution_lead_store,
     )

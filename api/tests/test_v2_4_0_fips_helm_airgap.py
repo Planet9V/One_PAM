@@ -101,7 +101,7 @@ def test_helm_chart_structure_and_security_defaults() -> None:
     fips_values = yaml.safe_load((helm_dir / "values-fips.yaml").read_text(encoding="utf-8"))
 
     assert chart["name"] == "airlock"
-    assert chart["version"] == "2.4.0"
+    assert chart["version"] == "2.5.0"
     assert values["podSecurityContext"]["runAsNonRoot"] is True
     assert values["containerSecurityContext"]["allowPrivilegeEscalation"] is False
     assert fips_values["airlock"]["fipsMode"] is True
@@ -128,7 +128,7 @@ def test_airgap_bundle_build_sign_verify_and_tamper_detection(tmp_path: Path) ->
     """Verify offline signed bundle creation, Ed25519 + SHA256SUMS validation, and tamper fail."""
     airgap = _load_airgap_module()
     out_dir = tmp_path / "airgap-bundle"
-    meta = airgap.build_bundle(repo_root=REPO_ROOT, output_dir=out_dir, version="2.4.0")
+    meta = airgap.build_bundle(repo_root=REPO_ROOT, output_dir=out_dir, version="2.5.0")
     assert Path(meta["archive"]).exists()
     assert airgap.verify_bundle(out_dir) is True
 

@@ -181,6 +181,16 @@ class AirlockSettings(BaseSettings):
     ticket_servicenow_url: str = ""
     ticket_servicenow_token: str = ""
 
+    # External KMS / HSM auto-unseal & public lead notifications (Wave 4 / v2.5.0)
+    kms_provider: str = "local"
+    kms_key_id: str = ""
+    kms_endpoint: str = ""
+    kms_token: str = ""
+    kms_transit_mount: str = "transit"
+    kms_pkcs11_library: str = ""
+    kms_pkcs11_slot: str = ""
+    lead_webhook_url: str = ""
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: Any) -> Any:

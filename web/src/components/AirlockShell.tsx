@@ -12,6 +12,7 @@ import {
   FileCheck2,
   FlaskConical,
   GitBranch,
+  Inbox,
   KeyRound,
   Kanban,
   Layers,
@@ -55,6 +56,7 @@ import { WorkflowBuilderPanel } from "@/components/WorkflowBuilderPanel";
 import { WorkspacePanel } from "@/components/WorkspacePanel";
 import { AdminAssetsPanel } from "@/components/admin/AdminAssetsPanel";
 import { AdminIdentityPanel } from "@/components/admin/AdminIdentityPanel";
+import { AdminLeadsPanel } from "@/components/admin/AdminLeadsPanel";
 import { AdminSettingsPanel } from "@/components/admin/AdminSettingsPanel";
 import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { AdminVaultPanel } from "@/components/admin/AdminVaultPanel";
@@ -99,6 +101,7 @@ export type AirlockSection =
   | "admin-users"
   | "admin-identity"
   | "admin-settings"
+  | "admin-leads"
   | "account"
   | "sandbox";
 
@@ -310,6 +313,13 @@ const NAV_GROUPS: NavGroup[] = [
         labelKey: "tabAdminSettings",
         Icon: Settings,
         requiredPermissions: ["auth:manage"],
+      },
+      {
+        id: "admin-leads",
+        href: "/admin/leads",
+        labelKey: "tabAdminLeads",
+        Icon: Inbox,
+        requiredPermissions: ["assets:read"],
       },
     ],
   },
@@ -650,6 +660,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         return <AdminIdentityPanel />;
       case "admin-settings":
         return <AdminSettingsPanel />;
+      case "admin-leads":
+        return <AdminLeadsPanel />;
       case "account":
         return <AccountSecurityPanel />;
       default:

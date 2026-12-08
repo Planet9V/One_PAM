@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from onepam.auth.store import AuthStore
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
+    from onepam.core.kms import KMSAutoUnsealManager
     from onepam.core.runtime_settings import RuntimeSettingsStore
     from onepam.core.telemetry import TelemetryShipper
     from onepam.edge.broker import EdgeTunnelBroker
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
     from onepam.gateways.db_wire_proxy import DatabaseWireProxyManager
     from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
     from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
+    from onepam.gateways.ot_l7_proxy import OTProtocolProxyManager
     from onepam.gateways.ssh_host_keys import HostKeyStore
     from onepam.gateways.ssh_server import NativeSSHGateway
     from onepam.importers.service import AssetImporterService
@@ -97,6 +99,8 @@ class AirlockState:
     importer_service: AssetImporterService | None = None
     sftp_av_scanner: SFTPAVScanner | None = None
     db_wire_proxy: DatabaseWireProxyManager | None = None
+    ot_l7_proxy: OTProtocolProxyManager | None = None
+    kms_manager: KMSAutoUnsealManager | None = None
     fleet_store: FleetStore | None = None
     solution_lead_store: SolutionLeadStore | None = None
 

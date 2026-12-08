@@ -62,7 +62,7 @@ def test_solutions_catalog_artifacts_and_lead_capture() -> None:
             det_resp = client.get(f"/api/v1/solutions/{slug}")
             assert det_resp.status_code == 200
             det = det_resp.json()
-            assert det["version"] == "2.4.0"
+            assert det["version"] == "2.5.0"
             assert len(det["pack_assets"]) >= 4
             assert len(det["compliance_controls"]) >= 3
             assert all(a["available"] is True and a["size_bytes"] > 0 for a in det["artifacts"])

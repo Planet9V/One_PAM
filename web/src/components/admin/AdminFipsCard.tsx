@@ -1,19 +1,27 @@
 "use client";
 
 import React, { useState } from "react";
-import { Play, ShieldCheck } from "lucide-react";
+import { KeyRound, Play, ShieldCheck } from "lucide-react";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useFipsStatusQuery, useRunFipsSelfTestMutation } from "@/hooks/useAirlockQueries";
-import type { FipsSelfTestResponse } from "@/lib/api";
+import {
+  useFipsStatusQuery,
+  useKMSRoundtripMutation,
+  useKMSStatusQuery,
+  useRunFipsSelfTestMutation,
+} from "@/hooks/useAirlockQueries";
+import type { FipsSelfTestResponse, KmsRoundtripResponse } from "@/lib/api";
 
 export function AdminFipsCard() {
   const fipsQuery = useFipsStatusQuery();
+  const kmsQuery = useKMSStatusQuery();
   const selfTest = useRunFipsSelfTestMutation();
+  const kmsRoundtrip = useKMSRoundtripMutation();
   const [katResult, setKatResult] = useState<FipsSelfTestResponse | null>(null);
+  const [kmsResult, setKmsResult] = useState<KmsRoundtripResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   async function handleRunKat() {
@@ -26,7 +34,18 @@ export function AdminFipsCard() {
     }
   }
 
+  async function handleRunKmsTest() {
+    setErrorMsg("");
+    try {
+      const res = await kmsRoundtrip.mutateAsync();
+      setKmsResult(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   const status = fipsQuery.data;
+  const kms = kmsQuery.data;
 
   return (
     <Card>
@@ -101,6 +120,45 @@ export function AdminFipsCard() {
             </div>
           </div>
         )}
+
+        <div className="flex flex-col gap-2 rounded border border-hairline bg-subtle p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-primary">
+              <KeyRound className="size-3.5 text-dutchOrange" />
+              External KMS / HSM Auto-Unseal ({kms?.provider ?? "local"})
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant={kms?.auto_unseal_ready ? "success" : "default"}>
+                {kms?.auto_unseal_ready ? "Ready" : "Pending Config"}
+              </Badge>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={kmsRoundtrip.isPending}
+                onClick={() => void handleRunKmsTest()}
+              >
+                <Play className="size-3.5" data-icon="inline-start" />
+                {kmsRoundtrip.isPending ? "Wrapping..." : "Test KMS Wrap/Unwrap"}
+              </Button>
+            </div>
+          </div>
+          {kms && (
+            <p className="text-muted">
+              Key: <span className="font-mono text-primary">{kms.key_id}</span> — {kms.detail}
+            </p>
+          )}
+          {kmsResult && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2">
+              <span className="font-mono text-primary">
+                {kmsResult.detail} ({kmsResult.latency_ms}ms)
+              </span>
+              <Badge variant={kmsResult.passed ? "success" : "danger"}>
+                {kmsResult.passed ? "ROUNDTRIP OK" : "FAILED"}
+              </Badge>
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

@@ -35,6 +35,14 @@ from onepam.gateways.historian_sql_proxy import (
     HistorianSQLBlockedError,
 )
 from onepam.gateways.https_ot_proxy import HTTPSProxyBlockedError, validate_ot_proxy_url
+from onepam.gateways.ot_l7_proxy import (
+    PRESET_OT_FRAMES,
+    OTInspectionVerdict,
+    OTInspectRequestIn,
+    OTProxySessionCreateIn,
+    OTProxySessionOut,
+    inspect_ot_frame,
+)
 from onepam.gateways.serial_bridge import SerialConsoleBridge
 from onepam.policies.enforcer import (
     SessionAuthorizationError,
@@ -521,3 +529,118 @@ async def stop_db_wire_session(
         payload={},
     )
     return {"stopped": True, "id": session_id}
+
+
+@router.get(
+    "/api/v1/gateways/ot-l7/sessions",
+    response_model=list[OTProxySessionOut],
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def list_ot_l7_sessions(state: StateDep) -> list[OTProxySessionOut]:
+    """List active Layer-7 OT protocol proxy listeners (Modbus, DNP3, OPC-UA, IEC 61850)."""
+    return state.ot_l7_proxy.list_sessions() if state.ot_l7_proxy else []
+
+
+@router.post(
+    "/api/v1/gateways/ot-l7/sessions",
+    response_model=OTProxySessionOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def start_ot_l7_session(
+    payload: OTProxySessionCreateIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> OTProxySessionOut:
+    """Start an audited Layer-7 OT protocol inspection proxy listener."""
+    if state.ot_l7_proxy is None:
+        raise HTTPException(status_code=503, detail="OTProtocolProxyManager unavailable")
+    req = payload.model_copy(update={"actor": principal.username or payload.actor})
+    session = await state.ot_l7_proxy.start_session(req)
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone=session.zone,
+        action="OT_L7_PROXY_STARTED",
+        target=f"{session.protocol}:{session.target_host}:{session.target_port}",
+        payload={
+            "session_id": session.id,
+            "listen_port": session.listen_port,
+            "read_only": session.read_only,
+        },
+    )
+    return session
+
+
+@router.delete(
+    "/api/v1/gateways/ot-l7/sessions/{session_id}",
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def stop_ot_l7_session(
+    session_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Stop an active Layer-7 OT protocol proxy listener."""
+    if state.ot_l7_proxy is None:
+        raise HTTPException(status_code=503, detail="OTProtocolProxyManager unavailable")
+    stopped = await state.ot_l7_proxy.stop_session(session_id)
+    if not stopped:
+        raise HTTPException(
+            status_code=404,
+            detail=f"OT L7 proxy session '{session_id}' not found",
+        )
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone="corp",
+        action="OT_L7_PROXY_STOPPED",
+        target=session_id,
+        payload={},
+    )
+    return {"stopped": True, "id": session_id}
+
+
+@router.post(
+    "/api/v1/gateways/ot-l7/inspect",
+    response_model=OTInspectionVerdict,
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def inspect_ot_l7_payload(
+    payload: OTInspectRequestIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> OTInspectionVerdict:
+    """Inspect a preset or hex-encoded Layer-7 OT wire frame without mutating assets."""
+    proto = payload.protocol
+    preset_key = payload.preset.strip()
+    if preset_key:
+        entry = PRESET_OT_FRAMES.get(preset_key)
+        if entry is None:
+            raise HTTPException(status_code=400, detail=f"Unknown OT preset '{preset_key}'")
+        proto, raw = entry
+    elif payload.payload_hex.strip():
+        try:
+            raw = bytes.fromhex(payload.payload_hex.strip().replace(" ", ""))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid payload_hex: {exc}") from exc
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either 'preset' or hex-encoded 'payload_hex'",
+        )
+
+    verdict = inspect_ot_frame(proto, raw, read_only=payload.read_only)
+    if not verdict.allowed:
+        await state.audit_service.record_event(
+            event_category="security",
+            actor=principal.username,
+            zone=payload.zone,
+            action="OT_L7_FRAME_BLOCKED",
+            target=verdict.protocol,
+            payload={
+                "operation": verdict.operation,
+                "function_code": verdict.function_code,
+                "reason": verdict.reason,
+            },
+        )
+    return verdict
