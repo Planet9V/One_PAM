@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import os
 
@@ -116,35 +118,69 @@ class EnvelopeCrypto:
             raise CryptoError("Failed to verify or decrypt secret envelope") from exc
 
 
-def hash_password(password: str) -> str:
-    """Hash a user password using Argon2id.
+_FIPS_PBKDF2_PREFIX = "$pbkdf2-sha256$"
+_FIPS_PBKDF2_ITERATIONS = 600_000
+
+
+def hash_password(password: str, *, fips_mode: bool = False) -> str:
+    """Hash a user password using Argon2id or FIPS 140-3 PBKDF2-HMAC-SHA256.
 
     Args:
         password: Raw plaintext password.
+        fips_mode: When ``True``, emit FIPS-approved PBKDF2-HMAC-SHA256 (600k iterations).
 
     Returns:
-        str: Encoded Argon2id hash string.
+        str: Encoded Argon2id or ``$pbkdf2-sha256$`` hash string.
 
     Raises:
         ValueError: If ``password`` is empty.
     """
     if not password:
         raise ValueError("Password must not be empty")
+    if fips_mode:
+        salt = os.urandom(16)
+        dk = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt,
+            _FIPS_PBKDF2_ITERATIONS,
+            dklen=32,
+        )
+        salt_b64 = base64.urlsafe_b64encode(salt).decode("ascii")
+        dk_b64 = base64.urlsafe_b64encode(dk).decode("ascii")
+        return f"{_FIPS_PBKDF2_PREFIX}{_FIPS_PBKDF2_ITERATIONS}${salt_b64}${dk_b64}"
     return _PASSWORD_HASHER.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """Verify a plaintext password against a stored Argon2id hash.
+    """Verify a plaintext password against a stored Argon2id or PBKDF2-SHA256 hash.
 
     Args:
         password: Candidate plaintext password.
-        password_hash: Stored Argon2id hash string.
+        password_hash: Stored Argon2id or ``$pbkdf2-sha256$`` hash string.
 
     Returns:
         bool: ``True`` if the password matches, ``False`` otherwise.
     """
     if not password or not password_hash:
         return False
+    if password_hash.startswith(_FIPS_PBKDF2_PREFIX):
+        try:
+            rest = password_hash[len(_FIPS_PBKDF2_PREFIX) :]
+            iter_str, salt_b64, expected_b64 = rest.split("$", 2)
+            iterations = max(1, int(iter_str))
+            salt = base64.urlsafe_b64decode(salt_b64.encode("ascii"))
+            expected = base64.urlsafe_b64decode(expected_b64.encode("ascii"))
+            derived = hashlib.pbkdf2_hmac(
+                "sha256",
+                password.encode("utf-8"),
+                salt,
+                iterations,
+                dklen=len(expected),
+            )
+            return hmac.compare_digest(derived, expected)
+        except (ValueError, TypeError):
+            return False
     try:
         return _PASSWORD_HASHER.verify(password_hash, password)
     except (VerifyMismatchError, ValueError):

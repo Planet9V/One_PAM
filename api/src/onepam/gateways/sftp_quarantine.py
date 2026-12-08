@@ -65,6 +65,7 @@ class AirlockSFTPQuarantineServer(asyncssh.SFTPServer):
         operator: str = "operator",
         upstream_sftp: asyncssh.SFTPClient | None = None,
         storage_service: Any = None,
+        av_scanner: Any = None,
         on_transfer: Callable[[str, str, int], Awaitable[None]] | None = None,
         on_block: Callable[[str, str], Awaitable[None]] | None = None,
         on_close: Callable[[], Awaitable[None]] | None = None,
@@ -75,6 +76,7 @@ class AirlockSFTPQuarantineServer(asyncssh.SFTPServer):
         self.operator = operator
         self._upstream_sftp = upstream_sftp
         self._storage_service = storage_service
+        self._av_scanner = av_scanner
         self._on_transfer = on_transfer
         self._on_block = on_block
         self._on_close = on_close
@@ -221,9 +223,17 @@ class AirlockSFTPQuarantineServer(asyncssh.SFTPServer):
         return len(data)
 
     async def close(self, file_obj: _StagedSFTPHandle) -> None:
-        """Hash staged upload into quarantine ledger and forward upstream if attached."""
+        """Scan, hash staged upload into quarantine ledger, and forward upstream if clean."""
         if file_obj.is_write:
             payload = bytes(file_obj.buffer)
+            if self._av_scanner is not None:
+                verdict = await self._av_scanner.scan_bytes(file_obj.filename, payload)
+                if not verdict.clean:
+                    await self.quarantine_bytes(file_obj.filename, payload)
+                    reason = f"AV/CDR blocked SFTP upload ({verdict.verdict}): {verdict.detail}"
+                    if self._on_block is not None:
+                        await self._on_block(file_obj.filename, reason)
+                    raise asyncssh.SFTPPermissionDenied(reason)
             await self.quarantine_bytes(file_obj.filename, payload)
             if self._upstream_sftp is not None:
                 try:

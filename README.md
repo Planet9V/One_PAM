@@ -1,4 +1,4 @@
-# Eigenia Airlock (`v2.2`)
+# Eigenia Airlock (`v2.4`)
 
 **AI-Guarded Privileged Access Management Built for Critical Infrastructure — Open-Core Apache-2.0**
 
@@ -8,20 +8,26 @@ Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access acr
 
 ---
 
-## What's New in v2.2 (Enterprise Admin Console, First-Run Setup & Full CLI Parity)
+## What's New in v2.4 (Enterprise Procurement, OT Field Dominance & Channel Scale)
 
-- **Full Persona-Segmented Admin Console & First-Boot Setup Wizard (`/setup`):** Dedicated administration routes (`/admin/assets`, `/admin/vault`, `/admin/users`, `/admin/identity`, `/admin/settings`), guided first-run deployment wizard (open on a fresh install until setup is recorded; existing installs count as set up on upgrade; see [Default Accounts & First Run](#default-accounts--first-run)), and RBAC-filtered navigation across **Operate**, **Approve & Monitor**, **Govern**, **Administer**, and self-service **Account** (`/account`) security controls.
-- **Runtime Control & CA Certificate Upload:** Database-backed encrypted control-plane settings (`SIEM`, `ITSM`, external KMS/vault, LLM & embedding endpoints, OpenTelemetry, login rate limits) that apply without container restarts (the HTTPS allowlist and some gateways still need one), alongside CA certificate upload (not yet applied to outbound TLS), live host-key/SSH-CA rotation, and real-time platform diagnostics.
-- **Native SSH/SFTP CLI Parity:** Interactive raw PTY forwarding for TUI tools (`vi`, `top`, `Ctrl+C`) with real-time Sentinel inspection, dynamic upstream SFTP pass-through honoring `FileTransferACL`, OpenSSH user-certificate client authentication, Asciinema `.cast` session recording + semantic search indexing, and persisted AES-256-GCM Ed25519 host keys and SSH User CA keys.
-- **Read-Only Historian SQL & Sandboxed HTTPS OT Proxies:** Live query brokering across PostgreSQL/TimescaleDB, AVEVA PI Web API, and MSSQL with outer row-limit bounding, SQL differential guards, and automatic sensitive-column masking, paired with SSRF-hardened, CSP-sandboxed reverse proxying for OT web consoles.
-- **Target-First Credential Rotation & Hardened Containers:** Expect-loop switch dialect handling (Cisco IE / Siemens RuggedCom), parameterized TLS MSSQL rotation, Linux SSH, Active Directory LDAPS, and PostgreSQL rotators synchronized back to OpenBao.
+### Wave 3 (`v2.4.0` — Enterprise Procurement & Channel Scale)
+- **Kubernetes Helm Chart & Signed Air-Gapped Release Bundles:** Official rootless Helm chart ([`deploy/helm/airlock`](deploy/helm/airlock)) with a hardened FIPS overlay (`values-fips.yaml`), plus [`scripts/build_airgap_bundle.py`](scripts/build_airgap_bundle.py) generating Ed25519-signed offline bundles containing `SHA256SUMS`, SLSA v1.0 provenance, CycloneDX 1.6 SBOM, Helm charts, and Docker Compose manifests.
+- **FIPS 140-3 Crypto Profile:** Configurable `AIRLOCK_FIPS_MODE` enabling FIPS-aligned PBKDF2-HMAC-SHA256 (600,000 iterations) password KDF, TLS 1.2+ AEAD cipher enforcement, runtime MD5/SHA-1 rejection, and synchronous NIST CAVP / RFC 4231 / AES-256-GCM Known-Answer Self-Tests (`/api/v1/admin/fips/self-test`) surfaced in Admin > Settings.
+- **Pluggable SFTP AV/CDR Hook:** Inspects staged SFTP uploads before upstream forwarding via built-in EICAR + disguised binary CDR detection (`MZ`, ELF, Mach-O inside `.cid`/`.scd`/`.cfg`), ClamAV `zINSTREAM`, or ICAP RFC 3507 `RESPMOD`, configurable under OT Gateways (`/gateways`).
+- **Native PostgreSQL & MSSQL Wire-Protocol Proxy:** Direct TCP wire proxy parsing PostgreSQL v3 (`Q`/`P`) and MSSQL TDS v7+ (`0x01`) batches from `psql`, DBeaver, or SSMS, returning protocol-native errors on blocked statements and recording per-query audit telemetry.
+- **G&T Co-op & MSSP Multi-Node Fleet Dashboard (`/fleet`):** Read-only single pane of glass polling 10-50 isolated single-tenant Airlock deployments with AES-256-GCM sealed site viewer tokens, FIPS compliance tracking, and live session/edge rollups.
 
-### Since v2.1.0
+### Wave 2 (`v2.3.0` — OT Field Dominance)
+- **Outbound-Only `airlock-edge` Reverse Tunnel:** Substation/plant DMZ connector (`docker/docker-compose.edge.yml`) dialing outbound over WebSocket TLS/443 with multiplexed TCP streams, CIDR allowlists, token rotation, and instant revocation in `/admin/assets` — zero inbound OT firewall ports required.
+- **SCIM 2.0 Lifecycle & Sub-Second Kill-Switch:** RFC 7643/7644 `/scim/v2/Users` and `/scim/v2/Groups` provisioning (Microsoft Entra ID / Okta) with automated group-to-role/zone mapping and immediate revocation of JWTs (`revoked_before`), JIT grants, and active sessions.
+- **Read-Only OT Discovery & CMDB Importers:** Passive ingestion from Claroty, Dragos, Nozomi, NetBox, ServiceNow CMDB, CSV, and JSON into `ltree` asset hierarchies with dry-run diff preview and audit provenance.
 
-Shipped in v2.1.1 and carried into v2.2.0:
+### Wave 1 (`v2.2.1` — Provider-Agnostic AI & Hardened Core)
+- **Universal LLM & Embeddings Support:** Runtime-configurable providers across Ollama, vLLM, LM Studio, OpenRouter, OpenAI, Anthropic, Gemini, Azure OpenAI, and custom OpenAI-compatible endpoints, paired with fail-closed `StoragePolicy`, structured JSON logging, and automated OpenAPI TypeScript contract validation.
 
-- **Live HTML5 Remote Desktop (`RDP` / `VNC`) with Server-Side Credential Injection:** Interactive browser remote desktop over Apache Guacamole with server-side vault credential injection, wire clipboard and file-transfer enforcement, encrypted `.guac` recording archival, and teardown of browser sessions on JIT expiry.
-- **Hardened Containers:** Non-root production containers with dropped Linux capabilities, `no-new-privileges`, and pinned image tags.
+### Shipped in v2.2 & v2.1
+- **Full Persona-Segmented Admin Console & First-Boot Setup Wizard (`/setup`):** Dedicated administration routes (`/admin/assets`, `/admin/vault`, `/admin/users`, `/admin/identity`, `/admin/settings`) and `/account` self-service security controls.
+- **Runtime Control & CA Certificate Upload:** Database-backed encrypted control-plane settings, custom CA upload, live host-key/SSH-CA rotation, interactive raw PTY SSH/SFTP bastion, HTML5 Guacamole RDP/VNC, Serial/Telnet RFC 2217 bridge, masked Historian SQL, SSRF-hardened HTTPS OT proxy, and target-first credential rotation.
 
 ---
 
@@ -91,16 +97,16 @@ Navigation adapts automatically by operator role so engineers see workspaces the
 
 ## Platform Specification at a Glance
 
-| Layer | Capabilities in Airlock `v2.2` |
+| Layer | Capabilities in Airlock `v2.4` |
 | :--- | :--- |
-| **Control Plane & UI** | Asynchronous FastAPI service and Next.js operator console built with TypeScript, Tailwind CSS, and React Flow topology mapping under Apache-2.0 licensing |
-| **Identity & MFA** | Phishing-resistant FIDO2/WebAuthn passkeys, TOTP MFA with replay protection, and pinned OIDC PKCE, SAML XMLDSig, LDAPS, RADIUS, and CAS federation |
-| **Vault & Cryptography** | Envelope encryption and OpenBao integration with automated target-first rotation for SSH, AD LDAPS, Cisco IE/RuggedCom, PostgreSQL, MSSQL, OpenBao, and SSH CA |
-| **Database & Search** | Transactional PostgreSQL with `ltree` asset zone hierarchies, `pgvector` HNSW transcript embeddings, Qwen3 local embedding inference, and Valkey ephemeral locks/tokens |
+| **Control Plane & UI** | Asynchronous FastAPI service and Next.js operator console built with TypeScript, Tailwind CSS, and React Flow topology mapping under Apache-2.0 licensing, plus G&T Co-op / MSSP Multi-Node Fleet Dashboard (`/fleet`) |
+| **Identity & MFA** | Phishing-resistant FIDO2/WebAuthn passkeys, TOTP MFA with replay protection, RFC 7643/7644 SCIM 2.0 provisioning & instant kill-switch, and pinned OIDC PKCE, SAML XMLDSig, LDAPS, RADIUS, and CAS federation |
+| **Vault & Cryptography** | Envelope encryption (`AES-256-GCM`), optional **FIPS 140-3** profile (`PBKDF2-HMAC-SHA256` 600k + KAT self-tests), and OpenBao integration with automated target-first rotation |
+| **Database & Search** | Transactional PostgreSQL with `ltree` asset zone hierarchies, read-only Claroty/Dragos/Nozomi/NetBox/ServiceNow/CSV/JSON importers, `pgvector` HNSW transcript embeddings, and provider-agnostic AI endpoints (Ollama, vLLM, OpenRouter, OpenAI, Anthropic, Gemini, Azure) |
 | **Encrypted Storage** | Encrypted session archive storage on PostgreSQL / SeaweedFS S3-compatible object storage with SHA-256 verification and Asciinema / Guacamole replay streaming |
-| **Protocol Gateways** | Native SSH-2/SFTP bastion (raw PTY TUI, OpenSSH user CA certs, SHA-256 host pinning), Apache Guacamole RDP/VNC, Serial/Telnet bridge, SSRF-hardened HTTPS proxy, and masked Historian SQL |
+| **Protocol Gateways** | Native SSH-2/SFTP bastion with pluggable AV/CDR hook (built-in/ClamAV/ICAP), outbound-only `airlock-edge` TLS/443 tunnel, native PostgreSQL/MSSQL wire-protocol proxy, Apache Guacamole RDP/VNC, Serial/Telnet bridge, SSRF-hardened HTTPS proxy, and masked Historian SQL |
 | **Observability & HA** | Non-blocking SIEM streaming (OCSF/CEF/LEEF), OpenTelemetry spans, signed CDT Merkle batches, and 2-node Active-Passive streaming replication with Keepalived failover |
-| **Security & Supply Chain** | Rootless production containers, dropped Linux capabilities, `no-new-privileges`, SSRF/CSRF/injection guards, pinned tags, and verified CycloneDX zero-copyleft SBOM gating |
+| **Security & Supply Chain** | Kubernetes Helm chart (`deploy/helm/airlock`), Ed25519-signed air-gapped release bundles with SLSA v1.0 provenance, rootless containers, dropped Linux capabilities, and verified CycloneDX zero-copyleft SBOM gating |
 
 ---
 
@@ -149,6 +155,22 @@ Run the live protocol verification matrix, isolated 2-node Active-Passive HA fai
 - **Isolated 2-Node HA Failover Drill:** `bash scripts/verify_ha_failover_drill.sh`
 - **Reset Lab & Demo State:** `bash scripts/reset_demo_scenario.sh`
 - **CycloneDX SBOM & Zero-Copyleft License Gate:** `python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --check`
+
+### 4. Kubernetes Helm, Outbound Edge & Signed Air-Gap Bundle
+- **Helm Chart Deployment (Standard or FIPS 140-3):**
+  ```bash
+  helm upgrade --install airlock deploy/helm/airlock -f deploy/helm/airlock/values-fips.yaml \
+    --set secrets.masterKey="<base64-32-byte-key>"
+  ```
+- **Outbound `airlock-edge` OT Connector:**
+  ```bash
+  docker compose -f docker/docker-compose.edge.yml up -d
+  ```
+- **Signed Offline Air-Gap Bundle:**
+  ```bash
+  api/.venv/bin/python scripts/build_airgap_bundle.py --repo-root . --output-dir dist/airlock-airgap --version 2.4.0
+  api/.venv/bin/python scripts/build_airgap_bundle.py --verify dist/airlock-airgap
+  ```
 
 ---
 

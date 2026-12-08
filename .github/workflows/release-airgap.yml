@@ -1,0 +1,39 @@
+name: Signed Air-Gapped Release Bundle
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  airgap-bundle:
+    name: Build & Sign Air-Gapped Release Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.14"
+      - run: uv sync --dev
+        working-directory: api
+      - name: Build and verify signed airgap bundle
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          api/.venv/bin/python scripts/build_airgap_bundle.py \
+            --repo-root . \
+            --output-dir dist/airlock-airgap \
+            --version "${VERSION:-2.4.0}"
+          api/.venv/bin/python scripts/build_airgap_bundle.py --verify dist/airlock-airgap
+      - name: Upload bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: airlock-airgap-bundle
+          path: |
+            dist/airlock-airgap-v*.tar.gz
+            dist/airlock-airgap/SHA256SUMS*
+            dist/airlock-airgap/signing-key.pub.pem
+            dist/airlock-airgap/provenance.slsa.json

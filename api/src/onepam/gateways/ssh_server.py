@@ -417,6 +417,7 @@ class NativeSSHGateway:
         host_key_store: HostKeyStore | None = None,
         search_store: Any = None,
         sftp_policy: SFTPPolicy | None = None,
+        sftp_av_scanner: Any = None,
         sandbox_fallback_enabled: bool = True,
         production_mode: bool = False,
     ) -> None:
@@ -439,6 +440,7 @@ class NativeSSHGateway:
         self.host_key_store = host_key_store
         self.search_store = search_store
         self.sftp_policy = sftp_policy or SFTPPolicy()
+        self.sftp_av_scanner = sftp_av_scanner
         self.sandbox_fallback_enabled = sandbox_fallback_enabled
         self.production_mode = production_mode
         self._server: asyncssh.SSHAcceptor | None = None
@@ -922,6 +924,7 @@ class NativeSSHGateway:
                 operator=operator,
                 upstream_sftp=upstream_sftp,
                 storage_service=self.storage_service,
+                av_scanner=self.sftp_av_scanner,
                 on_transfer=self.record_sftp_transfer,
                 on_block=self.record_sftp_block,
                 on_close=_cleanup_upstream if upstream_proxy is not None else None,

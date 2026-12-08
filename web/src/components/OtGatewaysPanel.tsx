@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Database, ExternalLink, Globe, Network, Radio, ShieldCheck, Terminal } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import { AdminProtocolDepthCard } from "@/components/admin/AdminProtocolDepthCard";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -425,6 +426,8 @@ export function OtGatewaysPanel() {
             </div>
           </div>
         </div>
+
+        <AdminProtocolDepthCard />
       </div>
     </AirlockPanel>
   );

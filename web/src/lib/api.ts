@@ -1963,3 +1963,197 @@ export function commitAssetImport(
     body: JSON.stringify(payload),
   });
 }
+
+// --- Wave 3 (v2.4.0): FIPS 140-3, SFTP AV/CDR, DB Wire Proxy, Fleet Dashboard ---
+
+export interface FipsStatusResponse {
+  fips_mode_enabled: boolean;
+  openssl_version: string;
+  openssl_fips_provider_available: boolean;
+  password_kdf: string;
+  minimum_tls_version: string;
+  approved_algorithms: string[];
+  prohibited_algorithms: string[];
+}
+
+export interface FipsSelfTestResponse {
+  passed: boolean;
+  fips_mode_enabled: boolean;
+  checked_at: string;
+  tests: Array<{
+    primitive: string;
+    passed: boolean;
+    vector: string;
+  }>;
+}
+
+export function fetchFipsStatus(): Promise<FipsStatusResponse> {
+  return fetchWithRetry<FipsStatusResponse>("/api/backend/api/v1/admin/fips/status");
+}
+
+export function runFipsSelfTest(): Promise<FipsSelfTestResponse> {
+  return fetchWithRetry<FipsSelfTestResponse>("/api/backend/api/v1/admin/fips/self-test", {
+    method: "POST",
+  });
+}
+
+export interface SftpAvConfigItem {
+  enabled: boolean;
+  engine: "builtin" | "clamav" | "icap";
+  endpoint_host: string;
+  endpoint_port: number;
+  icap_service: string;
+  fail_closed: boolean;
+  block_executables_in_ot: boolean;
+  timeout_seconds: number;
+}
+
+export interface SftpAvVerdictItem {
+  clean: boolean;
+  verdict: "clean" | "infected" | "blocked_cdr" | "scanner_error";
+  engine: string;
+  filename: string;
+  sha256: string;
+  size_bytes: number;
+  signature: string;
+  detail: string;
+}
+
+export function fetchSftpAvConfig(): Promise<SftpAvConfigItem> {
+  return fetchWithRetry<SftpAvConfigItem>("/api/backend/api/v1/gateways/sftp/av-config");
+}
+
+export function updateSftpAvConfig(payload: SftpAvConfigItem): Promise<SftpAvConfigItem> {
+  return fetchWithRetry<SftpAvConfigItem>("/api/backend/api/v1/gateways/sftp/av-config", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function testSftpAvScan(payload: {
+  filename: string;
+  text?: string;
+  content_b64?: string;
+}): Promise<SftpAvVerdictItem> {
+  return fetchWithRetry<SftpAvVerdictItem>("/api/backend/api/v1/gateways/sftp/scan", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface DbWireSessionCreatePayload {
+  engine: "postgres" | "mssql";
+  target_host: string;
+  target_port: number;
+  zone?: string;
+  listen_port?: number;
+  read_only?: boolean;
+}
+
+export interface DbWireSessionItem {
+  id: string;
+  engine: "postgres" | "mssql";
+  listen_host: string;
+  listen_port: number;
+  target_host: string;
+  target_port: number;
+  zone: string;
+  read_only: boolean;
+  actor: string;
+  queries_allowed: number;
+  queries_blocked: number;
+  created_at: string;
+}
+
+export function fetchDbWireSessions(): Promise<DbWireSessionItem[]> {
+  return fetchWithRetry<DbWireSessionItem[]>("/api/backend/api/v1/gateways/db-proxy/sessions");
+}
+
+export function createDbWireSession(
+  payload: DbWireSessionCreatePayload
+): Promise<DbWireSessionItem> {
+  return fetchWithRetry<DbWireSessionItem>("/api/backend/api/v1/gateways/db-proxy/sessions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function stopDbWireSession(sessionId: string): Promise<{ stopped: boolean; id: string }> {
+  return fetchWithRetry<{ stopped: boolean; id: string }>(
+    `/api/backend/api/v1/gateways/db-proxy/sessions/${encodeURIComponent(sessionId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export interface FleetNodeCreatePayload {
+  id?: string;
+  name: string;
+  region?: string;
+  sector?: string;
+  base_url: string;
+  api_token?: string;
+}
+
+export interface FleetNodeItem {
+  id: string;
+  name: string;
+  region: string;
+  sector: string;
+  base_url: string;
+  has_token: boolean;
+  status: "unknown" | "healthy" | "degraded" | "unreachable";
+  version: string;
+  fips_enabled: boolean;
+  active_sessions: number;
+  edge_nodes_online: number;
+  audit_chain_valid: boolean | null;
+  last_error: string;
+  last_polled_at: string | null;
+  created_at: string;
+}
+
+export interface FleetSummaryResponse {
+  total_nodes: number;
+  healthy_nodes: number;
+  degraded_nodes: number;
+  unreachable_nodes: number;
+  fips_compliant_nodes: number;
+  total_active_sessions: number;
+  total_edge_nodes_online: number;
+  nodes: FleetNodeItem[];
+}
+
+export function fetchFleetSummary(): Promise<FleetSummaryResponse> {
+  return fetchWithRetry<FleetSummaryResponse>("/api/backend/api/v1/fleet/summary");
+}
+
+export function fetchFleetNodes(): Promise<FleetNodeItem[]> {
+  return fetchWithRetry<FleetNodeItem[]>("/api/backend/api/v1/fleet/nodes");
+}
+
+export function createFleetNode(payload: FleetNodeCreatePayload): Promise<FleetNodeItem> {
+  return fetchWithRetry<FleetNodeItem>("/api/backend/api/v1/fleet/nodes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteFleetNode(nodeId: string): Promise<{ deleted: boolean; id: string }> {
+  return fetchWithRetry<{ deleted: boolean; id: string }>(
+    `/api/backend/api/v1/fleet/nodes/${encodeURIComponent(nodeId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function pollFleetNode(nodeId: string): Promise<FleetNodeItem> {
+  return fetchWithRetry<FleetNodeItem>(
+    `/api/backend/api/v1/fleet/nodes/${encodeURIComponent(nodeId)}/poll`,
+    { method: "POST" }
+  );
+}
+
+export function pollAllFleetNodes(): Promise<FleetSummaryResponse> {
+  return fetchWithRetry<FleetSummaryResponse>("/api/backend/api/v1/fleet/poll-all", {
+    method: "POST",
+  });
+}

@@ -1,0 +1,106 @@
+replicaCount:
+  api: 2
+  web: 2
+
+image:
+  registry: ghcr.io/planet9v
+  pullPolicy: IfNotPresent
+  api:
+    repository: one-pam-api
+    tag: "2.4.0"
+  web:
+    repository: one-pam-web
+    tag: "2.4.0"
+  guacd:
+    repository: guacamole/guacd
+    tag: "1.5.5"
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+airlock:
+  brandName: "Eigenia Airlock"
+  organizationName: "Eigenia Critical Infrastructure"
+  publicUrl: "https://airlock.internal"
+  productionMode: true
+  authEnforced: true
+  fipsMode: false
+  verifySsl: true
+  storageDir: "/var/lib/airlock/storage"
+  allowedHosts:
+    - "airlock.internal"
+    - "localhost"
+  corsOrigins:
+    - "https://airlock.internal"
+  databaseUrl: "postgresql+asyncpg://airlock:replace-in-secret@airlock-pg:5432/airlock"
+  redisUrl: "redis://airlock-redis:6379/0"
+  ai:
+    llmProvider: "openai_compatible"
+    llmBaseUrl: "http://ollama.internal:11434/v1"
+    llmModel: "qwen3:8b"
+    embedProvider: "ollama"
+    embedBaseUrl: "http://ollama.internal:11434/v1"
+    embedModel: "qwen3-embedding:0.6b"
+
+secrets:
+  create: true
+  masterKey: ""
+  bootstrapAdminPassword: ""
+  bootstrapToken: ""
+
+edge:
+  enabled: false
+  replicaCount: 1
+  nodeId: "edge-substation-01"
+  zone: "ot-substation"
+  allowedCidrs: "10.20.0.0/16"
+  enrollmentToken: ""
+
+service:
+  apiPort: 8000
+  sshGatewayPort: 2222
+  webPort: 3000
+
+ingress:
+  enabled: true
+  className: nginx
+  host: airlock.internal
+  tls:
+    enabled: true
+    secretName: airlock-tls
+
+networkPolicy:
+  enabled: true
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  api:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  web:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi

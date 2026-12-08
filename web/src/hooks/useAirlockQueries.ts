@@ -15,17 +15,21 @@ import {
   convertEdgeToJitApi,
   createAsset,
   createAssetNode,
+  createDbWireSession,
   createEdgeNode,
+  createFleetNode,
   createGuestShare,
   createScimToken,
   createUser,
   createVaultAccount,
+  DbWireSessionCreatePayload,
   decideJitRequestApi,
   deleteAsset,
   deleteAssetNode,
   deleteBoardCardApi,
   deleteCaCert,
   deleteEdgeNode,
+  deleteFleetNode,
   deletePasskey,
   deletePolicyAcl,
   deleteScimGroup,
@@ -52,7 +56,11 @@ import {
   fetchBoardBlueprint,
   fetchCaCerts,
   fetchCdtPublicKey,
+  fetchDbWireSessions,
   fetchEdgeNodes,
+  fetchFipsStatus,
+  fetchFleetNodes,
+  fetchFleetSummary,
   fetchGatewayStatus,
   fetchHaStatus,
   fetchHealth,
@@ -67,11 +75,13 @@ import {
   fetchSearchStatus,
   fetchSectorPacks,
   fetchSessions,
+  fetchSftpAvConfig,
   fetchStorageFiles,
   fetchTopology,
   fetchUsers,
   fetchVaultAccounts,
   fetchWorkflows,
+  FleetNodeCreatePayload,
   flushCdtProvenance,
   initializeSetup,
   issueDynamicDbLease,
@@ -80,6 +90,8 @@ import {
   listPasskeys,
   pauseSessionExit,
   PolicyAclKind,
+  pollAllFleetNodes,
+  pollFleetNode,
   previewAssetImport,
   queryHistorianSql,
   reindexSearch,
@@ -91,20 +103,25 @@ import {
   rotateSshCa,
   rotateSshHostKey,
   rotateVaultAccount,
+  runFipsSelfTest,
   ScimGroupUpsertPayload,
   searchAirlock,
   SearchScope,
   setupStatus,
   SetupInitializePayload,
+  SftpAvConfigItem,
   simulateWhatIfApi,
   SingleUseMode,
+  stopDbWireSession,
   submitJitRequestApi,
   testAiProvider,
+  testSftpAvScan,
   triggerInstantOffboard,
   unlockSessionGuard,
   updateAdminSettings,
   updateAsset,
   updateAssetNode,
+  updateSftpAvConfig,
   updateUser,
   updateVaultAccount,
   uploadCaCert,
@@ -166,6 +183,11 @@ export const AIRLOCK_QUERY_KEYS = {
   scimGroups: ["airlock", "scim-groups"] as const,
   importerSources: ["airlock", "importer-sources"] as const,
   importRuns: ["airlock", "import-runs"] as const,
+  fipsStatus: ["airlock", "fips-status"] as const,
+  sftpAvConfig: ["airlock", "sftp-av-config"] as const,
+  dbWireSessions: ["airlock", "db-wire-sessions"] as const,
+  fleetSummary: ["airlock", "fleet-summary"] as const,
+  fleetNodes: ["airlock", "fleet-nodes"] as const,
 };
 
 export function useHealthQuery() {
@@ -1057,6 +1079,118 @@ export function useCommitAssetImportMutation() {
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.board }),
+      ]);
+    },
+  });
+}
+
+// --- Wave 3 (v2.4.0): FIPS 140-3, SFTP AV/CDR, DB Wire Proxy, Fleet Dashboard ---
+
+export function useFipsStatusQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.fipsStatus, queryFn: fetchFipsStatus });
+}
+
+export function useRunFipsSelfTestMutation() {
+  return useMutation({ mutationFn: runFipsSelfTest });
+}
+
+export function useSftpAvConfigQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.sftpAvConfig, queryFn: fetchSftpAvConfig });
+}
+
+export function useUpdateSftpAvConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: SftpAvConfigItem) => updateSftpAvConfig(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.sftpAvConfig });
+    },
+  });
+}
+
+export function useTestSftpAvScanMutation() {
+  return useMutation({ mutationFn: testSftpAvScan });
+}
+
+export function useDbWireSessionsQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.dbWireSessions, queryFn: fetchDbWireSessions });
+}
+
+export function useCreateDbWireSessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: DbWireSessionCreatePayload) => createDbWireSession(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.dbWireSessions });
+    },
+  });
+}
+
+export function useStopDbWireSessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => stopDbWireSession(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.dbWireSessions });
+    },
+  });
+}
+
+export function useFleetSummaryQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.fleetSummary, queryFn: fetchFleetSummary });
+}
+
+export function useFleetNodesQuery() {
+  return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.fleetNodes, queryFn: fetchFleetNodes });
+}
+
+export function useCreateFleetNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: FleetNodeCreatePayload) => createFleetNode(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetNodes }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetSummary }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteFleetNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => deleteFleetNode(nodeId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetNodes }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetSummary }),
+      ]);
+    },
+  });
+}
+
+export function usePollFleetNodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nodeId: string) => pollFleetNode(nodeId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetNodes }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetSummary }),
+      ]);
+    },
+  });
+}
+
+export function usePollAllFleetNodesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: pollAllFleetNodes,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetNodes }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.fleetSummary }),
       ]);
     },
   });

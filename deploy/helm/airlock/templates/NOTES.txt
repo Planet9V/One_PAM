@@ -1,0 +1,9 @@
+Eigenia Airlock {{ .Chart.AppVersion }} has been deployed cleanly.
+
+  Public URL: {{ .Values.airlock.publicUrl }}
+  FIPS 140-3 Mode: {{ .Values.airlock.fipsMode }}
+  Outbound airlock-edge: {{ .Values.edge.enabled }}
+
+Next steps:
+1. Open {{ .Values.airlock.publicUrl }}/setup to complete initial operator configuration or inspect GET /api/v1/admin/fips/status.
+2. Connect OT zones with zero inbound firewall ports via airlock-edge (wss://.../ws/edge/<node_id>).

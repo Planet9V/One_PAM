@@ -88,6 +88,7 @@ class AirlockSettings(BaseSettings):
         "commands, assets, or access paths, retrieve the most relevant records."
     )
     verify_ssl: bool = True
+    fips_mode: bool = False
     log_level: str = "INFO"
     auth_enforced: bool = False
     production_mode: bool = False

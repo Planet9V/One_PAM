@@ -1,0 +1,40 @@
+{{- if .Values.edge.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "airlock.fullname" . }}-edge
+  labels:
+    {{- include "airlock.labels" . | nindent 4 }}
+    app.kubernetes.io/component: edge
+spec:
+  replicas: {{ .Values.edge.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "airlock.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: edge
+  template:
+    metadata:
+      labels:
+        {{- include "airlock.labels" . | nindent 8 }}
+        app.kubernetes.io/component: edge
+    spec:
+      serviceAccountName: {{ include "airlock.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: airlock-edge
+          image: "{{ .Values.image.registry }}/{{ .Values.image.api.repository }}:{{ .Values.image.api.tag }}"
+          command: ["python", "-m", "onepam.edge.agent"]
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            - name: AIRLOCK_EDGE_NODE_ID
+              value: {{ .Values.edge.nodeId | quote }}
+            - name: AIRLOCK_EDGE_URL
+              value: "http://{{ include "airlock.fullname" . }}-api:{{ .Values.service.apiPort }}"
+            - name: AIRLOCK_EDGE_ALLOWED_CIDRS
+              value: {{ .Values.edge.allowedCidrs | quote }}
+            - name: AIRLOCK_EDGE_TOKEN
+              value: {{ .Values.edge.enrollmentToken | quote }}
+{{- end }}

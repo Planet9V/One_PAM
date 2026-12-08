@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Activity, Key, LockKeyhole, RefreshCw, Settings2, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { AdminAiProvidersCard } from "@/components/admin/AdminAiProvidersCard";
+import { AdminFipsCard } from "@/components/admin/AdminFipsCard";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -255,6 +256,8 @@ export function AdminSettingsPanel() {
             </DataState>
           </CardContent>
         </Card>
+
+        <AdminFipsCard />
 
         <AdminAiProvidersCard />
 

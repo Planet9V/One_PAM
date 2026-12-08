@@ -391,7 +391,7 @@ def test_admin_diagnostics_and_ssh_key_rotation() -> None:
         diag1 = client.get("/api/v1/admin/diagnostics", headers=admin_hdr)
         assert diag1.status_code == 200
         d1 = diag1.json()
-        assert d1["version"] == "2.3.0"
+        assert d1["version"] == "2.4.0"
         assert d1["sbom_components"] >= 1
         assert d1["sbom_violations"] == 0
         assert d1["ssh_host_fingerprint"].startswith("SHA256:")
@@ -715,4 +715,4 @@ def test_assets_ltree_vault_connect_profile_shares_storage_policies_sessions_aud
         assert exp_dl.status_code == 200
         assert 'filename="airlock-audit-export.json"' in exp_dl.headers["content-disposition"]
         assert json.loads(exp_dl.content)["framework"] == "NIS2"
-        assert __version__ == "2.3.0"
+        assert __version__ == "2.4.0"

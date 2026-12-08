@@ -1,0 +1,16 @@
+apiVersion: v2
+name: airlock
+description: Eigenia Airlock Zero-Trust OT/ICS Privileged Access Management Control Plane (v2.4.0)
+type: application
+version: 2.4.0
+appVersion: "2.4.0"
+keywords:
+  - pam
+  - ot-security
+  - nerc-cip
+  - nis2
+  - iec-62443
+  - fips-140-3
+maintainers:
+  - name: Eigenia Engineering
+    url: https://github.com/Planet9V/One_PAM

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Activity,
   Bot,
+  Building2,
   CheckCircle2,
   ClipboardList,
   Database,
@@ -41,6 +42,7 @@ import { AirlockLoginPage } from "@/components/AirlockLoginPage";
 import { ApprovalsLiveConsolePanel } from "@/components/ApprovalsLiveConsolePanel";
 import { AuditsExplorerPanel } from "@/components/AuditsExplorerPanel";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
+import { FleetDashboardPanel } from "@/components/FleetDashboardPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { OtGatewaysPanel } from "@/components/OtGatewaysPanel";
@@ -83,6 +85,7 @@ export type AirlockSection =
   | "packs"
   | "workspace"
   | "gateways"
+  | "fleet"
   | "identity"
   | "workflows"
   | "policies"
@@ -180,6 +183,13 @@ const NAV_GROUPS: NavGroup[] = [
         labelKey: "tabGateways",
         Icon: Network,
         requiredPermissions: ["sessions:connect", "assets:read"],
+      },
+      {
+        id: "fleet",
+        href: "/fleet",
+        labelKey: "tabFleet",
+        Icon: Building2,
+        requiredPermissions: ["assets:read"],
       },
     ],
   },
@@ -602,6 +612,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         return <RequestsPanel />;
       case "gateways":
         return <OtGatewaysPanel />;
+      case "fleet":
+        return <FleetDashboardPanel />;
       case "approvals":
         return <ApprovalsLiveConsolePanel />;
       case "audits":

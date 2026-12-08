@@ -9,6 +9,8 @@ from onepam.routes.auth import router as auth_router
 from onepam.routes.blueprint import router as blueprint_router
 from onepam.routes.board import router as board_router
 from onepam.routes.edge import router as edge_router
+from onepam.routes.fips import router as fips_router
+from onepam.routes.fleet import router as fleet_router
 from onepam.routes.gateways import router as gateways_router
 from onepam.routes.graph import router as graph_router
 from onepam.routes.importers import router as importers_router
@@ -33,6 +35,8 @@ __all__ = [
     "blueprint_router",
     "board_router",
     "edge_router",
+    "fips_router",
+    "fleet_router",
     "gateways_router",
     "graph_router",
     "importers_router",

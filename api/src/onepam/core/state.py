@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     from onepam.core.telemetry import TelemetryShipper
     from onepam.edge.broker import EdgeTunnelBroker
     from onepam.edge.store import EdgeNodeStore
+    from onepam.fleet.store import FleetStore
+    from onepam.gateways.av_scanner import SFTPAVScanner
+    from onepam.gateways.db_wire_proxy import DatabaseWireProxyManager
     from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
     from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
     from onepam.gateways.ssh_host_keys import HostKeyStore
@@ -91,6 +94,9 @@ class AirlockState:
     edge_broker: EdgeTunnelBroker | None = None
     scim_store: SCIMStore | None = None
     importer_service: AssetImporterService | None = None
+    sftp_av_scanner: SFTPAVScanner | None = None
+    db_wire_proxy: DatabaseWireProxyManager | None = None
+    fleet_store: FleetStore | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

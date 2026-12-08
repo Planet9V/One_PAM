@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "airlock.fullname" . }}-config
+  labels:
+    {{- include "airlock.labels" . | nindent 4 }}
+data:
+  AIRLOCK_BRAND_NAME: {{ .Values.airlock.brandName | quote }}
+  AIRLOCK_ORGANIZATION_NAME: {{ .Values.airlock.organizationName | quote }}
+  AIRLOCK_PUBLIC_URL: {{ .Values.airlock.publicUrl | quote }}
+  AIRLOCK_PRODUCTION_MODE: {{ .Values.airlock.productionMode | quote }}
+  AIRLOCK_AUTH_ENFORCED: {{ .Values.airlock.authEnforced | quote }}
+  AIRLOCK_FIPS_MODE: {{ .Values.airlock.fipsMode | quote }}
+  AIRLOCK_VERIFY_SSL: {{ .Values.airlock.verifySsl | quote }}
+  AIRLOCK_STORAGE_DIR: {{ .Values.airlock.storageDir | quote }}
+  AIRLOCK_ALLOWED_HOSTS: {{ toJson .Values.airlock.allowedHosts | quote }}
+  AIRLOCK_CORS_ORIGINS: {{ toJson .Values.airlock.corsOrigins | quote }}
+  AIRLOCK_REDIS_URL: {{ .Values.airlock.redisUrl | quote }}
+  AIRLOCK_LLM_PROVIDER: {{ .Values.airlock.ai.llmProvider | quote }}
+  AIRLOCK_LLM_BASE_URL: {{ .Values.airlock.ai.llmBaseUrl | quote }}
+  AIRLOCK_LLM_MODEL: {{ .Values.airlock.ai.llmModel | quote }}
+  AIRLOCK_EMBED_PROVIDER: {{ .Values.airlock.ai.embedProvider | quote }}
+  AIRLOCK_EMBED_BASE_URL: {{ .Values.airlock.ai.embedBaseUrl | quote }}
+  AIRLOCK_EMBED_MODEL: {{ .Values.airlock.ai.embedModel | quote }}
+  AIRLOCK_GUACD_HOST: {{ include "airlock.fullname" . }}-guacd
+  AIRLOCK_GUACD_PORT: "4822"

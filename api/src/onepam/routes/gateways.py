@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 from typing import Annotated
 
@@ -15,15 +16,19 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from pydantic import BaseModel, Field
 
 from onepam.auth.rbac import (
     Principal,
+    PrincipalDep,
     WebSocketAuthError,
     authenticate_websocket,
     has_permission,
     require_permission,
 )
 from onepam.core.state import AirlockState, StateDep
+from onepam.gateways.av_scanner import AVScanConfig, AVScanVerdict
+from onepam.gateways.db_wire_proxy import DBWireSessionCreateIn, DBWireSessionOut
 from onepam.gateways.historian_sql_proxy import (
     HistorianQueryIn,
     HistorianQueryOut,
@@ -79,6 +84,20 @@ async def gateway_status(state: StateDep) -> dict[str, object]:
                 "path": "/api/v1/proxy/ot/{asset_id}/{subpath}",
                 "ssrf_guard": True,
                 "read_only_sis_enforced": True,
+            },
+            "sftp_av_cdr": {
+                "enabled": (
+                    state.sftp_av_scanner.config.enabled if state.sftp_av_scanner else False
+                ),
+                "engine": (
+                    state.sftp_av_scanner.config.engine if state.sftp_av_scanner else "builtin"
+                ),
+            },
+            "db_wire_proxy": {
+                "active_sessions": (
+                    len(state.db_wire_proxy.list_sessions()) if state.db_wire_proxy else 0
+                ),
+                "engines": ["postgres", "mssql"],
             },
         },
     }
@@ -361,3 +380,144 @@ async def serial_console_ws(
             target=session_id,
             payload={"asset_id": asset_id},
         )
+
+
+class SftpScanTestIn(BaseModel):
+    """Test or pre-upload AV/CDR scan request for staged SFTP files."""
+
+    filename: str = Field(min_length=1, max_length=255)
+    content_b64: str = ""
+    text: str = ""
+
+
+@router.get(
+    "/api/v1/gateways/sftp/av-config",
+    response_model=AVScanConfig,
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def get_sftp_av_config(state: StateDep) -> AVScanConfig:
+    """Return active pluggable SFTP AV/CDR scanning hook configuration."""
+    return state.sftp_av_scanner.config if state.sftp_av_scanner else AVScanConfig()
+
+
+@router.put(
+    "/api/v1/gateways/sftp/av-config",
+    response_model=AVScanConfig,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def update_sftp_av_config(
+    payload: AVScanConfig,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> AVScanConfig:
+    """Update pluggable SFTP AV/CDR scanning engine (builtin, ClamAV, ICAP)."""
+    if state.sftp_av_scanner is None:
+        raise HTTPException(status_code=503, detail="SFTP AV scanner unavailable")
+    updated = state.sftp_av_scanner.update_config(payload)
+    await state.audit_service.record_event(
+        event_category="security",
+        actor=principal.username,
+        zone="corp",
+        action="SFTP_AV_CONFIG_UPDATED",
+        target=updated.engine,
+        payload=updated.model_dump(),
+    )
+    return updated
+
+
+@router.post(
+    "/api/v1/gateways/sftp/scan",
+    response_model=AVScanVerdict,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def scan_sftp_payload(
+    payload: SftpScanTestIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> AVScanVerdict:
+    """Run an on-demand SFTP AV/CDR scan and record quarantine verdict if flagged."""
+    if state.sftp_av_scanner is None:
+        raise HTTPException(status_code=503, detail="SFTP AV scanner unavailable")
+    if payload.content_b64.strip():
+        try:
+            raw = base64.b64decode(payload.content_b64.strip(), validate=True)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid content_b64: {exc}") from exc
+    else:
+        raw = payload.text.encode("utf-8")
+
+    verdict = await state.sftp_av_scanner.scan_bytes(payload.filename.strip(), raw)
+    await state.audit_service.record_event(
+        event_category="security" if not verdict.clean else "gateway",
+        actor=principal.username,
+        zone="corp",
+        action="SFTP_FILE_SCANNED" if verdict.clean else "SFTP_FILE_QUARANTINED",
+        target=payload.filename.strip(),
+        payload=verdict.model_dump(),
+    )
+    return verdict
+
+
+@router.get(
+    "/api/v1/gateways/db-proxy/sessions",
+    response_model=list[DBWireSessionOut],
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def list_db_wire_sessions(state: StateDep) -> list[DBWireSessionOut]:
+    """List active native PostgreSQL & MSSQL wire-protocol proxy listeners."""
+    return state.db_wire_proxy.list_sessions() if state.db_wire_proxy else []
+
+
+@router.post(
+    "/api/v1/gateways/db-proxy/sessions",
+    response_model=DBWireSessionOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def start_db_wire_session(
+    payload: DBWireSessionCreateIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> DBWireSessionOut:
+    """Start an audited PostgreSQL or MSSQL wire-protocol proxy for psql/SSMS/DBeaver."""
+    if state.db_wire_proxy is None:
+        raise HTTPException(status_code=503, detail="DatabaseWireProxyManager unavailable")
+    req = payload.model_copy(update={"actor": principal.username or payload.actor})
+    session = await state.db_wire_proxy.start_session(req)
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone=session.zone,
+        action="DB_WIRE_PROXY_STARTED",
+        target=f"{session.engine}:{session.target_host}:{session.target_port}",
+        payload={"session_id": session.id, "listen_port": session.listen_port},
+    )
+    return session
+
+
+@router.delete(
+    "/api/v1/gateways/db-proxy/sessions/{session_id}",
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def stop_db_wire_session(
+    session_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, object]:
+    """Stop an active native database wire-protocol proxy session."""
+    if state.db_wire_proxy is None:
+        raise HTTPException(status_code=503, detail="DatabaseWireProxyManager unavailable")
+    stopped = await state.db_wire_proxy.stop_session(session_id)
+    if not stopped:
+        raise HTTPException(
+            status_code=404,
+            detail=f"DB wire proxy session '{session_id}' not found",
+        )
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone="corp",
+        action="DB_WIRE_PROXY_STOPPED",
+        target=session_id,
+        payload={},
+    )
+    return {"stopped": True, "id": session_id}

@@ -1,0 +1,13 @@
+airlock:
+  fipsMode: true
+  productionMode: true
+  authEnforced: true
+  verifySsl: true
+  ai:
+    llmProvider: "openai_compatible"
+    llmBaseUrl: "https://internal-vllm-fips.ot.local/v1"
+    embedProvider: "openai_compatible"
+    embedBaseUrl: "https://internal-vllm-fips.ot.local/v1"
+
+networkPolicy:
+  enabled: true

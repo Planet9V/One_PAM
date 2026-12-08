@@ -33,6 +33,9 @@ from onepam.core.state import AirlockState
 from onepam.core.telemetry import build_telemetry_shipper, configure_opentelemetry
 from onepam.edge.broker import EdgeTunnelBroker
 from onepam.edge.store import EdgeNodeStore
+from onepam.fleet.store import FleetStore
+from onepam.gateways.av_scanner import SFTPAVScanner
+from onepam.gateways.db_wire_proxy import DatabaseWireProxyManager
 from onepam.gateways.historian_sql_proxy import HistorianQueryProxy
 from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
 from onepam.gateways.ssh_host_keys import HostKeyStore
@@ -52,6 +55,8 @@ from onepam.routes import (
     blueprint_router,
     board_router,
     edge_router,
+    fips_router,
+    fleet_router,
     gateways_router,
     graph_router,
     importers_router,
@@ -227,6 +232,13 @@ def create_app(
             payload=payload,
         )
 
+    sftp_av_scanner = SFTPAVScanner()
+    db_wire_proxy = DatabaseWireProxyManager(audit_service=audit_service)
+    fleet_store = FleetStore(
+        crypto=crypto,
+        strict_persistent=strict_persistent,
+        verify_ssl=cfg.verify_ssl,
+    )
     native_ssh_gateway = NativeSSHGateway(
         host=cfg.native_ssh_gateway_host,
         port=cfg.native_ssh_gateway_port,
@@ -244,6 +256,7 @@ def create_app(
         workflow_store=workflow_store,
         storage_service=storage_service,
         host_key_store=host_key_store,
+        sftp_av_scanner=sftp_av_scanner,
         sandbox_fallback_enabled=cfg.effective_sandbox_fallback,
         production_mode=cfg.production_mode,
     )
@@ -301,6 +314,7 @@ def create_app(
             edge_store.attach_pool(pool)
             scim_store.attach_pool(pool)
             importer_service.attach_pool(pool)
+            fleet_store.attach_pool(pool)
 
             try:
                 from onepam.routes.packs import load_persisted_sector_pack
@@ -354,6 +368,7 @@ def create_app(
             ("edge_store", edge_store.ensure_schema_and_load()),
             ("scim_store", scim_store.ensure_schema_and_load()),
             ("importer_service", importer_service.ensure_schema_and_load()),
+            ("fleet_store", fleet_store.ensure_schema_and_load()),
         )
         for step_name, coro in startup_steps:
             try:
@@ -414,6 +429,7 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await bg_task
             try:
+                await db_wire_proxy.stop_all()
                 if cfg.native_ssh_gateway_enabled:
                     await native_ssh_gateway.stop()
                 await telemetry_shipper.stop()
@@ -481,6 +497,9 @@ def create_app(
         edge_broker=edge_broker,
         scim_store=scim_store,
         importer_service=importer_service,
+        sftp_av_scanner=sftp_av_scanner,
+        db_wire_proxy=db_wire_proxy,
+        fleet_store=fleet_store,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -522,6 +541,8 @@ def create_app(
     app.include_router(edge_router)
     app.include_router(scim_router)
     app.include_router(importers_router)
+    app.include_router(fips_router)
+    app.include_router(fleet_router)
     configure_opentelemetry(app, cfg)
 
     return app

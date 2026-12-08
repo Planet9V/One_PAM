@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "airlock.fullname" . }}-api
+  labels:
+    {{- include "airlock.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.service.apiPort }}
+      targetPort: http
+    - name: ssh
+      port: {{ .Values.service.sshGatewayPort }}
+      targetPort: ssh
+  selector:
+    app.kubernetes.io/name: {{ include "airlock.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: api
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "airlock.fullname" . }}-web
+  labels:
+    {{- include "airlock.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.service.webPort }}
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: {{ include "airlock.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "airlock.fullname" . }}-guacd
+  labels:
+    {{- include "airlock.labels" . | nindent 4 }}
+    app.kubernetes.io/component: guacd
+spec:
+  type: ClusterIP
+  ports:
+    - name: guacd
+      port: 4822
+      targetPort: guacd
+  selector:
+    app.kubernetes.io/name: {{ include "airlock.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: guacd
