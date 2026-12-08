@@ -1,0 +1,28 @@
+# Optional Helm Overlay for Deploying the Virtual Electric Co-op SCADA Lab in Kubernetes
+# Usage:
+#   helm upgrade --install airlock deploy/helm/airlock -f deploy/helm/airlock/values-lab.yaml
+
+airlock:
+  sectorPack: electric_coop
+  seedDemoUsers: true
+  productionMode: false
+
+lab:
+  enabled: true
+  coopSubstation:
+    enabled: true
+    image: ghcr.io/planet9v/one_pam-lab-coop:v2.5.0
+    httpPort: 8080
+    modbusPort: 5020
+    dnp3Port: 20000
+    opcuaPort: 4840
+    iec61850Port: 10200
+    serialPort: 2217
+  rtacTarget:
+    enabled: true
+    image: ghcr.io/planet9v/one_pam-lab-rtac:v2.5.0
+    sshPort: 2222
+  trafficGenerator:
+    enabled: true
+    image: ghcr.io/planet9v/one_pam-lab-traffic-gen:v2.5.0
+    intervalSeconds: 45

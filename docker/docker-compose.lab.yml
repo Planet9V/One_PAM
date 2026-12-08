@@ -1,7 +1,8 @@
-# Eigenia Airlock — Turnkey L1 Evaluation Lab Overlay (Zero GPL/AGPL/SSPL)
-# Usage (alongside core Airlock stack):
-#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml up -d --build \
-#     lab-substation-rtac lab-serial-relay lab-historian-pg lab-hmi-portal
+# Eigenia Airlock — Optional Turnkey Electric Co-op SCADA Evaluation Lab Overlay (Zero GPL/AGPL/SSPL)
+# Install alongside core stack:
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml up -d --build
+# Or toggle anytime after deployment:
+#   ./scripts/airlock-lab.sh enable
 # Standalone usage:
 #   docker compose -f docker/docker-compose.lab.yml up -d --build
 
@@ -91,6 +92,59 @@ services:
       timeout: 3s
       retries: 6
       start_period: 3s
+    networks:
+      - airlock_net
+
+  lab-coop-plc:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-coop-plc
+    hostname: lab-coop-plc
+    restart: unless-stopped
+    command: ["python3", "/app/coop_grid_plc_sim.py"]
+    ports:
+      - "${LAB_COOP_HMI_PORT:-8089}:8080"
+      - "${LAB_MODBUS_PORT:-5020}:5020"
+      - "${LAB_DNP3_PORT:-20000}:20000"
+      - "${LAB_OPCUA_PORT:-4840}:4840"
+      - "${LAB_IEC61850_PORT:-10200}:10200"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/status')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+
+  lab-traffic-gen:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-traffic-gen
+    hostname: lab-traffic-gen
+    restart: unless-stopped
+    command: ["python3", "/app/traffic_generator.py"]
+    environment:
+      AIRLOCK_API_URL: ${AIRLOCK_LAB_API_URL:-http://api:8600}
+      AIRLOCK_LAB_USERNAME: ${AIRLOCK_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      AIRLOCK_LAB_PASSWORD: ${AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD:-AirlockAdmin!2026}
+      LAB_RTAC_HOST: lab-substation-rtac
+      LAB_PLC_HOST: lab-coop-plc
+      LAB_HMI_URL: http://lab-coop-plc:8080
+      LAB_SERIAL_HOST: lab-serial-relay
+      LAB_TRAFFIC_INTERVAL_SECONDS: ${LAB_TRAFFIC_INTERVAL_SECONDS:-45}
+      DEMO_TARGET_SSH_PASSWORD: ${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}
+    depends_on:
+      lab-coop-plc:
+        condition: service_healthy
+      lab-substation-rtac:
+        condition: service_healthy
+      lab-serial-relay:
+        condition: service_healthy
+      lab-hmi-portal:
+        condition: service_healthy
     networks:
       - airlock_net
 

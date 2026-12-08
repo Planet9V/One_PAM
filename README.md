@@ -145,12 +145,24 @@ Use `docker/docker-compose.prod.yml` to enforce production auth, HSTS, native SS
 docker compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml --profile rdp --profile ops --env-file docker/.env up -d --build
 ```
 
-### 3. Turnkey Lab Evaluation Kit & Live Verification
-Bring up the synthetic OT target simulators alongside the core stack:
+### 3. Optional Virtual Electric Co-op SCADA Lab (Install-Time or Post-Deploy)
+Eigenia Airlock ships an optional zero-copyleft **Electric Co-op Substation SCADA Lab** (`Valley Electric Co-op · Substation North`) featuring:
+- **`lab-coop-plc`** — Real 60 Hz 69kV/13.8kV grid physics exposing **Modbus TCP (`5020`)**, **DNP3 (`20000`)**, **OPC-UA (`4840`)**, **IEC 61850 (`10200`)**, and a visual **SVG Single-Line SCADA HMI (`8089`)** guarded by Airlock's Layer-7 OT Proxy and HTTPS OT Portal Proxy.
+- **`lab-substation-rtac`** — Real Alpine Linux SSH host (`2225`, `airlock-ops`) seeded with `/opt/substation/` relay `.cid` and NERC CIP-010 SHA-256 baseline files.
+- **`lab-serial-relay` & `lab-historian-pg`** — RFC-2217 SEL-451 protective relay console (`2217`) and PostgreSQL Historian (`5439`).
+- **`lab-traffic-gen`** — Automatically registers the lab assets & vault credentials in Airlock, opens a live read-only Layer-7 Modbus proxy, and continuously generates realistic polling + red-team security events for Sentinel AI and Audit Explorer.
+
+Enable **during initial install** OR **anytime after Airlock is deployed**:
 ```bash
+# Install-time (alongside core stack)
 docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env up -d --build
+
+# Or bolt on / remove anytime after deployment
+./scripts/airlock-lab.sh enable
+./scripts/airlock-lab.sh status
+./scripts/airlock-lab.sh disable
 ```
-Run the live protocol verification matrix, isolated 2-node Active-Passive HA failover drill, and clean demo reset:
+For Kubernetes, pass `-f deploy/helm/airlock/values-lab.yaml`. Run the live protocol verification matrix, isolated 2-node Active-Passive HA failover drill, and clean demo reset:
 - **Live Protocol & Gateway Matrix:** `cd api && uv run python ../scripts/verify_p5_live_matrix.py`
 - **Isolated 2-Node HA Failover Drill:** `bash scripts/verify_ha_failover_drill.sh`
 - **Reset Lab & Demo State:** `bash scripts/reset_demo_scenario.sh`

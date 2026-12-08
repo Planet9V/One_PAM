@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Database, ExternalLink, Globe, Network, Radio, ShieldCheck, Terminal } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { AdminProtocolDepthCard } from "@/components/admin/AdminProtocolDepthCard";
@@ -24,6 +25,7 @@ import {
   useGatewayStatusQuery,
   useHaStatusQuery,
   useHistorianQueryMutation,
+  useMetaQuery,
 } from "@/hooks/useAirlockQueries";
 import { buildOtPortalProxyUrl, buildSerialWsUrl } from "@/lib/api";
 
@@ -31,6 +33,7 @@ export function OtGatewaysPanel() {
   const gatewayQuery = useGatewayStatusQuery();
   const haQuery = useHaStatusQuery();
   const assetsQuery = useAssetsQuery();
+  const metaQuery = useMetaQuery();
   const historianMutation = useHistorianQueryMutation();
 
   const assets = assetsQuery.data ?? [];
@@ -108,6 +111,10 @@ export function OtGatewaysPanel() {
 
   const gw = gatewayQuery.data;
   const ha = haQuery.data;
+  const hasLabHmi = assets.some((a) => a.id === "ast-lab-hmi");
+  const hasLabRtac = assets.some((a) => a.id === "ast-lab-rtac");
+  const hasLabRelay = assets.some((a) => a.id === "ast-lab-relay");
+  const showVirtualLab = hasLabHmi || hasLabRtac || Boolean(metaQuery.data?.demo_sandbox);
 
   return (
     <AirlockPanel
@@ -130,6 +137,66 @@ export function OtGatewaysPanel() {
       }
     >
       <div className="flex flex-col gap-6">
+        {showVirtualLab && (
+          <Card className="border-dutchOrange/40 bg-surface">
+            <CardContent className="flex flex-col gap-3 pt-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-primary">
+                  <ShieldCheck className="size-4 text-dutchOrange" />
+                  Virtual Electric Co-op SCADA Lab — Quick Launch
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge variant="info">69kV / 13.8kV Substation North</Badge>
+                  <Badge variant={hasLabHmi ? "success" : "default"}>
+                    {hasLabHmi ? "Lab Targets Connected" : "Lab Optional"}
+                  </Badge>
+                </div>
+              </div>
+              <p className="text-muted">
+                Interact directly with the live simulated Valley Electric Co-op targets guarded
+                through Eigenia Airlock proxies (Modbus TCP, DNP3, OPC-UA, IEC 61850, RFC-2217
+                SEL-451 relay, and Alpine Linux RTAC SSH).
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {hasLabHmi && (
+                  <Button asChild size="sm">
+                    <a
+                      href={buildOtPortalProxyUrl("ast-lab-hmi", "ui")}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Globe className="size-3.5" data-icon="inline-start" />
+                      Open Live Substation SVG HMI
+                    </a>
+                  </Button>
+                )}
+                {hasLabRtac && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/workspace">
+                      <Terminal className="size-3.5" data-icon="inline-start" />
+                      Substation Linux RTAC SSH (/workspace)
+                    </Link>
+                  </Button>
+                )}
+                {hasLabRelay && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSerialAssetId("ast-lab-relay");
+                      setSerialZone("ot-l1-sis");
+                    }}
+                  >
+                    <Radio className="size-3.5" data-icon="inline-start" />
+                    Select SEL-451 Lab Relay
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <DataState
           isLoading={gatewayQuery.isLoading}
           error={gatewayQuery.error}

@@ -71,6 +71,20 @@ def build_hmi_handler(state: HMIState) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
+            accept = (self.headers.get("Accept") or "").lower()
+            if path == "/ui" or (path == "/" and "text/html" in accept):
+                try:
+                    from coop_grid_plc_sim import SUBSTATION_SVG_HTML
+
+                    html = SUBSTATION_SVG_HTML.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html)))
+                    self.end_headers()
+                    self.wfile.write(html)
+                    return
+                except Exception:  # noqa: BLE001
+                    pass
             if path in {"/", "/health", "/api/status"}:
                 self._send_json(200, state.snapshot())
                 return
