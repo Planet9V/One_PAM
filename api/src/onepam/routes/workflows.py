@@ -79,6 +79,7 @@ async def create_jit_request(
                 f"'{payload.requester}'"
             ),
         )
+    ticket_ver = None
     if state.ticket_provider is not None:
         try:
             ver = await verify_with_ot_break_glass(
@@ -90,6 +91,7 @@ async def create_jit_request(
                 enforce=state.settings.ticket_enforce_validation,
                 extra_ot_zones=tuple(state.settings.ot_zones),
             )
+            ticket_ver = ver
             if ver.break_glass_bypass:
                 await state.audit_service.record_event(
                     event_category="workflow",
@@ -107,10 +109,34 @@ async def create_jit_request(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    wf_obj = state.workflow_store._workflows.get(payload.workflow_id)
+    if (
+        wf_obj is not None
+        and getattr(wf_obj, "require_ticket", False)
+        and not payload.ticket_ref.strip()
+        and not (ticket_ver is not None and ticket_ver.break_glass_bypass)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Workflow '{wf_obj.name}' requires a valid work-order / ticket reference.",
+        )
+
     try:
         req = await state.workflow_store.submit_request_async(payload)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if ticket_ver is not None:
+        req = req.model_copy(
+            update={
+                "ticket_provider": ticket_ver.provider,
+                "ticket_verified": bool(ticket_ver.valid),
+                "ticket_external_url": ticket_ver.external_url,
+            }
+        )
+        state.workflow_store._requests[req.id] = req
 
     if state.settings.chatops_webhook_url:
         try:
@@ -169,11 +195,16 @@ async def decide_jit_request(
             await state.ticket_provider.append_decision(
                 updated.ticket_ref,
                 decision=updated.status,
-                approver=payload.approver,
+                approver=payload.approver or principal.username,
                 comment=payload.comment or "",
             )
         except Exception as exc:  # noqa: BLE001
             _logger.warning(f"[onepam-ticket] Decision callback skipped: {exc}")
+
+    if updated.break_glass_auto_rotate and updated.status == "revoked":
+        for acc in state.vault_store.list_accounts(asset_id=updated.asset_id):
+            if not acc.rotation_pending:
+                await state.vault_store.update_account(acc.id, rotation_pending=True)
 
     state.graph_engine.materialize_from_stores(
         asset_store=state.asset_store,

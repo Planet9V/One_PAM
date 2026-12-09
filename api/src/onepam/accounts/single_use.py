@@ -430,13 +430,65 @@ class SingleUseAccessManager:
         share_id: str,
         verification_code: str,
     ) -> GuestShareOut:
-        """Consume a single-use guest share link and persist consumption state."""
-        consumed = self.join_guest_share(
-            share_id=share_id,
-            verification_code=verification_code,
-        )
-        await self._persist_share(consumed)
-        return consumed
+        """Atomically consume a single-use guest share link in PG18 and return redacted view."""
+        share = self._shares.get(share_id)
+        if share is None and self._pool is None:
+            raise KeyError("Guest share link not found")
+        now_ts = int(time.time())
+        clean_code = verification_code.strip()
+
+        if self._pool is not None:
+            async with self._pool.acquire() as conn:
+                if share is None:
+                    row = await conn.fetchrow(
+                        """
+                        SELECT share_id, session_id, host_username, vendor_email,
+                               verification_code, expires_at, consumed, revoked
+                        FROM pam_guest_shares
+                        WHERE share_id = $1
+                        """,
+                        share_id,
+                    )
+                    if row is None:
+                        raise KeyError("Guest share link not found")
+                    share = GuestShareOut(
+                        share_id=str(row["share_id"]),
+                        session_id=str(row["session_id"]),
+                        host_username=str(row["host_username"]),
+                        vendor_email=str(row["vendor_email"]),
+                        verification_code=str(row["verification_code"]),
+                        expires_at=int(row["expires_at"]),
+                        consumed=bool(row["consumed"]),
+                        revoked=bool(row["revoked"]),
+                    )
+                if share.revoked or share.consumed or share.expires_at < now_ts:
+                    raise ValueError("Guest share link already consumed, revoked, or expired")
+                if not hmac.compare_digest(share.verification_code, clean_code):
+                    raise ValueError("Invalid guest verification code")
+                consumed_row = await conn.fetchrow(
+                    """
+                    UPDATE pam_guest_shares
+                    SET consumed = TRUE
+                    WHERE share_id = $1
+                      AND consumed = FALSE
+                      AND revoked = FALSE
+                      AND expires_at >= $2
+                    RETURNING share_id
+                    """,
+                    share_id,
+                    now_ts,
+                )
+                if consumed_row is None:
+                    raise ValueError("Guest share link already consumed, revoked, or expired")
+            consumed = share.model_copy(update={"consumed": True})
+            self._shares[share_id] = consumed
+        else:
+            consumed = self.join_guest_share(
+                share_id=share_id,
+                verification_code=clean_code,
+            )
+
+        return consumed.model_copy(update={"verification_code": ""})
 
     async def revoke_guest_share_async(self, share_id: str) -> GuestShareOut:
         """Revoke a guest share link and persist revocation state."""

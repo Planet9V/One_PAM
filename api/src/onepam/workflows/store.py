@@ -269,6 +269,10 @@ class WorkflowStore:
         wf = self._workflows.get(payload.workflow_id)
         if wf is None:
             raise KeyError(f"Workflow '{payload.workflow_id}' not found")
+        if wf.zone != "*" and payload.zone != wf.zone:
+            raise ValueError(
+                f"Workflow '{wf.id}' applies to zone '{wf.zone}', got '{payload.zone}'"
+            )
         req = JITRequestOut(
             id=str(uuid.uuid4()),
             requester=payload.requester,
@@ -300,7 +304,8 @@ class WorkflowStore:
         req = self._requests.get(req_id)
         if req is None:
             raise KeyError(f"JIT request '{req_id}' not found")
-        wf = self._workflows[req.workflow_id]
+        wf = self._workflows.get(req.workflow_id)
+        ttl_minutes = wf.ttl_minutes if wf is not None else 60
         ts = now_ts if now_ts is not None else int(time.time())
 
         if payload.decision == "deny":
@@ -318,7 +323,7 @@ class WorkflowStore:
                     update={
                         "approvers": new_approvers,
                         "status": "approved",
-                        "expires_at": ts + wf.ttl_minutes * 60,
+                        "expires_at": ts + ttl_minutes * 60,
                     }
                 )
             else:
@@ -546,6 +551,7 @@ class WorkflowStore:
         koko_kill_queue: set[str] | None = None,
         active_session_guards: dict[str, Any] | None = None,
         active_session_closers: dict[str, Callable[[], Awaitable[None]]] | None = None,
+        vault_store: Any = None,
         soft_exit_grace_seconds: int = 60,
         now_ts: int | None = None,
     ) -> dict[str, object]:
@@ -656,6 +662,12 @@ class WorkflowStore:
                             soft_exit_session_ids.append(sid)
                     elif sid not in killed_sessions:
                         killed_sessions.append(sid)
+
+            if req.break_glass_auto_rotate and vault_store is not None:
+                for acc in vault_store.list_accounts(asset_id=req.asset_id):
+                    if not acc.rotation_pending:
+                        with contextlib.suppress(Exception):
+                            await vault_store.update_account(acc.id, rotation_pending=True)
 
         return {
             "warned_request_ids": warned_ids,

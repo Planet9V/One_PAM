@@ -429,6 +429,7 @@ def create_app(
                         koko_kill_queue=_app.state.airlock.koko_kill_queue,
                         active_session_guards=_app.state.airlock.active_session_guards,
                         active_session_closers=_app.state.airlock.active_session_closers,
+                        vault_store=_app.state.airlock.vault_store,
                     )
                 except asyncio.CancelledError:
                     raise

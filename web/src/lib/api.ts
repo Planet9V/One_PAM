@@ -563,6 +563,7 @@ export function submitJitRequestApi(payload: {
   asset_id: string;
   zone: string;
   workflow_id: string;
+  ticket_ref?: string;
   reason: string;
 }): Promise<JITRequestOut> {
   return fetchWithRetry<JITRequestOut>("/api/backend/api/v1/jit/requests", {

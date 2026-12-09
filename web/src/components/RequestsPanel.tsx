@@ -47,7 +47,7 @@ export function RequestsPanel() {
   const requesterName = principal?.username || "operator";
 
   const [assetId, setAssetId] = useState("ast:scada-hmi");
-  const [workflowId, setWorkflowId] = useState("wf:ot-dual-approval");
+  const [workflowId, setWorkflowId] = useState("wf-ot-4eyes");
   const [ticketRef, setTicketRef] = useState("");
   const [reason, setReason] = useState("");
   const [jitNotice, setJitNotice] = useState<string | null>(null);
@@ -88,7 +88,8 @@ export function RequestsPanel() {
         asset_id: assetId,
         zone: selectedAsset?.zone || "ot-scada",
         workflow_id: workflowId,
-        reason: ticketRef.trim() ? `[${ticketRef.trim()}] ${reason.trim()}` : reason.trim(),
+        ...(ticketRef.trim() ? { ticket_ref: ticketRef.trim() } : {}),
+        reason: reason.trim(),
       });
       setReason("");
       setTicketRef("");

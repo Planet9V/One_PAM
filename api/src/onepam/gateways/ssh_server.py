@@ -987,21 +987,24 @@ class NativeSSHGateway:
         """Evaluate an SSH command via PolicyStore + Sentinel Tier-1A + OT Soft-Exit Guard."""
         if self.policy_store is not None:
             decision, rule_name = self.policy_store.evaluate_command_filters(command, zone=zone)
-            if decision == "deny":
+            if decision in {"deny", "require_approval"}:
                 if self.audit_callback is not None:
                     await self.audit_callback(
                         operator,
                         zone,
-                        "NATIVE_SSH_POLICY_DENY",
-                        {"command": command, "rule": rule_name},
+                        "NATIVE_SSH_POLICY_DENY"
+                        if decision == "deny"
+                        else "NATIVE_SSH_POLICY_STEP_UP",
+                        {"command": command, "rule": rule_name, "decision": decision},
                     )
+                label = "Blocked" if decision == "deny" else "Requires approval"
                 return {
                     "allowed": False,
                     "terminate": False,
                     "action": "STEP_UP",
-                    "risk_score": 85,
+                    "risk_score": 85 if decision == "deny" else 75,
                     "guard_state": guard.phase if guard is not None else "OBSERVE",
-                    "output": f"[COMMAND FILTER ACL] Blocked by '{rule_name}'",
+                    "output": f"[COMMAND SAFETY] {label} by '{rule_name}'",
                 }
 
         ot_active = is_ot_zone(zone, extra_zones=self.extra_ot_zones)

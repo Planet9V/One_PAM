@@ -72,6 +72,7 @@ class SessionGuardStateMachine:
     session_id: str
     zone: str
     operator: str
+    asset_id: str = ""
     ot_safe_mode: bool | None = None
     allow_ot_auto_kill: bool = False
     grace_seconds: int = 60

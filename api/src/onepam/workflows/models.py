@@ -17,6 +17,8 @@ class WorkflowDefinition(BaseModel):
     zone: str
     ttl_minutes: int = Field(default=60, ge=5, le=1440)
     require_dual_approval: bool = False
+    require_ticket: bool = False
+    require_mfa_step_up: bool = True
     break_glass_auto_rotate: bool = False
     chatops_channel: str = "#pam-approvals"
     nodes: list[dict[str, Any]] = Field(default_factory=list)
@@ -30,7 +32,7 @@ class JITRequestIn(BaseModel):
     asset_id: str
     zone: str
     workflow_id: str
-    ticket_ref: str = Field(default="INC-2026-4401", max_length=64)
+    ticket_ref: str = Field(default="", max_length=64)
     reason: str = Field(min_length=4, max_length=500)
 
 
@@ -42,7 +44,10 @@ class JITRequestOut(BaseModel):
     asset_id: str
     zone: str
     workflow_id: str
-    ticket_ref: str
+    ticket_ref: str = ""
+    ticket_provider: str = ""
+    ticket_verified: bool = False
+    ticket_external_url: str = ""
     reason: str
     status: JITStatus
     approvals_required: int
@@ -62,3 +67,4 @@ class JITDecisionIn(BaseModel):
         description="Defaults to the signed-in user when omitted.",
     )
     decision: Literal["approve", "deny", "revoke"]
+    comment: str = Field(default="", max_length=500)

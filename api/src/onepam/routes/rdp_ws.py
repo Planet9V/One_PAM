@@ -188,6 +188,7 @@ async def rdp_guacd_websocket(
     asset_id: str = Query(default="ast:scada-hmi"),
     protocol: str = Query(default="rdp"),
     operator: str = Query(default=""),
+    token_id: str = Query(default=""),
     mode: str = Query(default="raw"),
     width: int = Query(default=1280, ge=320, le=3840),
     height: int = Query(default=720, ge=240, le=2160),
@@ -246,6 +247,22 @@ async def rdp_guacd_websocket(
     }
     subprotocol = "guacamole" if "guacamole" in requested_protos else None
     await websocket.accept(subprotocol=subprotocol)
+
+    if token_id:
+        try:
+            await state.single_use.consume_token(token_id)
+        except (KeyError, ValueError) as exc:
+            if mode == "guac":
+                await websocket.send_text(encode_guac_instruction("error", str(exc), "514"))
+            else:
+                await websocket.send_json(
+                    {
+                        "type": "terminated",
+                        "detail": f"Single-use token rejected: {exc}",
+                    }
+                )
+            await websocket.close(code=4403, reason=f"Single-use token rejected: {exc}")
+            return
 
     if mode != "guac":
         await websocket.send_json(
@@ -330,6 +347,7 @@ async def rdp_guacd_websocket(
         session_id=session_id,
         zone=zone,
         operator=effective_operator,
+        asset_id=asset_id,
     )
     state.active_session_guards[session_id] = guard
     closers = getattr(state, "active_session_closers", None)

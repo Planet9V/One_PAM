@@ -520,18 +520,25 @@ async def issue_guest_share(
     principal: PrincipalDep,
 ) -> GuestShareOut:
     """Create an audited single-use guest/vendor session share link."""
-    if (
-        principal.authenticated
-        and not has_permission(principal.role, "*")
-        and payload.host_username != principal.username
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"Authenticated user '{principal.username}' cannot issue guest share "
-                f"as '{payload.host_username}'"
-            ),
-        )
+    if principal.authenticated and not has_permission(principal.role, "*"):
+        if payload.host_username != principal.username:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"Authenticated user '{principal.username}' cannot issue guest share "
+                    f"as '{payload.host_username}'"
+                ),
+            )
+        asset = state.asset_store.get_asset(payload.session_id)
+        if (
+            asset is not None
+            and "*" not in principal.zones
+            and asset.zone not in principal.zones
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Role '{principal.role}' not permitted in zone '{asset.zone}'",
+            )
     return await state.single_use.issue_guest_share_async(
         session_id=payload.session_id,
         host_username=payload.host_username,

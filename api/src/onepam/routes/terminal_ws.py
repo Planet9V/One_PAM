@@ -257,6 +257,7 @@ async def interactive_terminal_ws(
         session_id=session_id,
         zone=zone,
         operator=effective_operator,
+        asset_id=asset_id,
         active_extra_zones=extra_ot_zones,
     )
     state.active_session_guards[session_id] = guard
@@ -353,9 +354,10 @@ async def interactive_terminal_ws(
                 break
 
             cmd_decision, cmd_rule = state.policy_store.evaluate_command_filters(cmd, zone=zone)
-            if cmd_decision == "deny":
+            if cmd_decision in {"deny", "require_approval"}:
+                label = "Blocked" if cmd_decision == "deny" else "Requires approval"
                 deny_msg = (
-                    f"\r\n$ {cmd}\r\n\x1b[1;31m[COMMAND FILTER ACL] Blocked by '{cmd_rule}'."
+                    f"\r\n$ {cmd}\r\n\x1b[1;31m[COMMAND SAFETY] {label} by policy '{cmd_rule}'."
                     "\x1b[0m\r\nairlock$ "
                 )
                 cast_frames.append((time.time() - start_ts, deny_msg))
@@ -363,11 +365,11 @@ async def interactive_terminal_ws(
                     {
                         "type": "output",
                         "ansi": deny_msg,
-                        "risk_score": 85,
+                        "risk_score": 85 if cmd_decision == "deny" else 75,
                         "action": "STEP_UP",
                         "guard_phase": guard.phase,
                         "mitre_tactics": ["T1070"],
-                        "reasons": [f"CommandFilterACL deny rule: {cmd_rule}"],
+                        "reasons": [f"CommandFilterACL {cmd_decision} rule: {cmd_rule}"],
                     }
                 )
                 continue
