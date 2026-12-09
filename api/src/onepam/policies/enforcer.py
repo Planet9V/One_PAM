@@ -225,6 +225,27 @@ async def authorize_session_access(
         or (getattr(settings, "production_mode", False) if settings is not None else False)
     )
 
+    if getattr(principal, "role", "") == "VendorGuest":
+        sub = str(getattr(principal, "username", ""))
+        share_id = sub.removeprefix("vendor:") if sub.startswith("vendor:") else ""
+        single_use = getattr(state, "single_use", None)
+        share = single_use.get_guest_share(share_id) if (single_use and share_id) else None
+        if share is None or share.revoked or (asset_id and share.session_id != asset_id):
+            raise SessionAuthorizationError(
+                "VendorGuest session not authorized for this target system",
+                status_code=403,
+                ws_code=4403,
+            )
+        return {
+            "allowed": True,
+            "zone": zone,
+            "asset_id": asset_id,
+            "action": action,
+            "protocol": protocol,
+            "ltree_path": ltree_path,
+            "capabilities": caps,
+        }
+
     has_jit_grant = False
     if workflow_store is not None:
         if hasattr(workflow_store, "has_active_approved_grant_async"):

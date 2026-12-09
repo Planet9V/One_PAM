@@ -124,7 +124,7 @@ async def analyze_command_sequence(
 @router.post(
     "/copilot",
     response_model=CopilotAdviceOut,
-    dependencies=[Depends(require_permission("sentinel:evaluate"))],
+    dependencies=[Depends(require_permission("copilot:ask"))],
 )
 async def ask_operator_copilot(
     payload: CopilotRequest,

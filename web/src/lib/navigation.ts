@@ -14,6 +14,7 @@ export type AirlockSection =
   | "sessions"
   | "sentinel"
   | "requests"
+  | "tickets"
   | "approvals"
   | "audits"
   | "admin-assets"
@@ -38,22 +39,32 @@ export const ROLE_PERMISSIONS_FALLBACK: Record<string, string[]> = {
     "assets:read",
     "vault:read",
     "workflows:read",
+    "tickets:read",
     "blueprint:export",
+    "copilot:ask",
+    "concierge:use",
   ],
   Approver: [
     "sessions:read",
     "search:query",
     "workflows:read",
     "jit:decide",
+    "tickets:read",
+    "tickets:write",
+    "tickets:manage",
     "graph:read",
     "board:read",
     "assets:read",
+    "copilot:ask",
+    "concierge:use",
   ],
   Operator: [
     "sessions:read",
     "sessions:connect",
     "search:query",
     "jit:request",
+    "tickets:read",
+    "tickets:write",
     "sentinel:evaluate",
     "sentinel:read",
     "graph:read",
@@ -62,8 +73,57 @@ export const ROLE_PERMISSIONS_FALLBACK: Record<string, string[]> = {
     "workflows:read",
     "single_use:issue",
     "single_use:consume",
+    "copilot:ask",
+    "concierge:use",
   ],
-  ReadOnly: ["sessions:read", "graph:read", "board:read", "assets:read", "workflows:read"],
+  Dispatcher: [
+    "sessions:read",
+    "search:query",
+    "workflows:read",
+    "jit:request",
+    "tickets:read",
+    "tickets:write",
+    "tickets:manage",
+    "single_use:issue",
+    "assets:read",
+    "graph:read",
+    "board:read",
+    "copilot:ask",
+    "concierge:use",
+  ],
+  TechSupport: [
+    "sessions:read",
+    "search:query",
+    "workflows:read",
+    "tickets:read",
+    "tickets:write",
+    "assets:read",
+    "single_use:issue",
+    "copilot:ask",
+    "concierge:use",
+  ],
+  Executive: [
+    "sessions:read",
+    "audits:read",
+    "assets:read",
+    "workflows:read",
+    "tickets:read",
+    "graph:read",
+    "board:read",
+    "sentinel:read",
+    "copilot:ask",
+    "concierge:use",
+  ],
+  VendorGuest: ["sessions:connect", "sessions:read"],
+  ReadOnly: [
+    "sessions:read",
+    "graph:read",
+    "board:read",
+    "assets:read",
+    "workflows:read",
+    "tickets:read",
+    "copilot:ask",
+  ],
 };
 
 export interface PrimaryNavItem {
@@ -117,8 +177,8 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/requests",
         labelKey: "tabRequests",
         iconName: "requests",
-        matches: ["requests", "approvals"],
-        requiredPermissions: ["jit:request", "jit:decide"],
+        matches: ["requests", "tickets", "approvals"],
+        requiredPermissions: ["jit:request", "jit:decide", "tickets:read"],
       },
       {
         id: "sessions",
@@ -166,6 +226,7 @@ const SECTION_PERMISSIONS: Record<AirlockSection, string[]> = {
   workspace: ["sessions:connect", "assets:read"],
   gateways: ["sessions:connect", "assets:read"],
   requests: ["jit:request"],
+  tickets: ["tickets:read", "workflows:read"],
   approvals: ["jit:decide", "sessions:read"],
   sessions: ["sessions:read"],
   audits: ["audits:read"],
@@ -264,9 +325,10 @@ const HUB_DEFINITIONS: Array<{
     ],
   },
   {
-    matches: ["requests", "approvals"],
+    matches: ["requests", "tickets", "approvals"],
     tabs: [
       { id: "requests", href: "/requests", label: "Request Access & Passes" },
+      { id: "tickets", href: "/tickets", label: "Work Orders" },
       { id: "approvals", href: "/approvals", label: "Approvals & Live Sessions" },
     ],
   },
@@ -335,10 +397,11 @@ export function getSectionHeading(activeSection: AirlockSection): {
         description: "Open recorded terminals, substation HMIs, and OT device consoles without handling raw passwords.",
       };
     case "requests":
+    case "tickets":
     case "approvals":
       return {
-        title: "Access Requests",
-        description: "Submit ticketed time-bound access requests, issue vendor passes, and review approvals.",
+        title: "Work Orders & Access Requests",
+        description: "Open or track work orders, request time-bound access, issue vendor passes, and review approvals.",
       };
     case "sessions":
     case "audits":

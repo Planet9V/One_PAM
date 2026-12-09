@@ -41,6 +41,7 @@ import { RoleHomeDashboard } from "@/components/RoleHomeDashboard";
 import { SectorPacksPanel } from "@/components/SectorPacksPanel";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
+import { TicketDeskPanel } from "@/components/TicketDeskPanel";
 import { WorkflowBuilderPanel } from "@/components/WorkflowBuilderPanel";
 import { WorkspacePanel } from "@/components/WorkspacePanel";
 import { AdminAssetsPanel } from "@/components/admin/AdminAssetsPanel";
@@ -385,6 +386,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         );
       case "requests":
         return <RequestsPanel />;
+      case "tickets":
+        return <TicketDeskPanel />;
       case "gateways":
         return <OtGatewaysPanel />;
       case "fleet":

@@ -124,7 +124,7 @@ def test_role_permission_matrix_least_privilege() -> None:
 
         op_headers = {"Authorization": f"Bearer {_token(settings, sub='marco', role='Operator')}"}
         workflows = client.get("/api/v1/workflows", headers=op_headers).json()
-        wf_id = workflows[0]["id"]
+        wf_id = next((w["id"] for w in workflows if w.get("zone") == "eu-prod"), workflows[0]["id"])
         jit_resp = client.post(
             "/api/v1/jit/requests",
             headers=op_headers,

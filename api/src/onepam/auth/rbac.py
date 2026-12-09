@@ -25,7 +25,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "assets:read",
             "vault:read",
             "workflows:read",
+            "tickets:read",
             "blueprint:export",
+            "copilot:ask",
+            "concierge:use",
         }
     ),
     "Approver": frozenset(
@@ -34,9 +37,14 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "search:query",
             "workflows:read",
             "jit:decide",
+            "tickets:read",
+            "tickets:write",
+            "tickets:manage",
             "graph:read",
             "board:read",
             "assets:read",
+            "copilot:ask",
+            "concierge:use",
         }
     ),
     "Operator": frozenset(
@@ -45,6 +53,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "sessions:connect",
             "search:query",
             "jit:request",
+            "tickets:read",
+            "tickets:write",
             "sentinel:evaluate",
             "sentinel:read",
             "graph:read",
@@ -53,6 +63,58 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "workflows:read",
             "single_use:issue",
             "single_use:consume",
+            "copilot:ask",
+            "concierge:use",
+        }
+    ),
+    "Dispatcher": frozenset(
+        {
+            "sessions:read",
+            "search:query",
+            "workflows:read",
+            "jit:request",
+            "tickets:read",
+            "tickets:write",
+            "tickets:manage",
+            "single_use:issue",
+            "assets:read",
+            "graph:read",
+            "board:read",
+            "copilot:ask",
+            "concierge:use",
+        }
+    ),
+    "TechSupport": frozenset(
+        {
+            "sessions:read",
+            "search:query",
+            "workflows:read",
+            "tickets:read",
+            "tickets:write",
+            "assets:read",
+            "single_use:issue",
+            "copilot:ask",
+            "concierge:use",
+        }
+    ),
+    "Executive": frozenset(
+        {
+            "sessions:read",
+            "audits:read",
+            "assets:read",
+            "workflows:read",
+            "tickets:read",
+            "graph:read",
+            "board:read",
+            "sentinel:read",
+            "copilot:ask",
+            "concierge:use",
+        }
+    ),
+    "VendorGuest": frozenset(
+        {
+            "sessions:connect",
+            "sessions:read",
         }
     ),
     "ReadOnly": frozenset(
@@ -62,6 +124,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "board:read",
             "assets:read",
             "workflows:read",
+            "tickets:read",
+            "copilot:ask",
         }
     ),
 }
@@ -234,6 +298,8 @@ async def authenticate_websocket(
         token = auth_header.removeprefix("Bearer ").strip()
     elif "airlock_session" in websocket.cookies:
         token = websocket.cookies["airlock_session"].strip()
+    elif "airlock_vendor_token" in websocket.cookies:
+        token = websocket.cookies["airlock_vendor_token"].strip()
     elif "access_token" in websocket.query_params:
         token = websocket.query_params["access_token"].strip()
 

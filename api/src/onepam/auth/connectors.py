@@ -82,7 +82,16 @@ class LDAPConnector:
 
     def resolve_role_from_groups(self, member_of_dns: list[str]) -> str:
         """Map nested AD security group DNs to the highest-privilege Airlock role."""
-        priority = ("SystemAdmin", "SecurityAuditor", "Approver", "Operator", "ReadOnly")
+        priority = (
+            "SystemAdmin",
+            "SecurityAuditor",
+            "Approver",
+            "Dispatcher",
+            "TechSupport",
+            "Executive",
+            "Operator",
+            "ReadOnly",
+        )
         matched: set[str] = set()
         for group_dn in member_of_dns:
             lowered = group_dn.lower()

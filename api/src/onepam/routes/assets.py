@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from onepam.accounts.single_use import GuestShareOut, SingleUseIssueIn, SingleUs
 from onepam.accounts.vault import AccountRecordIn, AccountRecordOut, VaultUnavailableError
 from onepam.assets.store import AssetOut, AssetTreeNode
 from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
+from onepam.auth.tokens import TokenError, issue_token, verify_token
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.storage.service import StoredFileOut
@@ -620,9 +622,10 @@ async def get_guest_share_status(
 async def join_guest_share(
     payload: GuestShareJoinIn,
     request: Request,
+    response: Response,
     state: StateDep,
 ) -> GuestShareOut:
-    """Consume a single-use guest vendor share link using its 6-digit verification code."""
+    """Consume a single-use guest share PIN, mint scoped vendor session cookie, and redact PIN."""
     client_ip = request.client.host if request.client else "unknown"
     rate_key = f"share:{payload.share_id}"
     allowed, retry_after = await state.login_limiter.check_allowed(rate_key, client_ip)
@@ -643,7 +646,63 @@ async def join_guest_share(
         await state.login_limiter.record_failure(rate_key, client_ip)
         raise HTTPException(status_code=410, detail=str(exc)) from exc
     await state.login_limiter.reset(rate_key, client_ip)
+
+    asset = state.asset_store.get_asset(joined.session_id)
+    target_zone = asset.zone if asset is not None else "ot-scada"
+    remaining_ttl = max(60, joined.expires_at - int(time.time()))
+    vendor_token = issue_token(
+        subject=f"vendor:{joined.share_id}",
+        role="VendorGuest",
+        zones=[target_zone],
+        mfa_verified=True,
+        ttl_seconds=remaining_ttl,
+        master_key_b64=state.settings.master_key,
+    )
+    is_https = request.url.scheme == "https" or state.settings.hsts_enabled
+    response.set_cookie(
+        key="airlock_vendor_token",
+        value=vendor_token,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        max_age=remaining_ttl,
+        path="/",
+    )
     return joined
+
+
+@router.get("/single-use/shares/{share_id}/session")
+async def get_vendor_share_session(
+    share_id: str,
+    request: Request,
+    state: StateDep,
+) -> dict[str, object]:
+    """Allow an authenticated VendorGuest to resume an active share view on page refresh."""
+    cookie_tok = request.cookies.get("airlock_vendor_token", "").strip()
+    if not cookie_tok:
+        raise HTTPException(status_code=401, detail="Vendor session token required")
+    try:
+        claims = verify_token(cookie_tok, master_key_b64=state.settings.master_key)
+    except TokenError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    if claims.role != "VendorGuest" or claims.sub != f"vendor:{share_id}":
+        raise HTTPException(status_code=403, detail="Vendor session token does not match share")
+    share = state.single_use.get_guest_share(share_id)
+    if share is None or share.revoked or share.expires_at < int(time.time()):
+        raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
+    asset = state.asset_store.get_asset(share.session_id)
+    return {
+        "active": True,
+        "share_id": share.share_id,
+        "session_id": share.session_id,
+        "asset_id": asset.id if asset is not None else share.session_id,
+        "asset_name": asset.name if asset is not None else share.session_id,
+        "zone": asset.zone if asset is not None else "ot-scada",
+        "protocols": asset.protocols if asset is not None else ["SSH/SFTP"],
+        "host_username": share.host_username,
+        "vendor_email": share.vendor_email,
+        "expires_at": share.expires_at,
+    }
 
 
 @router.delete(

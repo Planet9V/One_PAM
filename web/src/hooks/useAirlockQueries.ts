@@ -10,6 +10,7 @@ import {
   AuthProviderConfig,
   BoardCard,
   changeMyPassword,
+  closeTicketApi,
   commitAssetImport,
   consumeSingleUseAccess,
   convertEdgeToJitApi,
@@ -20,6 +21,7 @@ import {
   createFleetNode,
   createGuestShare,
   createScimToken,
+  createTicketApi,
   createUser,
   createVaultAccount,
   DbWireSessionCreatePayload,
@@ -70,18 +72,21 @@ import {
   fetchKMSStatus,
   fetchMcpClients,
   fetchMeta,
+  fetchNotificationDeliveriesApi,
   fetchOTL7Sessions,
   fetchRotationJobs,
   fetchScimGroups,
   fetchScimTokens,
   fetchSearchStatus,
   fetchSectorPacks,
+  fetchSessionAlertsApi,
   fetchSessions,
   fetchSftpAvConfig,
   fetchSolutionDetail,
   fetchSolutionLeads,
   fetchSolutions,
   fetchStorageFiles,
+  fetchTickets,
   fetchTopology,
   fetchUsers,
   fetchVaultAccounts,
@@ -115,6 +120,7 @@ import {
   ScimGroupUpsertPayload,
   searchAirlock,
   SearchScope,
+  sendTestNotificationEmailApi,
   setupStatus,
   SetupInitializePayload,
   SftpAvConfigItem,
@@ -128,6 +134,7 @@ import {
   submitJitRequestApi,
   submitSolutionLead,
   testAiProvider,
+  testItsmProviderApi,
   testSftpAvScan,
   triggerInstantOffboard,
   unlockSessionGuard,
@@ -207,6 +214,9 @@ export const AIRLOCK_QUERY_KEYS = {
   solutionLeads: ["airlock", "solution-leads"] as const,
   otL7Sessions: ["airlock", "ot-l7-sessions"] as const,
   kmsStatus: ["airlock", "kms-status"] as const,
+  tickets: ["airlock", "tickets"] as const,
+  notificationDeliveries: ["airlock", "notification-deliveries"] as const,
+  sessionAlerts: ["airlock", "session-alerts"] as const,
 };
 
 export function useHealthQuery() {
@@ -1327,5 +1337,70 @@ export function useKMSRoundtripMutation() {
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
       ]);
     },
+  });
+}
+
+export function useTicketsQuery(status = "all", query = "") {
+  return useQuery({
+    queryKey: [...AIRLOCK_QUERY_KEYS.tickets, status, query],
+    queryFn: () => fetchTickets(status, query),
+  });
+}
+
+export function useCreateTicketMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createTicketApi,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.tickets });
+    },
+  });
+}
+
+export function useCloseTicketMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      ticketRef,
+      comment,
+      session_summary,
+    }: {
+      ticketRef: string;
+      comment?: string;
+      session_summary?: string;
+    }) => closeTicketApi(ticketRef, { comment, session_summary }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.tickets });
+    },
+  });
+}
+
+export function useTestItsmMutation() {
+  return useMutation({
+    mutationFn: testItsmProviderApi,
+  });
+}
+
+export function useNotificationDeliveriesQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.notificationDeliveries,
+    queryFn: fetchNotificationDeliveriesApi,
+  });
+}
+
+export function useSendTestEmailMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (toEmail: string) => sendTestNotificationEmailApi(toEmail),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.notificationDeliveries });
+    },
+  });
+}
+
+export function useSessionAlertsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.sessionAlerts,
+    queryFn: fetchSessionAlertsApi,
   });
 }

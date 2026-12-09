@@ -1,7 +1,19 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Activity, Key, LockKeyhole, RefreshCw, Settings2, ShieldAlert, Trash2, Upload } from "lucide-react";
+import {
+  Activity,
+  Key,
+  LockKeyhole,
+  Mail,
+  RefreshCw,
+  Send,
+  Settings2,
+  ShieldAlert,
+  Ticket,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { AdminAiProvidersCard } from "@/components/admin/AdminAiProvidersCard";
 import { AdminFipsCard } from "@/components/admin/AdminFipsCard";
@@ -19,8 +31,11 @@ import {
   useCaCertsQuery,
   useDeleteCaCertMutation,
   useHealthQuery,
+  useNotificationDeliveriesQuery,
   useRotateSshCaMutation,
   useRotateSshHostKeyMutation,
+  useSendTestEmailMutation,
+  useTestItsmMutation,
   useUpdateAdminSettingsMutation,
   useUploadCaCertMutation,
 } from "@/hooks/useAirlockQueries";
@@ -53,6 +68,14 @@ export function AdminSettingsPanel() {
 
   const [diagNotice, setDiagNotice] = useState<string | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
+
+  const deliveriesQuery = useNotificationDeliveriesQuery();
+  const sendTestEmail = useSendTestEmailMutation();
+  const testItsm = useTestItsmMutation();
+  const [testRecipient, setTestRecipient] = useState("");
+  const [mailNotice, setMailNotice] = useState<string | null>(null);
+  const [mailError, setMailError] = useState<string | null>(null);
+  const [itsmResult, setItsmResult] = useState<{ ok: boolean; detail: string; provider: string } | null>(null);
 
   const categories = settingsQuery.data?.categories ?? {};
   const maskedSecrets = settingsQuery.data?.masked_secrets ?? [];
@@ -345,6 +368,244 @@ export function AdminSettingsPanel() {
                 <AlertDescription>{settingsNotice}</AlertDescription>
               </Alert>
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Mail className="size-4 text-dutchOrange" />
+              Email Delivery &amp; Ticketing Integration
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              <Field>
+                <FieldLabel htmlFor="mail-provider">Email Provider</FieldLabel>
+                <select
+                  id="mail-provider"
+                  className="h-9 w-full rounded-md border border-borderStrong bg-panel px-2.5 text-sm text-ink"
+                  value={drafts.email_provider ?? "disabled"}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, email_provider: val }));
+                    setDirtyKeys((prev) => ({ ...prev, email_provider: true }));
+                  }}
+                >
+                  <option value="disabled">Disabled (record locally only)</option>
+                  <option value="smtp">SMTP Server (STARTTLS / SSL)</option>
+                  <option value="resend">Resend HTTPS API</option>
+                  <option value="sendgrid">SendGrid HTTPS API</option>
+                </select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mail-from">From Address</FieldLabel>
+                <Input
+                  id="mail-from"
+                  value={drafts.email_from ?? "airlock@eigenia.nl"}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, email_from: val }));
+                    setDirtyKeys((prev) => ({ ...prev, email_from: true }));
+                  }}
+                  placeholder="airlock@eigenia.nl"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mail-smtp-host">SMTP Host</FieldLabel>
+                <Input
+                  id="mail-smtp-host"
+                  value={drafts.smtp_host ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, smtp_host: val }));
+                    setDirtyKeys((prev) => ({ ...prev, smtp_host: true }));
+                  }}
+                  placeholder="smtp.example.com"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mail-smtp-port">SMTP Port</FieldLabel>
+                <Input
+                  id="mail-smtp-port"
+                  value={drafts.smtp_port ?? "587"}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, smtp_port: val }));
+                    setDirtyKeys((prev) => ({ ...prev, smtp_port: true }));
+                  }}
+                  placeholder="587"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mail-smtp-user">SMTP Username</FieldLabel>
+                <Input
+                  id="mail-smtp-user"
+                  value={drafts.smtp_username ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, smtp_username: val }));
+                    setDirtyKeys((prev) => ({ ...prev, smtp_username: true }));
+                  }}
+                  placeholder="apikey or username"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mail-secret">
+                  {(drafts.email_provider ?? "disabled") === "smtp" ? "SMTP Password" : "Email API Key"}
+                </FieldLabel>
+                <Input
+                  id="mail-secret"
+                  type="password"
+                  value={
+                    (drafts.email_provider ?? "disabled") === "smtp"
+                      ? drafts.smtp_password ?? ""
+                      : drafts.email_api_key ?? ""
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const targetKey =
+                      (drafts.email_provider ?? "disabled") === "smtp" ? "smtp_password" : "email_api_key";
+                    setDrafts((prev) => ({ ...prev, [targetKey]: val }));
+                    setDirtyKeys((prev) => ({ ...prev, [targetKey]: true }));
+                  }}
+                  placeholder="Leave blank to keep existing secret"
+                />
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={updateSettings.isPending}
+                onClick={async () => {
+                  setMailNotice(null);
+                  setMailError(null);
+                  try {
+                    const payload: Record<string, string> = {
+                      email_provider: drafts.email_provider ?? "disabled",
+                      email_from: drafts.email_from ?? "airlock@eigenia.nl",
+                      smtp_host: drafts.smtp_host ?? "",
+                      smtp_port: drafts.smtp_port ?? "587",
+                      smtp_username: drafts.smtp_username ?? "",
+                    };
+                    if (dirtyKeys.smtp_password && drafts.smtp_password) {
+                      payload.smtp_password = drafts.smtp_password;
+                    }
+                    if (dirtyKeys.email_api_key && drafts.email_api_key) {
+                      payload.email_api_key = drafts.email_api_key;
+                    }
+                    await updateSettings.mutateAsync(payload);
+                    setMailNotice("Saved email delivery settings and reloaded outbound notification service.");
+                  } catch (err) {
+                    setMailError(err instanceof Error ? err.message : "Failed to save email settings.");
+                  }
+                }}
+              >
+                Save Mail Settings
+              </Button>
+
+              <div className="flex flex-1 min-w-[220px] items-center gap-2">
+                <Input
+                  value={testRecipient}
+                  onChange={(e) => setTestRecipient(e.target.value)}
+                  placeholder="recipient@plant.example"
+                  aria-label="Test email recipient"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={sendTestEmail.isPending || !testRecipient.trim()}
+                  onClick={async () => {
+                    setMailNotice(null);
+                    setMailError(null);
+                    try {
+                      const res = await sendTestEmail.mutateAsync(testRecipient.trim());
+                      setMailNotice(`Test email (${res.provider}): ${res.status} — ${res.detail}`);
+                    } catch (err) {
+                      setMailError(err instanceof Error ? err.message : "Failed to send test email.");
+                    }
+                  }}
+                >
+                  <Send className="mr-1.5 size-3.5" />
+                  Send Test Email
+                </Button>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testItsm.isPending}
+                onClick={async () => {
+                  setItsmResult(null);
+                  try {
+                    const res = await testItsm.mutateAsync();
+                    setItsmResult({ ok: res.ok, detail: res.detail, provider: res.provider });
+                  } catch (err) {
+                    setItsmResult({
+                      ok: false,
+                      provider: drafts.ticket_provider ?? "airlock_builtin",
+                      detail: err instanceof Error ? err.message : "Ticketing provider check failed.",
+                    });
+                  }
+                }}
+              >
+                <Ticket className="mr-1.5 size-3.5" />
+                Test Ticketing Provider
+              </Button>
+            </div>
+
+            {mailError && (
+              <Alert variant="destructive">
+                <AlertDescription>{mailError}</AlertDescription>
+              </Alert>
+            )}
+            {mailNotice && (
+              <Alert variant="info">
+                <AlertDescription>{mailNotice}</AlertDescription>
+              </Alert>
+            )}
+            {itsmResult && (
+              <Alert variant={itsmResult.ok ? "info" : "destructive"}>
+                <AlertDescription>
+                  Ticketing ({itsmResult.provider}): {itsmResult.detail}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <div className="space-y-2 border-t border-borderSubtle pt-3">
+              <div className="text-xs font-medium text-mutedInk">Recent Outbound Notification Deliveries</div>
+              {deliveriesQuery.data && deliveriesQuery.data.length > 0 ? (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {deliveriesQuery.data.slice(0, 8).map((item) => (
+                    <div
+                      key={item.delivery_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-borderSubtle bg-surfaceSoft px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-medium text-ink">{item.subject}</span>
+                        <span className="ml-2 text-mutedInk">to {item.recipient}</span>
+                        <p className="truncate text-[11px] text-mutedInk">{item.detail}</p>
+                      </div>
+                      <Badge
+                        variant={
+                          item.status === "sent"
+                            ? "success"
+                            : item.status === "not_configured"
+                              ? "warning"
+                              : "danger"
+                        }
+                      >
+                        {item.status}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-mutedInk">No email or notification attempts recorded yet.</p>
+              )}
+            </div>
           </CardContent>
         </Card>
 

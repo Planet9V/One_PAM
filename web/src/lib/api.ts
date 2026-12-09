@@ -402,6 +402,8 @@ export interface WorkflowDefinition {
   zone: string;
   ttl_minutes: number;
   require_dual_approval: boolean;
+  require_ticket?: boolean;
+  require_mfa_step_up?: boolean;
   break_glass_auto_rotate: boolean;
   chatops_channel: string;
   nodes: Array<{ id: string; type?: string; position: { x: number; y: number }; data: Record<string, unknown> }>;
@@ -1351,6 +1353,8 @@ export interface UserItem {
   role: string;
   zones: string[];
   totp_enabled: boolean;
+  email?: string;
+  persona?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -2391,4 +2395,136 @@ export function runKMSRoundtripTest(): Promise<KmsRoundtripResponse> {
   return fetchWithRetry<KmsRoundtripResponse>("/api/backend/api/v1/admin/kms/test-roundtrip", {
     method: "POST",
   });
+}
+
+export interface TicketRecord {
+  ticket_ref: string;
+  provider: string;
+  title: string;
+  description?: string;
+  requester: string;
+  asset_id: string;
+  zone: string;
+  priority?: string;
+  status: string;
+  notes?: string[];
+  created_at: string;
+  updated_at?: string;
+  closed_at?: string | null;
+  external_url?: string;
+}
+
+export interface TicketVerificationResult {
+  valid: boolean;
+  ticket_ref: string;
+  provider: string;
+  status: string;
+  summary: string;
+  maintenance_window_active?: boolean;
+  break_glass_bypass?: boolean;
+  external_url?: string;
+}
+
+export interface DeliveryResultItem {
+  delivery_id: string;
+  channel: string;
+  provider: string;
+  recipient: string;
+  subject: string;
+  status: "sent" | "not_configured" | "failed" | string;
+  detail: string;
+  preview_text: string;
+  created_at: string;
+}
+
+export interface VendorShareSessionInfo {
+  active: boolean;
+  share_id: string;
+  session_id: string;
+  asset_id: string;
+  asset_name: string;
+  zone: string;
+  protocols: string[];
+  host_username: string;
+  vendor_email: string;
+  expires_at: number;
+}
+
+export function fetchTickets(status = "all", query = ""): Promise<TicketRecord[]> {
+  const params = new URLSearchParams();
+  if (status && status !== "all") params.set("status", status);
+  if (query.trim()) params.set("query", query.trim());
+  const qs = params.toString();
+  return fetchWithRetry<TicketRecord[]>(
+    `/api/backend/api/v1/tickets${qs ? `?${qs}` : ""}`
+  );
+}
+
+export function createTicketApi(payload: {
+  title: string;
+  requester: string;
+  asset_id: string;
+  zone: string;
+  reason?: string;
+  description?: string;
+  priority?: string;
+}): Promise<TicketRecord> {
+  return fetchWithRetry<TicketRecord>("/api/backend/api/v1/tickets", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyTicketApi(
+  ticketRef: string,
+  assetId = "",
+  zone = "ot-scada"
+): Promise<TicketVerificationResult> {
+  const params = new URLSearchParams({ asset_id: assetId, zone });
+  return fetchWithRetry<TicketVerificationResult>(
+    `/api/backend/api/v1/tickets/${encodeURIComponent(ticketRef)}/verify?${params.toString()}`
+  );
+}
+
+export function closeTicketApi(
+  ticketRef: string,
+  payload: { comment?: string; session_summary?: string }
+): Promise<TicketRecord> {
+  return fetchWithRetry<TicketRecord>(
+    `/api/backend/api/v1/tickets/${encodeURIComponent(ticketRef)}/close`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function testItsmProviderApi(): Promise<{
+  ok: boolean;
+  provider: string;
+  status?: string;
+  detail: string;
+}> {
+  return fetchWithRetry("/api/backend/api/v1/admin/itsm/test", { method: "POST" });
+}
+
+export function sendTestNotificationEmailApi(to_email: string): Promise<DeliveryResultItem> {
+  return fetchWithRetry<DeliveryResultItem>("/api/backend/api/v1/admin/notifications/test", {
+    method: "POST",
+    body: JSON.stringify({ to_email }),
+  });
+}
+
+export function fetchNotificationDeliveriesApi(): Promise<DeliveryResultItem[]> {
+  return fetchWithRetry<DeliveryResultItem[]>("/api/backend/api/v1/admin/notifications/log");
+}
+
+export function fetchSessionAlertsApi(): Promise<Array<Record<string, unknown>>> {
+  return fetchWithRetry<Array<Record<string, unknown>>>("/api/backend/api/v1/sessions/alerts");
+}
+
+export function fetchVendorShareSession(shareId: string): Promise<VendorShareSessionInfo> {
+  return fetchWithRetry<VendorShareSessionInfo>(
+    `/api/backend/api/v1/single-use/shares/${encodeURIComponent(shareId)}/session`
+  );
 }

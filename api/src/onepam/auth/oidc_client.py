@@ -34,7 +34,16 @@ class LiveOIDCAuthenticator:
         self.redirect_uri = redirect_uri
 
     def _map_role(self, groups: list[str]) -> str:
-        priority = ("SystemAdmin", "SecurityAuditor", "Approver", "Operator", "ReadOnly")
+        priority = (
+            "SystemAdmin",
+            "SecurityAuditor",
+            "Approver",
+            "Dispatcher",
+            "TechSupport",
+            "Executive",
+            "Operator",
+            "ReadOnly",
+        )
         matched: set[str] = set()
         for grp in groups:
             for pattern, role in self.config.group_role_map.items():
