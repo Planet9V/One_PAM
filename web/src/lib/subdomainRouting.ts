@@ -14,7 +14,32 @@ const HOST_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   ],
   [/^(water|water-utility|airlock-water)([.-]|$)/, "/solutions/water-utility"],
   [/^(solutions|airlock-solutions)([.-]|$)/, "/solutions"],
+  [/^airlock(?:\.|$)/, "/solutions"],
 ];
+
+/**
+ * Return `true` when the given path (and host for subdomain-rewritten `/`)
+ * is a public unauthenticated commercial or onboarding-auth route that must
+ * never bounce visitors to `/login` on HTTP 401.
+ */
+export function isPublicUnauthenticatedRoute(
+  pathname: string,
+  hostname?: string | null
+): boolean {
+  if (
+    pathname === "/login" ||
+    pathname === "/setup" ||
+    pathname.startsWith("/share/") ||
+    pathname === "/solutions" ||
+    pathname.startsWith("/solutions/")
+  ) {
+    return true;
+  }
+  if (pathname === "/" && resolveSubdomainPath(hostname) !== null) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Resolve an incoming request Host header (or explicit Railway service slug)

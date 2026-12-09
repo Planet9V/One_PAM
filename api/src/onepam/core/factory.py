@@ -43,6 +43,7 @@ from onepam.gateways.https_ot_proxy import HTTPSOTPortalProxy
 from onepam.gateways.ot_l7_proxy import OTProtocolProxyManager
 from onepam.gateways.ssh_host_keys import HostKeyStore
 from onepam.gateways.ssh_server import NativeSSHGateway
+from onepam.graph.blueprint_store import OnboardingBlueprintStore
 from onepam.graph.engine import build_demo_critical_infra_graph
 from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.importers.service import AssetImporterService
@@ -261,6 +262,7 @@ def create_app(
         verify_ssl=cfg.verify_ssl,
     )
     solution_lead_store = SolutionLeadStore(strict_persistent=strict_persistent)
+    blueprint_store = OnboardingBlueprintStore(strict_persistent=strict_persistent)
     concierge_store = ConciergeStore()
     concierge_orchestrator = ConciergeOrchestrator(concierge_store)
     native_ssh_gateway = NativeSSHGateway(
@@ -340,6 +342,7 @@ def create_app(
             importer_service.attach_pool(pool)
             fleet_store.attach_pool(pool)
             solution_lead_store.attach_pool(pool)
+            blueprint_store.attach_pool(pool)
             concierge_store.attach_pool(pool)
             if hasattr(ticket_provider, "attach_pool"):
                 ticket_provider.attach_pool(pool)  # type: ignore[attr-defined]
@@ -398,6 +401,7 @@ def create_app(
             ("importer_service", importer_service.ensure_schema_and_load()),
             ("fleet_store", fleet_store.ensure_schema_and_load()),
             ("solution_lead_store", solution_lead_store.ensure_schema_and_load()),
+            ("blueprint_store", blueprint_store.ensure_schema_and_load()),
             ("concierge_store", concierge_store.ensure_schema_and_load()),
             *(
                 (("ticket_provider", ticket_provider.ensure_schema_and_seed()),)  # type: ignore[attr-defined]
@@ -498,6 +502,7 @@ def create_app(
                 "subsystem": exc.subsystem,
             },
         )
+
     app.state.airlock = AirlockState(
         settings=cfg,
         crypto=crypto,
@@ -543,6 +548,7 @@ def create_app(
         notification_service=notification_service,
         concierge_store=concierge_store,
         concierge_orchestrator=concierge_orchestrator,
+        blueprint_store=blueprint_store,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)

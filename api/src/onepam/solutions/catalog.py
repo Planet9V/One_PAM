@@ -406,14 +406,14 @@ def _artifact_specs(slug: str, meta: dict[str, Any]) -> list[tuple[str, str, str
         ),
         (
             "product-spec.pdf",
-            "Eigenia Airlock v2.4 Public Technical Specification (2-Page PDF)",
+            "Eigenia Airlock v2.6 Public Technical Specification (2-Page PDF)",
             "spec_sheet",
             "pdf",
             sheet_dir / "Eigenia-Airlock-Product-Spec-Sheet.pdf",
         ),
         (
             "brochure.pdf",
-            "Eigenia Airlock v2.4 Product & Sales Brochure (4-Page PDF)",
+            "Eigenia Airlock v2.6 Product & Sales Brochure (4-Page PDF)",
             "brochure",
             "pdf",
             sheet_dir / "Eigenia-Airlock-Executive-One-Pager.pdf",

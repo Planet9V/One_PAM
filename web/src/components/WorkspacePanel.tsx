@@ -161,13 +161,19 @@ export function WorkspacePanel() {
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 font-semibold text-primary">
-                      <Server className="size-3.5 text-dutchOrange" />
-                      {asset.name}
+                    <span className="flex min-w-0 items-center gap-1.5 font-semibold text-primary">
+                      <Server className="size-3.5 shrink-0 text-dutchOrange" />
+                      <span className="truncate">{asset.name}</span>
                     </span>
-                    <Badge variant="info">{asset.zone}</Badge>
+                    <Badge variant="info" className="shrink-0 whitespace-nowrap">
+                      {asset.zone}
+                    </Badge>
                   </div>
-                  <p className="font-mono text-[10px] text-muted">{asset.address}</p>
+                  <p className="font-mono text-[10px] text-muted">
+                    {asset.address.includes(".railway.internal")
+                      ? `Private Mesh · ${asset.id.replace(/^ast:/, "")}`
+                      : asset.address}
+                  </p>
                   <div className="flex flex-wrap gap-1">
                     {asset.protocols.map((p) => (
                       <Badge key={p} variant="default">

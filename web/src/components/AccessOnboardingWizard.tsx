@@ -52,6 +52,22 @@ const STEPS = [
   { id: 5, label: "5. Provision & Test" },
 ];
 
+const GAP_LABELS: Record<string, string> = {
+  asset_registered: "Asset Inventory",
+  vault_credential: "Vaulted Credential",
+  standing_privilege: "Zero Standing Paths",
+  access_policy: "Access & CIDR Policies",
+  approval_workflow: "Approval Workflow",
+  email_notifications: "Outbound Email Bus",
+};
+
+const APPROVAL_MODE_LABELS: Record<string, string> = {
+  dual_4eyes: "4-Eyes Dual Approval",
+  single_approver: "Single Approver",
+  break_glass: "Break-Glass Emergency",
+  auto: "Automated Policy Window",
+};
+
 export function AccessOnboardingWizard({
   nodeId,
   initialStep = 1,
@@ -281,7 +297,7 @@ export function AccessOnboardingWizard({
                           )}
                           <div>
                             <div className="flex items-center gap-1.5 font-semibold text-primary">
-                              <span>{g.check}</span>
+                              <span>{GAP_LABELS[g.check] ?? g.check}</span>
                               <Badge
                                 variant={
                                   g.status === "ok"
@@ -333,7 +349,10 @@ export function AccessOnboardingWizard({
                               className="text-left"
                             >
                               <p className="font-semibold text-primary">{bp.name}</p>
-                              <p className="text-muted">{bp.description}</p>
+                              <p className="text-muted">
+                                {APPROVAL_MODE_LABELS[bp.draft?.approval_mode] ?? bp.draft?.approval_mode ?? ""} ·{" "}
+                                {(bp.draft?.protocols ?? []).join(", ") || bp.description}
+                              </p>
                             </button>
                             <Button
                               type="button"

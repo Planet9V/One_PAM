@@ -24,6 +24,12 @@ from onepam.assets.store import AssetOut, AssetTreeNode
 from onepam.auth.rbac import has_permission
 from onepam.core.logging import get_logger
 from onepam.core.state import AirlockState
+from onepam.graph.blueprint_store import (
+    AccessOnboardingDraft,
+    ApprovalMode,
+    OnboardingBlueprintOut,
+    OnboardingBlueprintStore,
+)
 from onepam.graph.sync import publish_graph_invalidation
 from onepam.policies.models import (
     AssetAccessACL,
@@ -38,8 +44,6 @@ from onepam.workflows.models import WorkflowDefinition
 
 _logger = get_logger(__name__)
 
-ApprovalMode = Literal["auto", "single_approver", "dual_4eyes", "break_glass"]
-
 
 class OnboardingGapItem(BaseModel):
     """Single security or operational gap detected for an asset on the graph."""
@@ -47,42 +51,6 @@ class OnboardingGapItem(BaseModel):
     check: str
     status: Literal["ok", "missing", "warning"]
     detail: str
-
-
-class AccessOnboardingDraft(BaseModel):
-    """Editable access provisioning configuration driving real stores and ACLs."""
-
-    asset_id: str = Field(min_length=1, max_length=120)
-    asset_name: str = Field(min_length=1, max_length=160)
-    zone: str = Field(min_length=1, max_length=64)
-    address: str = Field(default="10.20.4.15:22", max_length=200)
-    protocols: list[str] = Field(default_factory=lambda: ["HTTPS OT", "SSH/SFTP"])
-    criticality: int = Field(default=85, ge=0, le=100)
-    subjects: list[str] = Field(default_factory=lambda: ["Operator"])
-    actions: list[str] = Field(default_factory=lambda: ["connect", "download"])
-    allow_vendor_guest_share: bool = True
-    vault_username: str = Field(default="airlock-ops", min_length=1, max_length=64)
-    create_vault_secret: str | None = Field(default=None, max_length=256)
-    approval_mode: ApprovalMode = "dual_4eyes"
-    approvers: list[str] = Field(default_factory=lambda: ["elena", "admin"])
-    require_ticket: bool = True
-    require_step_up_mfa: bool = True
-    auto_rotate_after_close: bool = True
-    ttl_minutes: int = Field(default=45, ge=5, le=1440)
-    allow_cidrs: list[str] = Field(default_factory=lambda: ["10.0.0.0/8", "127.0.0.1/32"])
-    utc_hour_start: int = Field(default=0, ge=0, le=23)
-    utc_hour_end: int = Field(default=23, ge=0, le=23)
-    ot_soft_exit: bool = True
-    blocked_command_patterns: list[str] = Field(
-        default_factory=lambda: ["breaker_trip", "rtac_reset", r"rm\s+-rf", r"DROP\s+TABLE"]
-    )
-    allow_copy: bool = True
-    allow_paste: bool = False
-    allow_upload: bool = True
-    allow_download: bool = False
-    read_only_sis: bool = False
-    convert_standing_to_jit: bool = True
-    blueprint_name: str | None = Field(default=None, max_length=100)
 
 
 class AccessOnboardingRecommendIn(BaseModel):
@@ -165,17 +133,6 @@ class TestAccessPathOut(BaseModel):
     tested_at: str
 
 
-class OnboardingBlueprintOut(BaseModel):
-    """Saved repeatable access-onboarding blueprint derived from a real configuration."""
-
-    id: str
-    name: str
-    description: str
-    sector_pack: str
-    draft: AccessOnboardingDraft
-    created_at: str
-
-
 ONBOARDING_PRESETS: list[dict[str, str]] = [
     {
         "id": "electric_coop_cip",
@@ -213,12 +170,10 @@ def _slug_id(value: str) -> str:
     return cleaned[:48] or "asset"
 
 
-def _blueprint_store(state: AirlockState) -> dict[str, OnboardingBlueprintOut]:
-    store = getattr(state, "onboarding_blueprints", None)
-    if store is None:
-        store = {}
-        state.onboarding_blueprints = store  # type: ignore[attr-defined]
-    return store
+def _blueprint_store(state: AirlockState) -> OnboardingBlueprintStore:
+    if state.blueprint_store is None:
+        state.blueprint_store = OnboardingBlueprintStore(strict_persistent=False)
+    return state.blueprint_store
 
 
 def _resolve_asset_context(
@@ -822,7 +777,7 @@ async def provision_access_path(
     if draft.blueprint_name and draft.blueprint_name.strip():
         blueprint_id = f"bp-{_slug_id(draft.blueprint_name)}-{uuid.uuid4().hex[:6]}"
         pack_id = state.active_pack.id if state.active_pack else "default_ci"
-        _blueprint_store(state)[blueprint_id] = OnboardingBlueprintOut(
+        bp_record = OnboardingBlueprintOut(
             id=blueprint_id,
             name=draft.blueprint_name.strip(),
             description=f"{draft.approval_mode} · {', '.join(draft.protocols)} · zone {draft.zone}",
@@ -830,6 +785,7 @@ async def provision_access_path(
             draft=draft,
             created_at=datetime.now(UTC).isoformat(),
         )
+        await _blueprint_store(state).upsert(bp_record)
         steps.append(
             {
                 "step": "blueprint",
@@ -1127,9 +1083,9 @@ async def test_access_path(
 
 def list_onboarding_blueprints(state: AirlockState) -> list[OnboardingBlueprintOut]:
     """List saved repeatable onboarding blueprints."""
-    return list(_blueprint_store(state).values())
+    return _blueprint_store(state).list_all()
 
 
-def delete_onboarding_blueprint(state: AirlockState, blueprint_id: str) -> bool:
+async def delete_onboarding_blueprint(state: AirlockState, blueprint_id: str) -> bool:
     """Delete a saved onboarding blueprint by identifier."""
-    return _blueprint_store(state).pop(blueprint_id, None) is not None
+    return await _blueprint_store(state).delete(blueprint_id)

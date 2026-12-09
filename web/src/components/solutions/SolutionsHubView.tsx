@@ -11,6 +11,11 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import {
+  AirlockCommercialFooter,
+  AirlockHeroVisual,
+  CommercialThemeToggle,
+} from "@/components/solutions/AirlockCommercialChrome";
 import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
 import { DataState } from "@/components/shared/DataState";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +26,12 @@ import { solutionArtifactUrl } from "@/lib/api";
 
 const DEMO_SANDBOX_URL =
   process.env.NEXT_PUBLIC_DEMO_SANDBOX_URL || "https://demo.eigenia.nl";
+
+const FRAMEWORK_LABELS: Record<string, string> = {
+  NERC_CIP: "NERC CIP",
+  IEC62443: "IEC 62443",
+  AWIA_EPA: "AWIA / EPA",
+};
 
 export function SolutionsHubView() {
   const solutionsQuery = useSolutionsQuery();
@@ -34,14 +45,15 @@ export function SolutionsHubView() {
             <ShieldCheck className="size-5 text-dutchOrange" />
             <div>
               <h1 className="text-base font-bold tracking-tight">
-                Eigenia Airlock v2.6 — Sovereign Escape from Legacy PAM Lock-In
+                Eigenia Airlock v2.6 — Sovereign OT &amp; IT Privileged Access
               </h1>
               <p className="text-xs text-muted">
-                Apache-2.0 OT &amp; IT Privileged Access · Right-Click AI Provisioning · Zero ELA Rent
+                Apache-2.0 Zero Standing Creds · Right-Click AI Provisioning · Zero ELA Rent
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <CommercialThemeToggle />
             <Button asChild variant="outline" size="sm">
               <a
                 href={solutionArtifactUrl("electric-coop", "product-spec.pdf")}
@@ -49,7 +61,7 @@ export function SolutionsHubView() {
                 rel="noreferrer"
               >
                 <FileText className="size-3.5" data-icon="inline-start" />
-                Spec Sheet PDF (v2.6)
+                Spec Sheet PDF
               </a>
             </Button>
             <Button asChild variant="outline" size="sm">
@@ -59,17 +71,17 @@ export function SolutionsHubView() {
                 rel="noreferrer"
               >
                 <FileText className="size-3.5" data-icon="inline-start" />
-                4-Page Brochure PDF
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <a href={DEMO_SANDBOX_URL} target="_blank" rel="noreferrer">
-                <ShieldCheck className="size-3.5" data-icon="inline-start" />
-                Launch Interactive Sandbox
+                Brochure PDF
               </a>
             </Button>
             <Button asChild size="sm">
-              <Link href="/login">Control Plane Console</Link>
+              <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
+                <ShieldCheck className="size-3.5" data-icon="inline-start" />
+                Launch Live Demo (/graph)
+              </a>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/login">Operator Sign In</Link>
             </Button>
           </div>
         </div>
@@ -77,34 +89,30 @@ export function SolutionsHubView() {
 
       <main className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-8">
         <Card className="border-hairline bg-surface">
-          <CardContent className="grid gap-6 pt-6 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-7">
-              <Badge variant="accent">POST-CONSOLIDATION WEDGE · 2026</Badge>
-              <h2 className="text-2xl font-bold tracking-tight">
-                Shed $600k–$1.46M Legacy PAMs &amp; Info Asymmetry in 30 Days.
+          <CardContent className="grid items-center gap-6 pt-6 lg:grid-cols-12">
+            <div className="space-y-3 lg:col-span-6">
+              <Badge variant="accent">APACHE-2.0 SOVEREIGN OT/IT PAM · v2.6</Badge>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                Shed $600k–$1.46M Legacy PAM Rent &amp; Consulting Bloat in 30 Days.
               </h2>
               <p className="text-sm text-secondary">
-                Legacy PAM vendors thrived on hidden pricing, multi-tier Windows/SQL bloat, and
-                6-month consulting rollouts. Eigenia Airlock publishes transparent math, runs cleanly
-                on commodity Linux or Raspberry Pi 5 HA, and protects live OT substations with
+                Legacy PAM vendors thrived on hidden multi-tier pricing, heavy Windows/SQL fleets,
+                and 6-month consulting rollouts. Eigenia Airlock deploys in under 15 minutes on
+                commodity Linux or 2-node Raspberry Pi 5 HA and protects live OT operations with
                 Step-Up Freeze instead of blind connection kills.
               </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button asChild size="sm">
+                  <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
+                    <Sparkles className="size-3.5" data-icon="inline-start" />
+                    Try Right-Click AI Wizard Live
+                  </a>
+                </Button>
+                <Badge variant="success">6-Gate Live Readiness Cert</Badge>
+              </div>
             </div>
-            <div className="space-y-2 rounded-lg border border-hairline bg-subtle p-4 text-xs lg:col-span-5">
-              <p className="flex items-center gap-1.5 font-bold text-primary">
-                <Sparkles className="size-4 text-dutchOrange" />
-                New in v2.6: Right-Click AI Onboarding &amp; 6-Gate Test
-              </p>
-              <p className="text-muted">
-                Right-click any asset on the Access Map (<code>/graph</code>) to model 4-eyes
-                approvers, CIDR windows, Ticket Desk links, and OT Soft-Exit rules — provision
-                live policies and run a real 6-Gate Verification Certificate in 90 seconds.
-              </p>
-              <Button asChild size="sm" variant="outline">
-                <a href={DEMO_SANDBOX_URL} target="_blank" rel="noreferrer">
-                  Try Right-Click Wizard Live
-                </a>
-              </Button>
+            <div className="lg:col-span-6">
+              <AirlockHeroVisual />
             </div>
           </CardContent>
         </Card>
@@ -121,8 +129,8 @@ export function SolutionsHubView() {
               <Card key={item.slug} className="flex flex-col justify-between border-hairline bg-surface">
                 <CardHeader className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant="accent">v{item.version}</Badge>
-                    <Badge variant="default">Pack: {item.pack_id}</Badge>
+                    <Badge variant="accent">v2.6 Sovereign</Badge>
+                    <Badge variant="success">Zero Standing Creds</Badge>
                   </div>
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <Building2 className="size-4 text-dutchOrange" />
@@ -134,13 +142,11 @@ export function SolutionsHubView() {
                 <CardContent className="flex flex-col gap-4 text-xs">
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded border border-hairline bg-subtle p-2.5">
-                      <span className="text-muted">TAM / SAM</span>
-                      <p className="font-mono font-semibold text-primary">
-                        {item.tam_summary.tam_usd} / {item.tam_summary.sam_usd}
-                      </p>
+                      <span className="text-muted">Deploy Speed</span>
+                      <p className="font-mono font-semibold text-primary">&lt; 15 min · 90s AI</p>
                     </div>
                     <div className="rounded border border-hairline bg-subtle p-2.5">
-                      <span className="text-muted">Pack Coverage</span>
+                      <span className="text-muted">Pre-Wired Scope</span>
                       <p className="font-mono font-semibold text-primary">
                         {item.asset_count} Assets · {item.zone_count} Zones
                       </p>
@@ -149,7 +155,7 @@ export function SolutionsHubView() {
                   <div className="flex flex-wrap gap-1">
                     {item.compliance_frameworks.map((fw) => (
                       <Badge key={fw} variant="info">
-                        {fw}
+                        {FRAMEWORK_LABELS[fw] ?? fw}
                       </Badge>
                     ))}
                   </div>
@@ -157,7 +163,7 @@ export function SolutionsHubView() {
                     <Button asChild className="flex-1" size="sm">
                       <Link href={`/solutions/${item.slug}`}>
                         <Globe className="size-3.5" data-icon="inline-start" />
-                        Open Business Site
+                        Explore {item.brand_name.replace(/^Eigenia\s+/i, "")}
                         <ArrowRight className="size-3.5" data-icon="inline-end" />
                       </Link>
                     </Button>
@@ -168,7 +174,7 @@ export function SolutionsHubView() {
                         rel="noreferrer"
                       >
                         <Layers className="size-3.5" data-icon="inline-start" />
-                        HTML5 Slides
+                        Deck
                       </a>
                     </Button>
                   </div>
@@ -214,6 +220,7 @@ export function SolutionsHubView() {
           </CardContent>
         </Card>
       </main>
+      <AirlockCommercialFooter />
     </div>
   );
 }

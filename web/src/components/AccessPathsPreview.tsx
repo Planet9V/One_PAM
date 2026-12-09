@@ -79,17 +79,17 @@ const AirlockNode = memo(
           borderColor: data.highlighted ? "#E05A10" : borderColor,
           opacity: data.dimmed ? 0.35 : 1,
         }}
-        className={`flex w-[220px] flex-col gap-1.5 rounded-lg border-2 bg-surface px-3 py-2 text-left shadow-card transition-opacity ${
+        className={`flex w-[244px] flex-col gap-1.5 rounded-lg border-2 bg-surface px-3 py-2 text-left shadow-card transition-opacity ${
           data.highlighted ? "ring-2 ring-dutchOrange/50" : ""
         }`}
       >
         <Handle type="target" position={Position.Left} className="!bg-dutchOrange" />
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-semibold text-primary">
             {renderKindIcon(data.kind)}
             <span className="truncate">{data.label}</span>
           </div>
-          <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[9px] text-muted">
+          <span className="shrink-0 whitespace-nowrap rounded bg-subtle px-1.5 py-0.5 font-mono text-[9px] text-muted">
             {data.zone}
           </span>
         </div>

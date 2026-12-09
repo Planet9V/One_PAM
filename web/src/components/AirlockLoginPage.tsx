@@ -38,11 +38,11 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const metaQuery = useMetaQuery();
   const meta = metaQuery.data ?? null;
   const setupStatusQuery = useSetupStatusQuery();
-  const setupPending = setupStatusQuery.data?.setup_complete === false;
+  const setupPending = setupStatusQuery.data?.setup_complete === false && !meta?.demo_sandbox;
 
   const [authMode, setAuthMode] = useState<AuthMode>("local");
   const [ssoOpen, setSsoOpen] = useState(false);
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -517,6 +517,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                         id="login-page-user"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
+                        placeholder="admin"
                         autoComplete="username"
                         required
                       />

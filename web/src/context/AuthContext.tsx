@@ -9,6 +9,7 @@ import {
   loginLocal,
   logoutAirlock,
 } from "@/lib/api";
+import { isPublicUnauthenticatedRoute } from "@/lib/subdomainRouting";
 
 interface AuthContextValue {
   principal: AuthPrincipal | null;
@@ -31,6 +32,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshPrincipal = useCallback(async () => {
     try {
+      const onPublicRoute =
+        typeof window !== "undefined" &&
+        isPublicUnauthenticatedRoute(window.location.pathname, window.location.hostname);
+      if (onPublicRoute && !window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/setup")) {
+        const metaRes = await fetchMeta().catch(() => null);
+        if (metaRes) {
+          setAuthEnforced(Boolean(metaRes.auth_enforced));
+        }
+        setPrincipal(null);
+        return;
+      }
       const [metaRes, meRes] = await Promise.allSettled([fetchMeta(), fetchMe()]);
       if (metaRes.status === "fulfilled") {
         setAuthEnforced(Boolean(metaRes.value.auth_enforced));
@@ -50,8 +62,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleUnauthorized = () => {
       setPrincipal(null);
       const path = window.location.pathname;
-      if (path !== "/login" && path !== "/setup" && !path.startsWith("/share/")) {
-        window.location.assign("/login");
+      if (!isPublicUnauthenticatedRoute(path, window.location.hostname)) {
+        const nextDest = `${path}${window.location.search}`;
+        const suffix =
+          nextDest && nextDest !== "/" ? `?next=${encodeURIComponent(nextDest)}` : "";
+        window.location.assign(`/login${suffix}`);
       }
     };
     window.addEventListener("airlock:unauthorized", handleUnauthorized);

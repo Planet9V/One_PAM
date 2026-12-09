@@ -46,7 +46,7 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
     const summary =
       `Replacing ${calc.vendor.label} (${calc.operators} operators, ${calc.assets} assets): ` +
       `projected 5-yr savings ${formatUsd(calc.fiveYearSavingsUsd)} (${calc.savingsPct}% cut, ` +
-      `Idiot Index ${calc.incumbentIdiotIndex}x -> ${calc.airlockIdiotIndex}x). Requesting 30-day Shadow Pilot.`;
+      `Cost Multiplier ${calc.incumbentIdiotIndex}x -> ${calc.airlockIdiotIndex}x). Requesting 30-day Shadow Pilot.`;
     onAttachToPilot(summary, calc);
   }
 
@@ -72,8 +72,9 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
         {/* Controls */}
         <div className="space-y-4 lg:col-span-5">
           <Field>
-            <FieldLabel>Current / Quoted Legacy PAM Vendor</FieldLabel>
+            <FieldLabel htmlFor="calc-vendor">Current / Quoted Legacy PAM Vendor</FieldLabel>
             <select
+              id="calc-vendor"
               value={vendorId}
               onChange={(e) => setVendorId(e.target.value as IncumbentVendorId)}
               className="h-9 w-full rounded-md border border-hairline bg-canvas px-3 text-xs text-primary"
@@ -87,10 +88,13 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
           </Field>
 
           <Field>
-            <FieldLabel>Privileged Engineers &amp; Vendors ({calc.operators})</FieldLabel>
+            <FieldLabel htmlFor="calc-operators">
+              Privileged Engineers &amp; Vendors ({calc.operators})
+            </FieldLabel>
             <div className="flex items-center gap-3">
               <input
                 type="range"
+                aria-label="Privileged Engineers and Vendors slider"
                 min={10}
                 max={250}
                 step={5}
@@ -99,6 +103,7 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
                 className="flex-1 accent-dutchOrange"
               />
               <Input
+                id="calc-operators"
                 type="number"
                 min={10}
                 max={500}
@@ -110,10 +115,11 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
           </Field>
 
           <Field>
-            <FieldLabel>Critical OT / IT Assets ({calc.assets})</FieldLabel>
+            <FieldLabel htmlFor="calc-assets">Critical OT / IT Assets ({calc.assets})</FieldLabel>
             <div className="flex items-center gap-3">
               <input
                 type="range"
+                aria-label="Critical OT and IT Assets slider"
                 min={25}
                 max={1000}
                 step={25}
@@ -122,6 +128,7 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
                 className="flex-1 accent-dutchOrange"
               />
               <Input
+                id="calc-assets"
                 type="number"
                 min={25}
                 max={2000}
@@ -151,12 +158,12 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
               <span className="text-[11px] text-emerald-500">-{calc.savingsPct}% vs incumbent</span>
             </div>
             <div className="rounded border border-hairline bg-surface p-3">
-              <span className="text-[11px] text-muted">Complexity Idiot Index</span>
+              <span className="text-[11px] text-muted">Cost Multiplier (Complexity)</span>
               <p className="mt-1 font-mono text-lg font-bold text-primary">
                 {calc.incumbentIdiotIndex}x → {calc.airlockIdiotIndex}x
               </p>
               <span className="text-[11px] text-muted">
-                Over {formatUsd(calc.commodityFloorUsd)} floor
+                vs. {formatUsd(calc.commodityFloorUsd)} commodity baseline
               </span>
             </div>
             <div className="rounded border border-hairline bg-surface p-3">

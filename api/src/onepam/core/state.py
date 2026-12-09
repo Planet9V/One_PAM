@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from onepam.gateways.ot_l7_proxy import OTProtocolProxyManager
     from onepam.gateways.ssh_host_keys import HostKeyStore
     from onepam.gateways.ssh_server import NativeSSHGateway
+    from onepam.graph.blueprint_store import OnboardingBlueprintStore
     from onepam.importers.service import AssetImporterService
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
@@ -109,6 +110,7 @@ class AirlockState:
     notification_service: NotificationService | None = None
     concierge_store: ConciergeStore | None = None
     concierge_orchestrator: ConciergeOrchestrator | None = None
+    blueprint_store: OnboardingBlueprintStore | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

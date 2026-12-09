@@ -147,3 +147,34 @@ def test_guac_policy_enforcer_drops_blocked_stream_blob_and_end_frames() -> None
     out_server, blocked_s = enforcer.filter_server_chunk(server_stream)
     assert blocked_s == ["file_download"]
     assert out_server == "4.sync,4.9001;"
+
+
+def test_ot_proxy_no_trailing_slash_redirect_and_blueprint_migration() -> None:
+    """Verify OT HTTPS proxy route accepts bare asset_id without 307 loop + Alembic 0017."""
+    import importlib.util
+    from pathlib import Path
+
+    settings = _make_settings()
+    app = create_app(settings=settings)
+    admin_hdrs = _headers(settings, role="SystemAdmin", subject="admin")
+
+    with TestClient(app) as client:
+        resp = client.get(
+            "/api/v1/proxy/ot/ast:scada-hmi",
+            headers=admin_hdrs,
+            follow_redirects=False,
+        )
+        assert resp.status_code not in {307, 308}
+
+    mig_path = (
+        Path(__file__).resolve().parents[1]
+        / "alembic"
+        / "versions"
+        / "0017_v2_6_1_onboarding_blueprints.py"
+    )
+    spec = importlib.util.spec_from_file_location("mig_0017", mig_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.revision == "0017_v2_6_1_onboarding_blueprints"
+    assert mod.down_revision == "0016_v2_6_0_tickets_email_concierge"

@@ -177,7 +177,7 @@ async def remove_graph_onboarding_blueprint(
     state: StateDep,
 ) -> dict[str, object]:
     """Remove a saved repeatable access-onboarding blueprint."""
-    deleted = delete_onboarding_blueprint(state, blueprint_id)
+    deleted = await delete_onboarding_blueprint(state, blueprint_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
     return {"deleted": True, "id": blueprint_id}

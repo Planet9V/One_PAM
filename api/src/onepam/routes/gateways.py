@@ -112,15 +112,19 @@ async def gateway_status(state: StateDep) -> dict[str, object]:
 
 
 @router.api_route(
+    "/api/v1/proxy/ot/{asset_id}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+)
+@router.api_route(
     "/api/v1/proxy/ot/{asset_id}/{subpath:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
 )
 async def proxy_ot_web_console(
     asset_id: str,
-    subpath: str,
     request: Request,
     state: StateDep,
     principal: Annotated[Principal, Depends(require_permission("assets:read"))],
+    subpath: str = "",
 ) -> Response:
     """Forward audited HTTPS requests to registered DERMS, RTAC, or Ignition consoles."""
     if state.https_ot_proxy is None:

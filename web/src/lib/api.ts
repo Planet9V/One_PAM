@@ -245,8 +245,11 @@ async function fetchWithRetry<T>(url: string, init?: RequestInit, retries = 3): 
       return (await response.json()) as T;
     } catch (error) {
       lastError = error;
-      console.error(`[onepam-web] API request failed (${attempt}/${retries}) ${url}:`, error);
       const msg = error instanceof Error ? error.message : "";
+      const isExpectedUnauthProbe = url.endsWith("/api/v1/auth/me") && /^HTTP 401\b/.test(msg);
+      if (!isExpectedUnauthProbe) {
+        console.error(`[airlock-web] API request failed (${attempt}/${retries}) ${url}:`, error);
+      }
       if (/^HTTP 4\d\d\b/.test(msg)) {
         break;
       }
