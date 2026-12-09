@@ -539,12 +539,25 @@ async def issue_guest_share(
                 status_code=403,
                 detail=f"Role '{principal.role}' not permitted in zone '{asset.zone}'",
             )
-    return await state.single_use.issue_guest_share_async(
+    share = await state.single_use.issue_guest_share_async(
         session_id=payload.session_id,
         host_username=payload.host_username,
         vendor_email=payload.vendor_email,
         ttl_seconds=payload.ttl_seconds,
     )
+    if state.notification_service is not None:
+        base_url = (state.settings.public_url or "").rstrip("/")
+        share_url = f"{base_url}/share/{share.share_id}" if base_url else f"/share/{share.share_id}"
+        await state.notification_service.notify_vendor_pass_issued(
+            vendor_email=share.vendor_email,
+            host_username=share.host_username,
+            target_system=share.session_id,
+            share_url=share_url,
+            verification_code=share.verification_code,
+            ttl_seconds=payload.ttl_seconds,
+            include_pin=False,
+        )
+    return share
 
 
 @router.get(

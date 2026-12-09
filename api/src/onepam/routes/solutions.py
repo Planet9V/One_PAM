@@ -127,6 +127,16 @@ async def submit_solution_lead(
     ).strip()
     if webhook_url:
         await _notify_lead_webhook(webhook_url, lead, verify_ssl=state.settings.verify_ssl)
+    if state.notification_service is not None and state.settings.email_from:
+        await state.notification_service.send_email(
+            to_email=state.settings.email_from,
+            subject=f"New Airlock Pilot Lead: {lead.organization} ({slug})",
+            body_text=(
+                f"Name: {lead.contact_name}\nEmail: {lead.email}\n"
+                f"Organization: {lead.organization}\nSites: {lead.site_count}\n"
+                f"Notes: {lead.notes}\n"
+            ),
+        )
     return lead
 
 

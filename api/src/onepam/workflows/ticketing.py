@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+import asyncpg
 import httpx
 from pydantic import BaseModel, Field
 
@@ -39,11 +41,16 @@ class TicketRecord(BaseModel):
     ticket_ref: str
     provider: str
     title: str
+    description: str = ""
     requester: str
     asset_id: str
     zone: str
+    priority: str = "normal"
     status: str
+    notes: list[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
+    updated_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
+    closed_at: str | None = None
     external_url: str = ""
 
 
@@ -55,6 +62,15 @@ class TicketCreateIn(BaseModel):
     asset_id: str = Field(min_length=1, max_length=120)
     zone: str = Field(min_length=1, max_length=64)
     reason: str = Field(default="OT maintenance access request", max_length=500)
+    description: str = Field(default="", max_length=1000)
+    priority: str = Field(default="normal", max_length=32)
+
+
+class TicketCloseIn(BaseModel):
+    """Payload to close an open work-order ticket with optional summary notes."""
+
+    comment: str = Field(default="", max_length=500)
+    session_summary: str = Field(default="", max_length=1000)
 
 
 class TicketProvider(Protocol):
@@ -92,39 +108,182 @@ class TicketProvider(Protocol):
 
 
 class AirlockBuiltinTicketProvider:
-    """Zero-dependency built-in sovereign ticketing store (default out-of-box provider)."""
+    """Zero-dependency built-in sovereign ticketing store with PG18 persistence."""
 
     name = "builtin"
 
     def __init__(self) -> None:
         now_iso = datetime.now(UTC).isoformat()
+        self._pool: asyncpg.Pool | None = None
         self._tickets: dict[str, TicketRecord] = {
             "INC-2026-4401": TicketRecord(
                 ticket_ref="INC-2026-4401",
                 provider=self.name,
                 title="Scheduled relay firmware inspection",
+                description="Verify relay protection settings during scheduled substation window.",
                 requester="elena",
                 asset_id="ast:scada-hmi",
                 zone="ot-scada",
+                priority="high",
                 status="approved",
                 created_at=now_iso,
+                updated_at=now_iso,
             ),
             "CHG-OT-2026-101": TicketRecord(
                 ticket_ref="CHG-OT-2026-101",
                 provider=self.name,
                 title="DERMS inverter volt-var curve calibration",
+                description="Calibrate feeder volt-var curve parameters.",
                 requester="marco",
                 asset_id="ast:derms-ctrl",
                 zone="ot-derms",
+                priority="normal",
                 status="approved",
                 created_at=now_iso,
+                updated_at=now_iso,
             ),
         }
         self._notes: dict[str, list[str]] = {}
 
-    def list_tickets(self) -> list[TicketRecord]:
-        """Return all in-process Airlock tickets most recent first."""
-        return list(reversed(self._tickets.values()))
+    def attach_pool(self, pool: asyncpg.Pool | None) -> None:
+        """Attach shared PostgreSQL pool for durable built-in ticket storage."""
+        self._pool = pool
+
+    async def ensure_schema_and_seed(self) -> None:
+        """Ensure ``pam_tickets`` table exists, seed demo defaults if empty, and hydrate."""
+        if self._pool is None:
+            return
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pam_tickets (
+                        ticket_ref TEXT PRIMARY KEY,
+                        provider TEXT NOT NULL DEFAULT 'builtin',
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        requester TEXT NOT NULL,
+                        asset_id TEXT NOT NULL DEFAULT '',
+                        zone TEXT NOT NULL DEFAULT 'ot-scada',
+                        priority TEXT NOT NULL DEFAULT 'normal',
+                        status TEXT NOT NULL DEFAULT 'open',
+                        external_url TEXT NOT NULL DEFAULT '',
+                        notes_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        closed_at TIMESTAMPTZ
+                    );
+                    """
+                )
+                rows = await conn.fetch(
+                    """
+                    SELECT ticket_ref, provider, title, description, requester, asset_id,
+                           zone, priority, status, external_url, notes_json,
+                           created_at, updated_at, closed_at
+                    FROM pam_tickets
+                    ORDER BY created_at ASC
+                    """
+                )
+                if rows:
+                    self._tickets = {}
+                    self._notes = {}
+                    for r in rows:
+                        raw_notes = r["notes_json"]
+                        notes_list = (
+                            json.loads(raw_notes)
+                            if isinstance(raw_notes, str)
+                            else list(raw_notes or [])
+                        )
+                        rec = TicketRecord(
+                            ticket_ref=str(r["ticket_ref"]),
+                            provider=str(r["provider"]),
+                            title=str(r["title"]),
+                            description=str(r["description"] or ""),
+                            requester=str(r["requester"]),
+                            asset_id=str(r["asset_id"] or ""),
+                            zone=str(r["zone"] or "ot-scada"),
+                            priority=str(r["priority"] or "normal"),
+                            status=str(r["status"]),
+                            notes=[str(x) for x in notes_list],
+                            external_url=str(r["external_url"] or ""),
+                            created_at=r["created_at"].astimezone(UTC).isoformat(),
+                            updated_at=r["updated_at"].astimezone(UTC).isoformat(),
+                            closed_at=(
+                                r["closed_at"].astimezone(UTC).isoformat()
+                                if r["closed_at"]
+                                else None
+                            ),
+                        )
+                        self._tickets[rec.ticket_ref] = rec
+                        self._notes[rec.ticket_ref] = list(rec.notes)
+                else:
+                    for rec in self._tickets.values():
+                        await self._persist_ticket(rec)
+        except Exception as exc:  # noqa: BLE001
+            _logger.warning(f"[onepam-ticket] PG18 pam_tickets load skipped: {exc}")
+
+    async def _persist_ticket(self, rec: TicketRecord) -> None:
+        """Upsert a built-in ticket row into PostgreSQL."""
+        if self._pool is None:
+            return
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pam_tickets (
+                        ticket_ref, provider, title, description, requester, asset_id,
+                        zone, priority, status, external_url, notes_json,
+                        created_at, updated_at, closed_at
+                    ) VALUES (
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb,
+                        $12::timestamptz, $13::timestamptz, $14::timestamptz
+                    )
+                    ON CONFLICT (ticket_ref) DO UPDATE SET
+                        title = EXCLUDED.title,
+                        description = EXCLUDED.description,
+                        priority = EXCLUDED.priority,
+                        status = EXCLUDED.status,
+                        notes_json = EXCLUDED.notes_json,
+                        updated_at = now(),
+                        closed_at = EXCLUDED.closed_at
+                    """,
+                    rec.ticket_ref,
+                    rec.provider,
+                    rec.title,
+                    rec.description,
+                    rec.requester,
+                    rec.asset_id,
+                    rec.zone,
+                    rec.priority,
+                    rec.status,
+                    rec.external_url,
+                    json.dumps(self._notes.get(rec.ticket_ref, rec.notes)),
+                    datetime.fromisoformat(rec.created_at),
+                    datetime.fromisoformat(rec.updated_at),
+                    datetime.fromisoformat(rec.closed_at) if rec.closed_at else None,
+                )
+        except Exception as exc:  # noqa: BLE001
+            _logger.warning(f"[onepam-ticket] PG18 persist skipped: {exc}")
+
+    def list_tickets(self, *, status: str | None = None, query: str = "") -> list[TicketRecord]:
+        """Return built-in Airlock tickets most recent first with optional filtering."""
+        q = query.strip().lower()
+        items = list(reversed(self._tickets.values()))
+        out: list[TicketRecord] = []
+        for rec in items:
+            if status and status != "all" and rec.status.lower() != status.lower():
+                continue
+            if q and not (
+                q in rec.ticket_ref.lower()
+                or q in rec.title.lower()
+                or q in rec.requester.lower()
+                or q in rec.asset_id.lower()
+                or q in rec.zone.lower()
+            ):
+                continue
+            notes = list(self._notes.get(rec.ticket_ref, rec.notes))
+            out.append(rec.model_copy(update={"notes": notes}))
+        return out
 
     async def verify_ticket(
         self,
@@ -178,20 +337,63 @@ class AirlockBuiltinTicketProvider:
         asset_id: str,
         zone: str,
         reason: str,
+        description: str = "",
+        priority: str = "normal",
     ) -> TicketRecord:
         """Create and persist a built-in Airlock change ticket."""
         ref = f"AIR-{str(uuid.uuid4())[:8].upper()}"
+        now_iso = datetime.now(UTC).isoformat()
         record = TicketRecord(
             ticket_ref=ref,
             provider=self.name,
             title=title,
+            description=description or reason,
             requester=requester,
             asset_id=asset_id,
             zone=zone,
+            priority=priority or "normal",
             status="open",
+            notes=[f"Opened by {requester}: {reason}"],
+            created_at=now_iso,
+            updated_at=now_iso,
         )
         self._tickets[ref] = record
+        self._notes[ref] = list(record.notes)
+        await self._persist_ticket(record)
         return record
+
+    async def close_ticket(
+        self,
+        ticket_ref: str,
+        *,
+        actor: str,
+        comment: str = "",
+        session_summary: str = "",
+    ) -> TicketRecord:
+        """Close a built-in Airlock ticket with closing comment and optional session summary."""
+        rec = self._tickets.get(ticket_ref.strip())
+        if rec is None:
+            raise KeyError(f"Ticket '{ticket_ref}' not found")
+        now_iso = datetime.now(UTC).isoformat()
+        note_parts = [f"Closed by {actor}"]
+        if comment.strip():
+            note_parts.append(comment.strip())
+        if session_summary.strip():
+            note_parts.append(f"Session summary: {session_summary.strip()}")
+        notes = list(self._notes.get(rec.ticket_ref, rec.notes))
+        notes.append(" — ".join(note_parts))
+        self._notes[rec.ticket_ref] = notes
+        updated = rec.model_copy(
+            update={
+                "status": "closed",
+                "notes": notes,
+                "updated_at": now_iso,
+                "closed_at": now_iso,
+            }
+        )
+        self._tickets[rec.ticket_ref] = updated
+        await self._persist_ticket(updated)
+        return updated
 
     async def append_decision(
         self,
@@ -203,11 +405,22 @@ class AirlockBuiltinTicketProvider:
     ) -> bool:
         """Attach an approval/denial audit note to an Airlock built-in ticket."""
         note = f"{decision} by {approver}: {comment}".strip()
-        self._notes.setdefault(ticket_ref, []).append(note)
-        if ticket_ref in self._tickets and decision in {"approve", "approved", "deny", "denied"}:
-            self._tickets[ticket_ref].status = (
-                "approved" if decision.startswith("approve") else "rejected"
+        notes = self._notes.setdefault(ticket_ref, [])
+        notes.append(note)
+        if ticket_ref in self._tickets:
+            rec = self._tickets[ticket_ref]
+            next_status = rec.status
+            if decision in {"approve", "approved", "deny", "denied"}:
+                next_status = "approved" if decision.startswith("approve") else "rejected"
+            updated = rec.model_copy(
+                update={
+                    "status": next_status,
+                    "notes": list(notes),
+                    "updated_at": datetime.now(UTC).isoformat(),
+                }
             )
+            self._tickets[ticket_ref] = updated
+            await self._persist_ticket(updated)
         return True
 
 

@@ -11,6 +11,7 @@ from onepam.graph.sync import publish_graph_invalidation
 from onepam.workflows.chatops import ChatOpsDispatcher
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, JITRequestOut, WorkflowDefinition
 from onepam.workflows.ticketing import (
+    TicketCloseIn,
     TicketCreateIn,
     TicketRecord,
     TicketVerificationResult,
@@ -147,6 +148,27 @@ async def create_jit_request(
             await dispatcher.dispatch_webhook(state.settings.chatops_webhook_url, req)
         except Exception as exc:  # noqa: BLE001
             _logger.warning(f"[onepam-chatops] Webhook notification skipped: {exc}")
+    if state.notification_service is not None:
+        try:
+            users = await state.auth_store.list_users()
+            approver_emails = [
+                u.email
+                for u in users
+                if getattr(u, "email", "") and u.role in {"SystemAdmin", "Approver"}
+            ]
+            if approver_emails:
+                base_url = (state.settings.public_url or "").rstrip("/")
+                await state.notification_service.notify_approval_requested(
+                    approver_emails=approver_emails,
+                    requester=req.requester,
+                    asset_id=req.asset_id,
+                    zone=req.zone,
+                    ticket_ref=req.ticket_ref,
+                    reason=req.reason,
+                    review_url=f"{base_url}/approvals" if base_url else "/approvals",
+                )
+        except Exception as exc:  # noqa: BLE001
+            _logger.warning(f"[onepam-email] Approval notification skipped: {exc}")
     return req
 
 
@@ -219,6 +241,28 @@ async def decide_jit_request(
 
 
 @router.get(
+    "/tickets",
+    response_model=list[TicketRecord],
+    dependencies=[Depends(require_permission("workflows:read"))],
+)
+async def list_itsm_tickets(
+    state: StateDep,
+    status: str = "all",
+    query: str = "",
+) -> list[TicketRecord]:
+    """List built-in Airlock work-order tickets and recent tracked ticket references."""
+    if state.ticket_provider is None:
+        return []
+    list_fn = getattr(state.ticket_provider, "list_tickets", None)
+    if callable(list_fn):
+        try:
+            return list_fn(status=status, query=query)
+        except TypeError:
+            return list_fn()
+    return []
+
+
+@router.get(
     "/tickets/{ticket_ref}/verify",
     response_model=TicketVerificationResult,
     dependencies=[Depends(require_permission("workflows:read"))],
@@ -259,15 +303,99 @@ async def create_itsm_ticket(payload: TicketCreateIn, state: StateDep) -> Ticket
     if state.ticket_provider is None:
         raise HTTPException(status_code=503, detail="Ticketing provider is not initialized.")
     try:
-        return await state.ticket_provider.create_ticket(
-            title=payload.title,
-            requester=payload.requester,
-            asset_id=payload.asset_id,
-            zone=payload.zone,
-            reason=payload.reason,
-        )
+        create_fn = state.ticket_provider.create_ticket
+        try:
+            return await create_fn(
+                title=payload.title,
+                requester=payload.requester,
+                asset_id=payload.asset_id,
+                zone=payload.zone,
+                reason=payload.reason,
+                description=payload.description,
+                priority=payload.priority,
+            )
+        except TypeError:
+            return await create_fn(
+                title=payload.title,
+                requester=payload.requester,
+                asset_id=payload.asset_id,
+                zone=payload.zone,
+                reason=payload.reason,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/tickets/{ticket_ref}/close",
+    response_model=TicketRecord,
+    dependencies=[Depends(require_permission("jit:decide"))],
+)
+async def close_itsm_ticket(
+    ticket_ref: str,
+    payload: TicketCloseIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> TicketRecord:
+    """Close an open work-order ticket cleanly and record session closure provenance."""
+    if state.ticket_provider is None:
+        raise HTTPException(status_code=503, detail="Ticketing provider is not initialized.")
+    close_fn = getattr(state.ticket_provider, "close_ticket", None)
+    if not callable(close_fn):
+        ok = await state.ticket_provider.append_decision(
+            ticket_ref,
+            decision="closed",
+            approver=principal.username,
+            comment=payload.comment or payload.session_summary,
+        )
+        return TicketRecord(
+            ticket_ref=ticket_ref,
+            provider=state.ticket_provider.name,
+            title=f"External ticket {ticket_ref}",
+            requester=principal.username,
+            asset_id="",
+            zone="ot-scada",
+            status="closed" if ok else "unknown",
+        )
+    try:
+        return await close_fn(
+            ticket_ref,
+            actor=principal.username,
+            comment=payload.comment,
+            session_summary=payload.session_summary,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post(
+    "/admin/itsm/test",
+    dependencies=[Depends(require_permission("auth:manage"))],
+)
+async def test_itsm_provider(state: StateDep) -> dict[str, object]:
+    """Verify configured ITSM ticketing provider connectivity cleanly."""
+    if state.ticket_provider is None:
+        return {"ok": False, "provider": "none", "detail": "Ticket provider not initialized"}
+    provider = state.ticket_provider
+    if provider.name == "builtin":
+        count = len(getattr(provider, "_tickets", {}))
+        return {
+            "ok": True,
+            "provider": "builtin",
+            "detail": f"Built-in persistent ticketing active ({count} work orders).",
+        }
+    try:
+        res = await provider.verify_ticket(
+            "INC-2026-4401", asset_id="", zone="ot-scada", reason="ITSM probe"
+        )
+        return {
+            "ok": True,
+            "provider": provider.name,
+            "status": res.status,
+            "detail": res.summary or f"Connected to {provider.name}",
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "provider": provider.name, "detail": str(exc)}
 
 
 @router.post(

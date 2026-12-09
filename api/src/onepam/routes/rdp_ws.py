@@ -18,6 +18,7 @@ from onepam.policies.enforcer import (
     authorize_session_access,
     validate_websocket_origin,
 )
+from onepam.search.models import SessionEventIn, SessionIngestIn
 from onepam.sentinel.session_guard import SessionGuardStateMachine
 
 _logger = get_logger(__name__)
@@ -464,4 +465,35 @@ async def rdp_guacd_websocket(
                         "recording_sha256": stored.sha256,
                         "bytes": len(guac_recording),
                     },
+                )
+                asset = state.asset_store.get_asset(asset_id)
+                asset_name = asset.name if asset is not None else asset_id
+                await state.search_store.ingest_session(
+                    SessionIngestIn(
+                        session_key=session_id,
+                        operator=effective_operator,
+                        identity_source="airlock-rdp",
+                        asset_name=asset_name,
+                        asset_zone=zone,
+                        protocol=clean_protocol.upper(),
+                        account_used=effective_operator,
+                        approval_mode="jit_4eyes" if "ot" in zone else "rbac",
+                        summary=(
+                            f"Remote Desktop ({clean_protocol.upper()}) session to "
+                            f"{asset_name} ({len(guac_recording)} bytes recorded)."
+                        ),
+                        recording_uri=stored.storage_uri,
+                        recording_sha256=stored.sha256,
+                        events=[
+                            SessionEventIn(
+                                seq=1,
+                                event_type="rdp_stream",
+                                content=(
+                                    f"{clean_protocol.upper()} session {session_id} -> {asset_name}"
+                                ),
+                                risk_score=0,
+                                sentinel_action="OBSERVE",
+                            )
+                        ],
+                    )
                 )

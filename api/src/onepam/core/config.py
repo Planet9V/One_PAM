@@ -191,6 +191,17 @@ class AirlockSettings(BaseSettings):
     kms_pkcs11_slot: str = ""
     lead_webhook_url: str = ""
 
+    # Email / SMTP / Notification Bus & Toggleable AI Concierge (v2.6.0)
+    email_provider: str = "disabled"  # disabled | smtp | resend | sendgrid
+    email_from: str = "airlock@eigenia.nl"
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = True
+    email_api_key: str = ""
+    ai_concierge_enabled: bool = True
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: Any) -> Any:

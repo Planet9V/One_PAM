@@ -68,7 +68,9 @@ AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
         ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
         ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE,
         ADD COLUMN IF NOT EXISTS external_id TEXT NOT NULL DEFAULT '',
-        ADD COLUMN IF NOT EXISTS revoked_before BIGINT NOT NULL DEFAULT 0;
+        ADD COLUMN IF NOT EXISTS revoked_before BIGINT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS persona TEXT NOT NULL DEFAULT '';
     """,
     """
     CREATE TABLE IF NOT EXISTS pam_runtime_state (
@@ -118,6 +120,8 @@ class StoredUser(BaseModel):
     must_change_password: bool = False
     active: bool = True
     external_id: str = ""
+    email: str = ""
+    persona: str = ""
     revoked_before: int = 0
 
 
@@ -158,6 +162,8 @@ class UserOut(BaseModel):
     must_change_password: bool = False
     active: bool = True
     external_id: str = ""
+    email: str = ""
+    persona: str = ""
     created_at: str | None = None
 
 
@@ -430,6 +436,8 @@ class AuthStore:
                         must_change_password=bool(row_map.get("must_change_password", False)),
                         active=bool(row_map.get("active", True)),
                         external_id=str(row_map.get("external_id") or ""),
+                        email=str(row_map.get("email") or ""),
+                        persona=str(row_map.get("persona") or ""),
                         revoked_before=int(row_map.get("revoked_before") or 0),
                     )
                 # The database answered: a missing row means the user does not exist.
@@ -819,6 +827,8 @@ class AuthStore:
             must_change_password=bool(user.must_change_password),
             active=bool(user.active),
             external_id=str(user.external_id),
+            email=str(user.email),
+            persona=str(user.persona),
             created_at=created_at,
         )
 
@@ -848,7 +858,7 @@ class AuthStore:
                     rows = await conn.fetch(
                         """
                         SELECT id, username, display_name, role, zones, totp_enabled,
-                               must_change_password, active, external_id, created_at
+                               must_change_password, active, external_id, email, persona, created_at
                         FROM pam_users
                         ORDER BY username ASC
                         """
@@ -878,6 +888,8 @@ class AuthStore:
                                 must_change_password=bool(r_map.get("must_change_password", False)),
                                 active=bool(r_map.get("active", True)),
                                 external_id=str(r_map.get("external_id") or ""),
+                                email=str(r_map.get("email") or ""),
+                                persona=str(r_map.get("persona") or ""),
                                 created_at=created_iso,
                             )
                         )
@@ -904,6 +916,8 @@ class AuthStore:
         zones: list[str],
         password: str,
         external_id: str = "",
+        email: str = "",
+        persona: str = "",
         active: bool = True,
     ) -> UserOut:
         """Create a local user account with Argon2id password hashing and history."""
@@ -923,6 +937,8 @@ class AuthStore:
             password_hash=pw_hash,
             active=active,
             external_id=external_id.strip(),
+            email=email.strip(),
+            persona=persona.strip(),
         )
         self._users[clean_user] = user
         self._password_history[clean_user] = [pw_hash]
@@ -933,8 +949,11 @@ class AuthStore:
                     INSERT INTO pam_users (
                         id, username, display_name, role, zones, password_hash,
                         totp_encrypted_secret, totp_enabled, recovery_hashes,
-                        active, external_id, revoked_before
-                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, '', FALSE, '[]'::jsonb, $7, $8, 0)
+                        active, external_id, email, persona, revoked_before
+                    ) VALUES (
+                        $1, $2, $3, $4, $5::jsonb, $6, '', FALSE, '[]'::jsonb,
+                        $7, $8, $9, $10, 0
+                    )
                     """,
                     uuid.UUID(user.id),
                     user.username,
@@ -944,6 +963,8 @@ class AuthStore:
                     user.password_hash,
                     user.active,
                     user.external_id,
+                    user.email,
+                    user.persona,
                 )
                 await conn.execute(
                     "INSERT INTO pam_password_history (username, password_hash) VALUES ($1, $2)",
@@ -1010,6 +1031,8 @@ class AuthStore:
         password: str | None = None,
         active: bool | None = None,
         external_id: str | None = None,
+        email: str | None = None,
+        persona: str | None = None,
     ) -> UserOut:
         """Update mutable user profile attributes and optionally rotate password."""
         existing = await self.get_user(username)
@@ -1024,6 +1047,8 @@ class AuthStore:
         new_zones = list(zones) if zones is not None else list(existing.zones)
         new_active = existing.active if active is None else bool(active)
         new_ext = external_id.strip() if external_id is not None else existing.external_id
+        new_email = email.strip() if email is not None else existing.email
+        new_persona = persona.strip() if persona is not None else existing.persona
         new_revoked = existing.revoked_before
         if active is False:
             new_revoked = max(existing.revoked_before, int(time.time()) + 1)
@@ -1035,6 +1060,8 @@ class AuthStore:
                 "zones": new_zones,
                 "active": new_active,
                 "external_id": new_ext,
+                "email": new_email,
+                "persona": new_persona,
                 "revoked_before": new_revoked,
             }
         )
@@ -1045,7 +1072,8 @@ class AuthStore:
                     """
                     UPDATE pam_users
                     SET display_name = $2, role = $3, zones = $4::jsonb,
-                        active = $5, external_id = $6, revoked_before = $7
+                        active = $5, external_id = $6, email = $7, persona = $8,
+                        revoked_before = $9
                     WHERE username = $1
                     """,
                     username,
@@ -1054,6 +1082,8 @@ class AuthStore:
                     json.dumps(new_zones),
                     new_active,
                     new_ext,
+                    new_email,
+                    new_persona,
                     new_revoked,
                 )
         return self._to_user_out(updated)

@@ -155,6 +155,8 @@ class UserCreateIn(BaseModel):
     role: str = "Operator"
     zones: list[str] = Field(default_factory=lambda: ["*"])
     password: str = Field(min_length=12, max_length=256)
+    email: str = Field(default="", max_length=200)
+    persona: str = Field(default="", max_length=64)
 
 
 class UserUpdateIn(BaseModel):
@@ -164,6 +166,8 @@ class UserUpdateIn(BaseModel):
     role: str | None = None
     zones: list[str] | None = None
     password: str | None = Field(default=None, max_length=256)
+    email: str | None = Field(default=None, max_length=200)
+    persona: str | None = Field(default=None, max_length=64)
 
 
 class ChangeMyPasswordIn(BaseModel):
@@ -423,6 +427,8 @@ async def create_user(
             role=payload.role,
             zones=payload.zones,
             password=payload.password,
+            email=payload.email,
+            persona=payload.persona,
         )
     except FileExistsError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -460,6 +466,8 @@ async def update_user(
             role=payload.role,
             zones=payload.zones,
             password=payload.password,
+            email=payload.email,
+            persona=payload.persona,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

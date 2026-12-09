@@ -113,6 +113,16 @@ async def list_active_sessions(state: StateDep) -> list[dict[str, object]]:
 
 
 @router.get(
+    "/alerts",
+    dependencies=[Depends(require_permission("sessions:read"))],
+)
+async def list_session_alerts(state: StateDep) -> list[dict[str, object]]:
+    """Return recent live OT soft-exit / step-up / kill alerts newest first."""
+    alerts = getattr(state, "session_alerts", [])
+    return list(reversed(alerts[-50:]))
+
+
+@router.get(
     "/{session_id}",
     response_model=SessionDetailOut,
     dependencies=[Depends(require_permission("sessions:read"))],

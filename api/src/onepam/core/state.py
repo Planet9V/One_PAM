@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from onepam.importers.service import AssetImporterService
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
     from onepam.mcp.oauth import MCPOAuthManager
+    from onepam.notifications.service import NotificationService
     from onepam.packs.schema import SectorPack, SentinelPolicyProfile
     from onepam.policies.store import PolicyStore
     from onepam.scim.store import SCIMStore
@@ -103,6 +104,7 @@ class AirlockState:
     kms_manager: KMSAutoUnsealManager | None = None
     fleet_store: FleetStore | None = None
     solution_lead_store: SolutionLeadStore | None = None
+    notification_service: NotificationService | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

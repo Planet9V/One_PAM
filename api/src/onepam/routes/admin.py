@@ -455,3 +455,50 @@ async def list_ai_provider_models(
         "provider": provider,
         "models": models,
     }
+
+
+class TestEmailIn(BaseModel):
+    """Admin payload requesting a test outbound notification email."""
+
+    to_email: str = Field(min_length=3, max_length=200)
+
+
+@router.post("/notifications/test")
+async def send_test_notification_email(
+    payload: TestEmailIn,
+    state: StateDep,
+    principal: AdminDep,
+) -> dict[str, Any]:
+    """Send a test email via the configured SMTP / Resend / SendGrid transport."""
+    svc = state.notification_service
+    if svc is None:
+        raise HTTPException(status_code=503, detail="NotificationService unavailable")
+    res = await svc.send_email(
+        to_email=payload.to_email,
+        subject="Eigenia Airlock Notification Test",
+        body_text=(
+            f"This test message confirms outbound email configuration triggered by "
+            f"{principal.username} in Eigenia Airlock."
+        ),
+    )
+    await state.audit_service.record_event(
+        event_category="system",
+        actor=principal.username,
+        zone="corp",
+        action="EMAIL_TEST_SENT",
+        target=res.recipient,
+        payload={"provider": res.provider, "status": res.status},
+    )
+    return res.model_dump()
+
+
+@router.get("/notifications/log")
+async def get_notification_deliveries(
+    state: StateDep,
+    _principal: AdminDep,
+) -> list[dict[str, Any]]:
+    """List recent outbound email delivery attempts with explicit statuses."""
+    svc = state.notification_service
+    if svc is None:
+        return []
+    return [d.model_dump() for d in svc.list_recent_deliveries()]

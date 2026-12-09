@@ -28,8 +28,84 @@ class ChatOpsDispatcher:
         digest = hmac.new(self._signing_secret, body, hashlib.sha256).hexdigest()
         return f"sha256={digest}"
 
-    def build_approval_card(self, request: JITRequestOut) -> dict[str, Any]:
-        """Generate structured 1-click Slack/Teams interactive approval payload."""
+    def build_approval_card(
+        self,
+        request: JITRequestOut,
+        *,
+        target_url: str = "",
+    ) -> dict[str, Any]:
+        """Generate structured Slack Block Kit, Teams Adaptive Card, or generic JSON payload."""
+        lower_url = target_url.lower()
+        ticket_label = request.ticket_ref or "None"
+        summary_text = (
+            f"Eigenia Airlock · Approval Needed: {request.requester} -> "
+            f"{request.asset_id} ({request.zone}) · Ticket: {ticket_label}"
+        )
+        if "hooks.slack.com" in lower_url:
+            return {
+                "text": summary_text,
+                "blocks": [
+                    {
+                        "type": "header",
+                        "text": {
+                            "type": "plain_text",
+                            "text": f"Access Approval Needed: {request.asset_id}",
+                        },
+                    },
+                    {
+                        "type": "section",
+                        "fields": [
+                            {"type": "mrkdwn", "text": f"*Requester:*\n{request.requester}"},
+                            {"type": "mrkdwn", "text": f"*Zone:*\n{request.zone}"},
+                            {"type": "mrkdwn", "text": f"*Ticket:*\n{ticket_label}"},
+                            {
+                                "type": "mrkdwn",
+                                "text": (
+                                    f"*Approvals:*\n"
+                                    f"{len(request.approvers)}/{request.approvals_required}"
+                                ),
+                            },
+                        ],
+                    },
+                    {
+                        "type": "section",
+                        "text": {"type": "mrkdwn", "text": f"*Reason:* {request.reason}"},
+                    },
+                ],
+            }
+        if "webhook.office.com" in lower_url or "logic.azure.com" in lower_url:
+            return {
+                "type": "message",
+                "attachments": [
+                    {
+                        "contentType": "application/vnd.microsoft.card.adaptive",
+                        "content": {
+                            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                            "type": "AdaptiveCard",
+                            "version": "1.4",
+                            "body": [
+                                {
+                                    "type": "TextBlock",
+                                    "size": "Medium",
+                                    "weight": "Bolder",
+                                    "text": (
+                                        f"Eigenia Airlock · Access Request ({request.asset_id})"
+                                    ),
+                                },
+                                {
+                                    "type": "FactSet",
+                                    "facts": [
+                                        {"title": "Requester", "value": request.requester},
+                                        {"title": "Zone", "value": request.zone},
+                                        {"title": "Ticket", "value": ticket_label},
+                                        {"title": "Reason", "value": request.reason},
+                                    ],
+                                },
+                            ],
+                        },
+                    }
+                ],
+            }
         return {
             "brand": "Eigenia Airlock",
             "title": f"JIT Access Request · {request.asset_id} ({request.zone})",
@@ -45,7 +121,7 @@ class ChatOpsDispatcher:
 
     async def dispatch_webhook(self, url: str, request: JITRequestOut) -> bool:
         """POST signed approval card to external Slack/Teams/SIEM webhook with 3x retry."""
-        payload = self.build_approval_card(request)
+        payload = self.build_approval_card(request, target_url=url)
         raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         headers = {
             "Content-Type": "application/json",

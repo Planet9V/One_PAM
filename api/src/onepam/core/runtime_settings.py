@@ -108,7 +108,18 @@ CONFIGURABLE_SETTINGS: dict[str, tuple[str, type[Any]]] = {
     "ticket_servicenow_url": ("itsm", str),
     "ticket_servicenow_token": ("itsm", str),
     "chatops_webhook_url": ("itsm", str),
-    # AI (LLM & Embedder)
+    "lead_webhook_url": ("itsm", str),
+    # Email & Notifications
+    "email_provider": ("notifications", str),
+    "email_from": ("notifications", str),
+    "smtp_host": ("notifications", str),
+    "smtp_port": ("notifications", int),
+    "smtp_username": ("notifications", str),
+    "smtp_password": ("notifications", str),
+    "smtp_use_tls": ("notifications", bool),
+    "email_api_key": ("notifications", str),
+    # AI (LLM & Embedder + Concierge)
+    "ai_concierge_enabled": ("ai", bool),
     "llm_provider": ("ai", str),
     "llm_base_url": ("ai", str),
     "llm_model": ("ai", str),
@@ -138,7 +149,13 @@ CONFIGURABLE_SETTINGS: dict[str, tuple[str, type[Any]]] = {
     "guacd_port": ("gateways", int),
 }
 
-_SECRET_SUFFIXES: tuple[str, ...] = ("_token", "_api_key", "_password", "_shared_key")
+_SECRET_SUFFIXES: tuple[str, ...] = (
+    "_token",
+    "_api_key",
+    "_password",
+    "_shared_key",
+    "_webhook_url",
+)
 
 
 def is_secret_key(key: str) -> bool:
@@ -575,8 +592,15 @@ class RuntimeSettingsStore:
             state.ticket_provider = build_ticket_provider(cfg)
             reloaded.append("itsm")
 
-        if "chatops_webhook_url" in key_set:
+        if "chatops_webhook_url" in key_set or "lead_webhook_url" in key_set:
             reloaded.append("chatops")
+
+        if (
+            any(k.startswith(("email_", "smtp_")) for k in key_set) or "verify_ssl" in key_set
+        ) and getattr(state, "notification_service", None) is not None:
+            ca_pems = [c.pem_bundle for c in self._ca_certs.values() if c.enabled]
+            state.notification_service.configure_from_settings(cfg, extra_ca_pems=ca_pems)
+            reloaded.append("notifications")
 
         if any(k.startswith("openbao_") for k in key_set) or "verify_ssl" in key_set:
             state.vault_store.backend = build_vault_backend(cfg, state.crypto)

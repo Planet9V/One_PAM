@@ -47,6 +47,7 @@ from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.importers.service import AssetImporterService
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
 from onepam.mcp.oauth import MCPOAuthManager
+from onepam.notifications import build_notification_service
 from onepam.packs.loader import build_sentinel_profile, load_sector_pack
 from onepam.policies.store import PolicyStore
 from onepam.routes import (
@@ -221,6 +222,7 @@ def create_app(
     runtime_settings = RuntimeSettingsStore(crypto=crypto)
     telemetry_shipper = build_telemetry_shipper(cfg)
     ticket_provider = build_ticket_provider(cfg)
+    notification_service = build_notification_service(cfg)
     audit_service = AuditChainService(signing_key=cfg.master_key)
     audit_service.attach_siem(telemetry_shipper)
     audit_service.attach_compliance_controls(active_pack.compliance_controls)
@@ -334,6 +336,8 @@ def create_app(
             importer_service.attach_pool(pool)
             fleet_store.attach_pool(pool)
             solution_lead_store.attach_pool(pool)
+            if hasattr(ticket_provider, "attach_pool"):
+                ticket_provider.attach_pool(pool)  # type: ignore[attr-defined]
 
             try:
                 from onepam.routes.packs import load_persisted_sector_pack
@@ -389,6 +393,11 @@ def create_app(
             ("importer_service", importer_service.ensure_schema_and_load()),
             ("fleet_store", fleet_store.ensure_schema_and_load()),
             ("solution_lead_store", solution_lead_store.ensure_schema_and_load()),
+            *(
+                (("ticket_provider", ticket_provider.ensure_schema_and_seed()),)  # type: ignore[attr-defined]
+                if hasattr(ticket_provider, "ensure_schema_and_seed")
+                else ()
+            ),
         )
         for step_name, coro in startup_steps:
             try:
@@ -525,6 +534,7 @@ def create_app(
         kms_manager=kms_manager,
         fleet_store=fleet_store,
         solution_lead_store=solution_lead_store,
+        notification_service=notification_service,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
