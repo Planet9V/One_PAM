@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     from onepam.auth.store import AuthStore
     from onepam.auth.totp import ReplayGuardedTOTP
     from onepam.board.store import BoardStore
+    from onepam.concierge.orchestrator import ConciergeOrchestrator
+    from onepam.concierge.store import ConciergeStore
     from onepam.core.kms import KMSAutoUnsealManager
     from onepam.core.runtime_settings import RuntimeSettingsStore
     from onepam.core.telemetry import TelemetryShipper
@@ -105,6 +107,8 @@ class AirlockState:
     fleet_store: FleetStore | None = None
     solution_lead_store: SolutionLeadStore | None = None
     notification_service: NotificationService | None = None
+    concierge_store: ConciergeStore | None = None
+    concierge_orchestrator: ConciergeOrchestrator | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

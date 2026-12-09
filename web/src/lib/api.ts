@@ -2528,3 +2528,125 @@ export function fetchVendorShareSession(shareId: string): Promise<VendorShareSes
     `/api/backend/api/v1/single-use/shares/${encodeURIComponent(shareId)}/session`
   );
 }
+
+export type ConciergeSpecialistId =
+  | "field_concierge"
+  | "dispatch_coordinator"
+  | "policy_architect"
+  | "audit_investigator";
+
+export interface ConciergeSpecialistInfo {
+  id: ConciergeSpecialistId;
+  name: string;
+  subtitle: string;
+  focus_tools: string[];
+}
+
+export interface ConciergeStatus {
+  enabled: boolean;
+  provider: string;
+  model: string;
+  specialists: ConciergeSpecialistInfo[];
+}
+
+export interface ConciergeThread {
+  thread_id: string;
+  username: string;
+  role: string;
+  specialist: ConciergeSpecialistId;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConciergeMessage {
+  message_id: string;
+  thread_id: string;
+  sender: "user" | "assistant" | "system";
+  content: string;
+  tool_calls: Array<Record<string, unknown>>;
+  created_at: string;
+}
+
+export interface ConciergeAction {
+  action_id: string;
+  thread_id: string;
+  username: string;
+  specialist: ConciergeSpecialistId;
+  tool_name: string;
+  title: string;
+  summary: string;
+  args: Record<string, unknown>;
+  status: "pending_confirmation" | "executed" | "rejected" | "failed";
+  result: Record<string, unknown>;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface ConciergeThreadDetail {
+  thread: ConciergeThread;
+  messages: ConciergeMessage[];
+  actions: ConciergeAction[];
+}
+
+export interface ConciergeTurn {
+  thread: ConciergeThread;
+  user_message: ConciergeMessage;
+  assistant_message: ConciergeMessage;
+  proposed_actions: ConciergeAction[];
+}
+
+export function fetchConciergeStatus(): Promise<ConciergeStatus> {
+  return fetchWithRetry<ConciergeStatus>("/api/backend/api/v1/concierge/status");
+}
+
+export function fetchConciergeThreads(): Promise<ConciergeThread[]> {
+  return fetchWithRetry<ConciergeThread[]>("/api/backend/api/v1/concierge/threads");
+}
+
+export function fetchConciergeThreadDetail(threadId: string): Promise<ConciergeThreadDetail> {
+  return fetchWithRetry<ConciergeThreadDetail>(
+    `/api/backend/api/v1/concierge/threads/${encodeURIComponent(threadId)}`
+  );
+}
+
+export function createConciergeThread(payload: {
+  specialist: ConciergeSpecialistId;
+  title: string;
+}): Promise<ConciergeThread> {
+  return fetchWithRetry<ConciergeThread>("/api/backend/api/v1/concierge/threads", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteConciergeThread(threadId: string): Promise<{ deleted: boolean; thread_id: string }> {
+  return fetchWithRetry<{ deleted: boolean; thread_id: string }>(
+    `/api/backend/api/v1/concierge/threads/${encodeURIComponent(threadId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function sendConciergeMessage(threadId: string, content: string): Promise<ConciergeTurn> {
+  return fetchWithRetry<ConciergeTurn>(
+    `/api/backend/api/v1/concierge/threads/${encodeURIComponent(threadId)}/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }
+  );
+}
+
+export function confirmConciergeAction(actionId: string): Promise<ConciergeAction> {
+  return fetchWithRetry<ConciergeAction>(
+    `/api/backend/api/v1/concierge/actions/${encodeURIComponent(actionId)}/confirm`,
+    { method: "POST" }
+  );
+}
+
+export function rejectConciergeAction(actionId: string): Promise<ConciergeAction> {
+  return fetchWithRetry<ConciergeAction>(
+    `/api/backend/api/v1/concierge/actions/${encodeURIComponent(actionId)}/reject`,
+    { method: "POST" }
+  );
+}

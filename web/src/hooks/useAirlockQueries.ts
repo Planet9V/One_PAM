@@ -12,10 +12,13 @@ import {
   changeMyPassword,
   closeTicketApi,
   commitAssetImport,
+  ConciergeSpecialistId,
+  confirmConciergeAction,
   consumeSingleUseAccess,
   convertEdgeToJitApi,
   createAsset,
   createAssetNode,
+  createConciergeThread,
   createDbWireSession,
   createEdgeNode,
   createFleetNode,
@@ -30,6 +33,7 @@ import {
   deleteAssetNode,
   deleteBoardCardApi,
   deleteCaCert,
+  deleteConciergeThread,
   deleteEdgeNode,
   deleteFleetNode,
   deletePasskey,
@@ -58,6 +62,9 @@ import {
   fetchBoardBlueprint,
   fetchCaCerts,
   fetchCdtPublicKey,
+  fetchConciergeStatus,
+  fetchConciergeThreadDetail,
+  fetchConciergeThreads,
   fetchDbWireSessions,
   fetchEdgeNodes,
   fetchFipsStatus,
@@ -106,6 +113,7 @@ import {
   pollFleetNode,
   previewAssetImport,
   queryHistorianSql,
+  rejectConciergeAction,
   reindexSearch,
   resetBoardDefaultsApi,
   runKMSRoundtripTest,
@@ -120,6 +128,7 @@ import {
   ScimGroupUpsertPayload,
   searchAirlock,
   SearchScope,
+  sendConciergeMessage,
   sendTestNotificationEmailApi,
   setupStatus,
   SetupInitializePayload,
@@ -217,6 +226,9 @@ export const AIRLOCK_QUERY_KEYS = {
   tickets: ["airlock", "tickets"] as const,
   notificationDeliveries: ["airlock", "notification-deliveries"] as const,
   sessionAlerts: ["airlock", "session-alerts"] as const,
+  conciergeStatus: ["airlock", "concierge-status"] as const,
+  conciergeThreads: ["airlock", "concierge-threads"] as const,
+  conciergeThreadDetail: (threadId: string) => ["airlock", "concierge-thread", threadId] as const,
 };
 
 export function useHealthQuery() {
@@ -1402,5 +1414,98 @@ export function useSessionAlertsQuery() {
   return useQuery({
     queryKey: AIRLOCK_QUERY_KEYS.sessionAlerts,
     queryFn: fetchSessionAlertsApi,
+  });
+}
+
+export function useConciergeStatusQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.conciergeStatus,
+    queryFn: fetchConciergeStatus,
+  });
+}
+
+export function useConciergeThreadsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.conciergeThreads,
+    queryFn: fetchConciergeThreads,
+  });
+}
+
+export function useConciergeThreadDetailQuery(threadId: string) {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.conciergeThreadDetail(threadId),
+    queryFn: () => fetchConciergeThreadDetail(threadId),
+    enabled: Boolean(threadId),
+  });
+}
+
+export function useCreateConciergeThreadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { specialist: ConciergeSpecialistId; title: string }) =>
+      createConciergeThread(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.conciergeThreads });
+    },
+  });
+}
+
+export function useDeleteConciergeThreadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (threadId: string) => deleteConciergeThread(threadId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.conciergeThreads });
+    },
+  });
+}
+
+export function useSendConciergeMessageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ threadId, content }: { threadId: string; content: string }) =>
+      sendConciergeMessage(threadId, content),
+    onSuccess: async (_, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.conciergeThreads }),
+        queryClient.invalidateQueries({
+          queryKey: AIRLOCK_QUERY_KEYS.conciergeThreadDetail(variables.threadId),
+        }),
+      ]);
+    },
+  });
+}
+
+export function useConfirmConciergeActionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ actionId }: { actionId: string; threadId: string }) =>
+      confirmConciergeAction(actionId),
+    onSuccess: async (_, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: AIRLOCK_QUERY_KEYS.conciergeThreadDetail(variables.threadId),
+        }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.tickets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.workflows }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.policies }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.notificationDeliveries }),
+      ]);
+    },
+  });
+}
+
+export function useRejectConciergeActionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ actionId }: { actionId: string; threadId: string }) =>
+      rejectConciergeAction(actionId),
+    onSuccess: async (_, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: AIRLOCK_QUERY_KEYS.conciergeThreadDetail(variables.threadId),
+      });
+    },
   });
 }

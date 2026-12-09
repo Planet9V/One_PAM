@@ -24,6 +24,7 @@ from onepam.auth.ratelimit import LoginRateLimiter
 from onepam.auth.store import AuthStore
 from onepam.auth.totp import ReplayGuardedTOTP
 from onepam.board.store import BoardStore
+from onepam.concierge import ConciergeOrchestrator, ConciergeStore
 from onepam.core.config import AirlockSettings, get_settings
 from onepam.core.crypto import EnvelopeCrypto
 from onepam.core.errors import ControlPlaneStorageError
@@ -57,6 +58,7 @@ from onepam.routes import (
     auth_router,
     blueprint_router,
     board_router,
+    concierge_router,
     edge_router,
     fips_router,
     fleet_router,
@@ -259,6 +261,8 @@ def create_app(
         verify_ssl=cfg.verify_ssl,
     )
     solution_lead_store = SolutionLeadStore(strict_persistent=strict_persistent)
+    concierge_store = ConciergeStore()
+    concierge_orchestrator = ConciergeOrchestrator(concierge_store)
     native_ssh_gateway = NativeSSHGateway(
         host=cfg.native_ssh_gateway_host,
         port=cfg.native_ssh_gateway_port,
@@ -336,6 +340,7 @@ def create_app(
             importer_service.attach_pool(pool)
             fleet_store.attach_pool(pool)
             solution_lead_store.attach_pool(pool)
+            concierge_store.attach_pool(pool)
             if hasattr(ticket_provider, "attach_pool"):
                 ticket_provider.attach_pool(pool)  # type: ignore[attr-defined]
 
@@ -393,6 +398,7 @@ def create_app(
             ("importer_service", importer_service.ensure_schema_and_load()),
             ("fleet_store", fleet_store.ensure_schema_and_load()),
             ("solution_lead_store", solution_lead_store.ensure_schema_and_load()),
+            ("concierge_store", concierge_store.ensure_schema_and_load()),
             *(
                 (("ticket_provider", ticket_provider.ensure_schema_and_seed()),)  # type: ignore[attr-defined]
                 if hasattr(ticket_provider, "ensure_schema_and_seed")
@@ -535,6 +541,8 @@ def create_app(
         fleet_store=fleet_store,
         solution_lead_store=solution_lead_store,
         notification_service=notification_service,
+        concierge_store=concierge_store,
+        concierge_orchestrator=concierge_orchestrator,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -579,6 +587,7 @@ def create_app(
     app.include_router(fips_router)
     app.include_router(fleet_router)
     app.include_router(solutions_router)
+    app.include_router(concierge_router)
     configure_opentelemetry(app, cfg)
 
     return app

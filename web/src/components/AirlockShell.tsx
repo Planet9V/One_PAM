@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -31,6 +31,7 @@ import { AirlockLoginPage } from "@/components/AirlockLoginPage";
 import { ApprovalsLiveConsolePanel } from "@/components/ApprovalsLiveConsolePanel";
 import { AuditsExplorerPanel } from "@/components/AuditsExplorerPanel";
 import { ComplianceMcpPanel } from "@/components/ComplianceMcpPanel";
+import { ConciergeCommandCenter } from "@/components/ConciergeCommandCenter";
 import { FleetDashboardPanel } from "@/components/FleetDashboardPanel";
 import { IdentityAuthPanel } from "@/components/IdentityAuthPanel";
 import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
@@ -57,6 +58,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -70,6 +72,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
   useBoardBlueprintQuery,
+  useConciergeStatusQuery,
   useHealthQuery,
   useMetaQuery,
   useTopologyQuery,
@@ -319,6 +322,19 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
 
   const healthQuery = useHealthQuery();
   const metaQuery = useMetaQuery();
+  const conciergeStatusQuery = useConciergeStatusQuery();
+  const conciergeEnabled = conciergeStatusQuery.data?.enabled !== false;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setAssistantOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const health = healthQuery.data ?? null;
   const meta = metaQuery.data ?? null;
@@ -425,6 +441,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         return <AdminSettingsPanel />;
       case "admin-leads":
         return <AdminLeadsPanel />;
+      case "concierge":
+        return <ConciergeCommandCenter />;
       case "account":
         return <AccountSecurityPanel />;
       default:
@@ -653,7 +671,24 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         </main>
       </div>
 
-      <AiAssistantDrawer open={assistantOpen} onOpenChange={setAssistantOpen} />
+      {conciergeEnabled ? (
+        <Dialog open={assistantOpen} onOpenChange={setAssistantOpen}>
+          <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader className="flex flex-row items-center justify-between gap-2">
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="size-4 text-dutchOrange" />
+                Airlock Concierge Crew
+              </DialogTitle>
+              <Button asChild size="sm" variant="outline" onClick={() => setAssistantOpen(false)}>
+                <Link href="/concierge">Open Full Workspace</Link>
+              </Button>
+            </DialogHeader>
+            <ConciergeCommandCenter compact />
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <AiAssistantDrawer open={assistantOpen} onOpenChange={setAssistantOpen} />
+      )}
     </div>
   );
 }

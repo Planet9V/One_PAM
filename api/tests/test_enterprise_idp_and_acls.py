@@ -84,7 +84,7 @@ def test_six_policy_acl_engines_and_password_history() -> None:
             _ = ws.receive_json()
             ws.send_text("printenv")
             blocked = ws.receive_json()
-            assert "COMMAND FILTER ACL" in blocked["ansi"]
+            assert "COMMAND SAFETY" in blocked["ansi"]
             assert blocked["action"] == "STEP_UP"
 
         # OT-SCADA clipboard/file capabilities propagate to KoKo secret handoff

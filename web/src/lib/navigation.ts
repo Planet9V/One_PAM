@@ -23,6 +23,7 @@ export type AirlockSection =
   | "admin-identity"
   | "admin-settings"
   | "admin-leads"
+  | "concierge"
   | "account"
   | "sandbox";
 
@@ -162,7 +163,7 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/",
         labelKey: "tabOverview",
         iconName: "home",
-        matches: ["overview"],
+        matches: ["overview", "concierge"],
       },
       {
         id: "workspace",
@@ -245,6 +246,7 @@ const SECTION_PERMISSIONS: Record<AirlockSection, string[]> = {
   identity: ["auth:manage"],
   "admin-leads": ["assets:read"],
   "admin-settings": ["auth:manage"],
+  concierge: ["concierge:use"],
   account: [],
 };
 
@@ -439,6 +441,11 @@ export function getSectionHeading(activeSection: AirlockSection): {
       return {
         title: "Settings & System Health",
         description: "Configure AI providers, trusted certificates, encryption keys, and platform diagnostics.",
+      };
+    case "concierge":
+      return {
+        title: "Airlock Concierge Crew",
+        description: "Multi-session operational assistants that prepare work orders, access requests, vendor passes, and guardrails for your confirmation.",
       };
     case "account":
       return {

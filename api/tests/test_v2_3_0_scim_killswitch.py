@@ -123,14 +123,22 @@ def test_scim_v2_discovery_users_groups_and_instant_kill_switch() -> None:
 
         wf_list = client.get("/api/v1/workflows", headers=admin_hdrs).json()
         asset_list = client.get("/api/v1/assets", headers=admin_hdrs).json()
+        matched_wf = next(
+            (w for w in wf_list if w["zone"] in (asset_list[0]["zone"], "*")),
+            wf_list[0],
+        )
+        matched_asset = next(
+            (a for a in asset_list if matched_wf["zone"] in (a["zone"], "*")),
+            asset_list[0],
+        )
         jit_resp = client.post(
             "/api/v1/jit/requests",
             headers=admin_hdrs,
             json={
                 "requester": "j.smith",
-                "asset_id": asset_list[0]["id"],
-                "zone": asset_list[0]["zone"],
-                "workflow_id": wf_list[0]["id"],
+                "asset_id": matched_asset["id"],
+                "zone": matched_asset["zone"],
+                "workflow_id": matched_wf["id"],
                 "reason": "SCIM test maintenance window",
             },
         )

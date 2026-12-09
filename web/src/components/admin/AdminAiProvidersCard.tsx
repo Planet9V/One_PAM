@@ -71,6 +71,7 @@ export function AdminAiProvidersCard() {
   });
   const [llmModels, setLlmModels] = useState<string[]>([]);
   const [embedModels, setEmbedModels] = useState<string[]>([]);
+  const [conciergeEnabled, setConciergeEnabled] = useState<boolean>(true);
   const [llmTestResult, setLlmTestResult] = useState<AiTestResponse | null>(null);
   const [embedTestResult, setEmbedTestResult] = useState<AiTestResponse | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -106,6 +107,8 @@ export function AdminAiProvidersCard() {
       app_name: "",
       query_instruct: readAiStr(ai, "embed_query_instruct", ""),
     });
+    const rawConcierge = ai.ai_concierge_enabled;
+    setConciergeEnabled(rawConcierge === undefined ? true : Boolean(rawConcierge));
   }, [settingsQuery.data]);
 
   const activeLlmPreset = llmPresets.find((p) => p.id === llm.provider) ?? null;
@@ -201,6 +204,7 @@ export function AdminAiProvidersCard() {
       embed_extra_headers: embed.extra_headers,
       embed_query_instruct: embed.query_instruct,
       embed_timeout_seconds: embed.timeout_seconds,
+      ai_concierge_enabled: conciergeEnabled,
     };
     if (llm.api_key !== "***") payload.llm_api_key = llm.api_key;
     if (embed.api_key !== "***") payload.embed_api_key = embed.api_key;
@@ -249,6 +253,41 @@ export function AdminAiProvidersCard() {
           }}
         >
           <form onSubmit={handleSaveAi} className="flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-hairline bg-canvas p-3.5">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                  <span>Enable Airlock Concierge Crew (Agentic Mode)</span>
+                  <Badge variant={conciergeEnabled ? "success" : "default"}>
+                    {conciergeEnabled ? "Enabled" : "Disabled"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-secondary">
+                  Runs multi-thread specialists across OpenRouter, Ollama, vLLM, LM Studio, or offline fallback with human-confirmed actions.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-medium text-primary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={conciergeEnabled}
+                  onChange={async (e) => {
+                    const nextVal = e.target.checked;
+                    setConciergeEnabled(nextVal);
+                    try {
+                      await updateSettings.mutateAsync({ ai_concierge_enabled: nextVal });
+                      setSaveNotice(
+                        `Airlock Concierge Crew ${nextVal ? "enabled" : "disabled"} and hot-reloaded.`
+                      );
+                    } catch (err) {
+                      setSaveError(
+                        err instanceof Error ? err.message : "Failed to update Concierge toggle."
+                      );
+                    }
+                  }}
+                />
+                <span>{conciergeEnabled ? "Active" : "Off (Read-Only Fallback)"}</span>
+              </label>
+            </div>
+
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="flex flex-col gap-3 rounded-md border border-hairline bg-subtle p-4">
                 <div className="flex items-center justify-between gap-2">
