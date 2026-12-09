@@ -1,0 +1,21 @@
+# Eigenia Airlock — Public Automatic Let's Encrypt HTTPS/WSS Reverse Proxy
+# Copy this file to `docker/Caddyfile.public` before launching with `docker/docker-compose.public-demo.yml`:
+#   cp docker/Caddyfile.public.example docker/Caddyfile.public
+#
+# To serve multiple demo/training hostnames (e.g. demo.eigenia.nl and training.eigenia.nl),
+# separate them with commas on the site block header:
+#   demo.eigenia.nl, training.eigenia.nl {
+
+demo.eigenia.nl {
+	encode zstd gzip
+
+	@backend path /api/backend/* /ws/*
+	handle @backend {
+		uri strip_prefix /api/backend
+		reverse_proxy api:8600
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

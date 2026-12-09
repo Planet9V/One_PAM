@@ -1,0 +1,96 @@
+{
+  "project": "Eigenia Airlock (v2.6)",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/Planet9V/One_PAM.git",
+  "primary_languages": ["Python 3.14", "TypeScript"],
+  "comparison_languages": ["JavaScript", "Go"],
+  "items": [
+    {
+      "title": "Onboarding",
+      "name": "onboarding",
+      "prompt": "Start here to orient both principal engineers and new team members on Eigenia Airlock's core protocol-brokering invariant, codebase layout, and engineering gates.",
+      "children": [
+        {
+          "title": "Principal-Level Guide & Developer Handbook",
+          "name": "principal-developer-guide",
+          "prompt": "Cover core architectural invariants (api/src/onepam/core/factory.py:1, api/src/onepam/core/state.py:1), envelope cryptography (api/src/onepam/core/crypto.py:1), runtime settings (api/src/onepam/core/runtime_settings.py:1), and contributor CI checks (CONTRIBUTING.md:1).",
+          "children": []
+        },
+        {
+          "title": "Zero-to-Hero Codebase Map & Extension Recipes",
+          "name": "zero-to-hero-codebase-map",
+          "prompt": "Walk through api/src/onepam/* domain modules, web/src/app/* Next.js routes, web/src/lib/navigation.ts:1, OpenAPI codegen (scripts/generate_openapi_types.py:1), and Concierge tools (api/src/onepam/concierge/tools.py:1).",
+          "children": []
+        }
+      ]
+    },
+    {
+      "title": "Getting Started & Operations",
+      "name": "getting-started",
+      "prompt": "Introduce Eigenia Airlock v2.6, deployment to Jim's Home Lab, persona tutorials, and the 4-track training curriculum.",
+      "children": [
+        {
+          "title": "Introduction & v2.6 Platform Overview",
+          "name": "introduction-platform-overview",
+          "prompt": "Summarize OT safety motivation, v2.1->v2.6 capability evolution, and Apache-2.0 zero-copyleft guarantees (README.md:1, wiki/01-Introduction-and-Platform-Overview.md:1).",
+          "children": []
+        },
+        {
+          "title": "Install to Jim's Home Lab (RTX 5060 Ti / Static IP / Split DNS)",
+          "name": "install-jims-home-lab",
+          "prompt": "Provide copy-paste installation for Win11 WSL2 mirrored networking, port lockdown (docker/docker-compose.public-demo.yml:1, docker/Caddyfile.public.example:1), Railway/Home-Lab split DNS, local Ollama, Malcolm/CDT integration, and Pi 5 HA (INSTALL_JIMS_HOME_LAB.md:1).",
+          "children": []
+        },
+        {
+          "title": "Complete Site Map & Console Guide",
+          "name": "site-map-console-guide",
+          "prompt": "Document all 29 Next.js pages, 9 RBAC roles (web/src/lib/navigation.ts:30), multi-subdomain routing (web/src/lib/subdomainRouting.ts:1, web/src/proxy.ts:1), and 28 API route modules (api/src/onepam/routes/__init__.py:1).",
+          "children": []
+        },
+        {
+          "title": "Tutorials: Using Airlock by Persona",
+          "name": "tutorials-using-airlock",
+          "prompt": "Step-by-step operator, approver, vendor guest (/share), ticket desk (/tickets), workflow studio (/workflows), auditor (/audits), and AI concierge (/concierge) tutorials (wiki/05-Tutorials-Using-Airlock.md:1).",
+          "children": []
+        },
+        {
+          "title": "Implementation Guide (Airlock + Lab + Pi 5 HA)",
+          "name": "implementation-guide",
+          "prompt": "Cover deployment sizing, Docker Compose profiles (docker/docker-compose.yml:1, docker/docker-compose.lab.yml:1, docker/docker-compose.prod.yml:1, docker/docker-compose.ha.yml:1), Helm charts (deploy/helm/airlock/values.yaml:1), and ./scripts/airlock-lab.sh:1.",
+          "children": []
+        },
+        {
+          "title": "Role-Based Training Curriculum (4 Tracks)",
+          "name": "training-curriculum",
+          "prompt": "Define Executive, OT Controls Engineer/Vendor, Security/Approver/Auditor, and Admin/DevOps certification tracks using docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.md:1 and wiki/07-Training-Curriculum.md:1.",
+          "children": []
+        }
+      ]
+    },
+    {
+      "title": "Deep Dive: Architecture & Networks",
+      "name": "deep-dive-architecture",
+      "prompt": "Inspect system diagrams, ER schema, network topologies, gateways, AI governance, and sales/technical collateral.",
+      "children": [
+        {
+          "title": "System Architecture, ER & Session Sequence Diagrams",
+          "name": "system-architecture-diagrams",
+          "prompt": "Document control plane architecture, domain ER model across api/alembic/versions/0016_v2_6_0_tickets_email_concierge.py:1, and 4-stage JIT sequence across workflows, Email Bus (api/src/onepam/notifications/service.py:1), Sentinel, and gateways (wiki/03-System-Architecture-and-Diagrams.md:1).",
+          "children": []
+        },
+        {
+          "title": "Network Diagrams (Purdue OT, Split-DNS, SCADA Lab & HA)",
+          "name": "network-diagrams",
+          "prompt": "Document outbound airlock-edge (docker/docker-compose.edge.yml:1), Railway/Home-Lab split-DNS, private airlock_net virtual SCADA lab (docker/docker-compose.lab.yml:1), and 2-node HA Keepalived topology (wiki/04-Network-Diagrams-Airlock-and-Labs.md:1).",
+          "children": []
+        },
+        {
+          "title": "Brochures, Spec Sheets & Lab Evaluation PDFs",
+          "name": "brochures-and-spec-sheets",
+          "prompt": "Maintain 2-page technical spec (docs/product-sheet/Eigenia-Airlock-Product-Spec-Sheet.html:1), 4-page sales brochure (docs/product-sheet/Eigenia-Airlock-Executive-One-Pager.html:1), and lab evaluation PDFs via Playwright generators.",
+          "children": []
+        }
+      ]
+    }
+  ]
+}

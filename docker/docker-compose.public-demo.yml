@@ -1,0 +1,52 @@
+# Eigenia Airlock — Hardened Public Demo / Home-Lab Exposure Overlay
+# Purpose:
+#   Locks down the workstation host so ONLY Caddy TLS/ACME ports (80 and 443)
+#   are exposed externally, mimicking production Airlock exposure identically.
+#   All internal services (PostgreSQL 18, Valkey, FastAPI, Next.js) and ALL
+#   Virtual SCADA Lab targets (RTAC SSH, Serial, Historian, Modbus, DNP3, OPC-UA,
+#   IEC 61850, and raw HMIs) stay strictly inside the private `airlock_net` bridge.
+#
+# Prerequisites:
+#   1. Copy docker/Caddyfile.public.example -> docker/Caddyfile.public and set your domain(s).
+#   2. Set AIRLOCK_PUBLIC_URL=https://demo.eigenia.nl (and ALLOWED_HOSTS / CORS_ORIGINS) in docker/.env.
+#
+# Launch Core + Virtual SCADA Lab + Hardened Caddy HTTPS:
+#   docker compose \
+#     -f docker/docker-compose.yml \
+#     -f docker/docker-compose.lab.yml \
+#     -f docker/docker-compose.public-demo.yml \
+#     --profile tls --profile ops --env-file docker/.env up -d --build
+#
+# Optional: Add `--profile gateway` ONLY if you intentionally opened TCP 2224 on your
+# firewall for audited native `ssh` CLI demos (users still go through Airlock's SSH gateway,
+# never direct to the substation RTAC).
+
+services:
+  api:
+    ports: !reset []
+
+  web:
+    ports: !reset []
+
+  lab-substation-rtac:
+    ports: !reset []
+
+  lab-serial-relay:
+    ports: !reset []
+
+  lab-historian-pg:
+    ports: !reset []
+
+  lab-hmi-portal:
+    ports: !reset []
+
+  lab-coop-plc:
+    ports: !reset []
+
+  caddy:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes: !override
+      - ./Caddyfile.public:/etc/caddy/Caddyfile:ro
+      - airlock_caddy_data:/data

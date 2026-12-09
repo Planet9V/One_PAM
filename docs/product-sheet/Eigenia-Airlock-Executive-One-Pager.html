@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8" />
-  <title>Eigenia Airlock v2.4: AI-Guarded OT Privileged Access Platform</title>
+  <title>Eigenia Airlock v2.6: AI-Guarded OT Privileged Access Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet"
@@ -688,7 +688,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">AI-GUARDED OT PRIVILEGED ACCESS PLATFORM · v2.4</div>
+      <div class="topbar-sub">AI-GUARDED OT PRIVILEGED ACCESS PLATFORM · v2.6</div>
     </header>
 
     <div class="content">
@@ -696,9 +696,9 @@
       <h1>Control every privileged session. Protect OT without risking downtime.</h1>
       <p class="lede">
         Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access across electric
-        cooperatives, manufacturing plants, and water utilities. Deployed fully on-premise or inside
-        your dedicated customer cloud, it unifies ephemeral credentials, access-path isolation, and
-        OT-safe AI guardrails in a slim, easily audited control plane.
+        cooperatives, manufacturing plants, and water utilities. Deployed on-premise, on ARM64 Pi 5 clusters,
+        or in dedicated private clouds, it unifies plain-language operator workflows, built-in ticketing,
+        brokered gateways, and physical-safe AI guardrails under Apache-2.0 sovereignty.
       </p>
 
       <h2 class="sec">Four layers of protection around your OT &amp; IT assets</h2>
@@ -732,25 +732,25 @@
           <div class="lcard">
             <div class="lnum">2</div>
             <div>
-              <h4>Access-Path Mapping &amp; 4-Eyes JIT Workflows</h4>
-              <p>Calculates minimum intervention choke points across users, roles, and assets while requiring
-                Passkey/TOTP MFA and ITSM ticket approval before elevation.</p>
+              <h4>Visual 4-Stage Workflows, Ticketing &amp; Email</h4>
+              <p>Built-in Ticket Desk, 4-stage visual workflow studio, blast-radius graph, and automated
+                SMTP/Resend/SendGrid notifications with Passkey/TOTP MFA before elevation.</p>
             </div>
           </div>
           <div class="lcard">
             <div class="lnum">3</div>
             <div>
-              <h4>Active 3-Tier AI Sentinel with De-Obfuscation</h4>
-              <p>Decodes concealed commands in real time, inspecting shell, serial and AI agent commands, and historian
-                queries, before they run.</p>
+              <h4>Active 3-Tier Sentinel &amp; Toggleable Concierge AI</h4>
+              <p>Decodes concealed commands across shell, serial, Historian &amp; Layer-7 OT protocols while
+                providing confirm-before-write Concierge assistance when enabled.</p>
             </div>
           </div>
           <div class="lcard">
             <div class="lnum">4</div>
             <div>
-              <h4>OT-Safe Soft Exits &amp; Native Protocol Brokers</h4>
-              <p>Replaces blind connection kills with Dual Warnings and Step-Up Freeze across SSH, SFTP, serial
-                consoles, browser RDP/VNC, HTTPS web portals, and SQL historians.</p>
+              <h4>OT Soft-Exits, Guest Airlock &amp; Protocol Brokers</h4>
+              <p>Dual Warnings and Step-Up Freeze across SSH/SFTP, RDP/VNC, Serial, HTTPS portals, Modbus/DNP3/OPC-UA/IEC 61850,
+                and single-use Vendor Airlock links.</p>
             </div>
           </div>
         </div>
@@ -758,20 +758,20 @@
 
       <div class="contrast-two">
         <div class="dark-box">
-          <h3>Why Eigenia Airlock v2.4</h3>
+          <h3>Why Eigenia Airlock v2.6</h3>
           <ul class="bullets">
-            <li><strong>Zero inbound firewall ports (airlock-edge).</strong> Outbound TLS/443 substation tunnels proxy
-              SSH, RDP, Serial, HTTPS &amp; DBs safely.</li>
+            <li><strong>Operator-first UX &amp; Ticket Desk.</strong> Role-tailored workspace, visual 4-stage workflows,
+              and Email Bus eliminate infrastructure jargon.</li>
+            <li><strong>Zero inbound firewall ports (airlock-edge).</strong> Outbound TLS/443 substation tunnels plus
+              Layer-7 Modbus/DNP3/OPC-UA/IEC 61850 proxying.</li>
             <li><strong>Zero OT bricking risk.</strong> Dual warnings and Step-Up Freeze stop unsafe actions without
               dropping live PLC or relay links.</li>
             <li><strong>Passive OT sync &amp; SCIM kill-switch.</strong> Auto-imports Claroty/Dragos/Nozomi/CMDB
               assets and revokes offboarded sessions sub-second.</li>
-            <li><strong>FIPS 140-3, AV/CDR &amp; DB wire proxy.</strong> Optional PBKDF2/KAT mode, ClamAV/ICAP SFTP
-              scans, and live PG/MSSQL wire filtering.</li>
-            <li><strong>Kubernetes Helm, Air-Gap &amp; Fleet Ops.</strong> Signed offline SLSA bundles, 30s 2-node HA,
-              and 10-50 site G&amp;T Co-op Fleet visibility.</li>
-            <li><strong>Provider-agnostic AI Sentinel.</strong> Run Ollama, vLLM, OpenRouter, OpenAI, Anthropic, or
-              Gemini models with OAuth 2.1 governance.</li>
+            <li><strong>Helm, Air-Gap, FIPS &amp; ARM64 Pi 5 HA.</strong> Signed SLSA bundles, 30s 2-node HA,
+              Co-op SCADA Lab, and 10–50 site Fleet visibility.</li>
+            <li><strong>Toggleable AI &amp; Local/Cloud Models.</strong> Run Ollama/vLLM or OpenRouter/Anthropic/Gemini
+              with strict human confirmation gates.</li>
           </ul>
         </div>
         <div class="light-box">
@@ -779,11 +779,12 @@
           <ul class="bullets">
             <li><strong>Prevents costly OT outages.</strong> Intercepts destructive or misrouted commands before a
               substation feeder trips or a production line halts.</li>
-            <li><strong>Rapid deployment &amp; low TCO.</strong> No appliance hardware and no per-seat fees.</li>
-            <li><strong>Accelerates regulatory audits.</strong> Ties every vendor session to approved change tickets,
-              downloadable <code>.cast</code>/<code>.guac</code> replays, and framework reports.</li>
-            <li><strong>Enterprise integration without restarts.</strong> Configure Splunk, Elastic, Sentinel, Chronicle,
-              ServiceNow, Jira, Notion, and GitHub live from the console.</li>
+            <li><strong>Rapid deployment &amp; low TCO.</strong> No proprietary appliance lock-in and no per-seat fees;
+              includes turnkey Electric Co-op SCADA Lab.</li>
+            <li><strong>Accelerates regulatory audits.</strong> Ties every vendor session to Ticket Desk work orders,
+              <code>.cast</code>/<code>.guac</code> replays, and compliance reports.</li>
+            <li><strong>Turnkey messaging &amp; SIEM without restarts.</strong> Live Email Bus, Splunk, Elastic,
+              Sentinel, ServiceNow, Jira, and CDT provenance.</li>
             <li><strong>Built for 2:00 AM accountability.</strong> Pairs full sovereign customer control with dedicated
               Eigenia operational engineering support.</li>
           </ul>
@@ -807,7 +808,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">CONNECTIONS, PROTOCOLS &amp; MULTIFACTOR IDENTITY · v2.4</div>
+      <div class="topbar-sub">CONNECTIONS, PROTOCOLS &amp; MULTIFACTOR IDENTITY · v2.6</div>
     </header>
 
     <div class="content">
@@ -847,14 +848,14 @@
         <div>
           <div class="col-hdr">On-Premise Control Plane</div>
           <div class="center-tower">
-            <h4>Eigenia Airlock v2.4</h4>
-            <div class="sub">Single-tenant control plane · Helm, Air-Gap or Edge</div>
+            <h4>Eigenia Airlock v2.6</h4>
+            <div class="sub">Single-tenant control plane · Helm, Air-Gap, Pi 5 HA or Edge</div>
             <div class="tower-item">Outbound airlock-edge TLS/443 (Zero Inbound)</div>
             <div class="tower-item">Native SSH-2, SFTP (ClamAV/ICAP AV/CDR)</div>
-            <div class="tower-item">HTML5 RDP/VNC Vault Injection &amp; Serial Bridge</div>
-            <div class="tower-item">Native PG/MSSQL Wire &amp; Historian SQL Proxy</div>
-            <div class="tower-item">SCIM 2.0 Kill-Switch &amp; FIPS 140-3 Profile</div>
-            <div class="tower-item">Provider-Agnostic AI Sentinel &amp; Fleet View</div>
+            <div class="tower-item">Layer-7 Modbus, DNP3, OPC-UA &amp; IEC 61850</div>
+            <div class="tower-item">Ticket Desk, 4-Stage Workflows &amp; Email Bus</div>
+            <div class="tower-item">HTML5 RDP/VNC, Serial &amp; PG/MSSQL Wire Proxy</div>
+            <div class="tower-item">Toggleable Concierge AI, SCIM &amp; Fleet View</div>
           </div>
         </div>
 
@@ -920,10 +921,10 @@
             <td>Protocol-native wire error blocks, row caps, column masking &amp; audit query hashes</td>
           </tr>
           <tr>
-            <td><strong>AI agents</strong></td>
-            <td>Persisted OAuth 2.1 tokens for automated tools</td>
-            <td>Operational AI copilots and scripts</td>
-            <td>Short-lived scoped tokens, prompt-injection scanning, and multi-step kill-chain monitoring</td>
+            <td><strong>Layer-7 OT &amp; AI</strong></td>
+            <td>Modbus/DNP3/OPC-UA/IEC 61850 proxy &amp; OAuth 2.1 AI governance</td>
+            <td>Substation PLCs, grid physics relays &amp; AI copilots</td>
+            <td>Function-code inspection, read-only guards, prompt-injection &amp; sequence locks</td>
           </tr>
         </tbody>
       </table>
@@ -969,7 +970,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">MODULAR SINGLE-TENANT SECTOR PACKS · v2.4</div>
+      <div class="topbar-sub">MODULAR SINGLE-TENANT SECTOR PACKS · v2.6</div>
     </header>
 
     <div class="content">
@@ -1062,18 +1063,17 @@
           <ul class="bullets">
             <li><strong>No unused services running.</strong> Persisted Sector Packs ensure only your facility's
               gateways, zones, and security policies run on the network.</li>
-            <li><strong>Complete hierarchical asset admin.</strong> Manage <code>ltree</code> zones, OT device targets,
-              CA certificate upload, and all 6 ACL engines directly in the browser.</li>
+            <li><strong>Visual 4-stage workflows &amp; Ticket Desk.</strong> Design approvals, manage <code>ltree</code> zones,
+              Email Bus &amp; 6 ACL engines directly in the browser.</li>
             <li><strong>Validated before exposure.</strong> Every pack is schema-checked when it loads.</li>
           </ul>
         </div>
         <div class="light-box" style="padding: 11px 14px;">
           <h3 style="font-size: 9.5pt; margin-bottom: 5px;">Agile Rollout &amp; Site Sovereignty</h3>
           <ul class="bullets">
-            <li><strong>First-run setup &amp; onboarding.</strong> Sector Pack templates launch with real plant terminology on day one.</li>
-            <li><strong>Single-tenant isolation.</strong> Each cooperative, plant, or utility owns its dedicated
-              enclave, either on-premise or in its own cloud account.</li>
-            <li><strong>Expandable across sites &amp; Fleet Ops.</strong> Monitor 10-50 sites from the G&amp;T Co-op / MSSP Fleet dashboard and ingest Claroty/Dragos/Nozomi/CMDB inventory in minutes.</li>
+            <li><strong>Turnkey Co-op SCADA Lab &amp; Setup Wizard.</strong> Launch real grid physics (Modbus/DNP3/OPC-UA/IEC 61850) on day one for training or demos.</li>
+            <li><strong>Single-tenant isolation.</strong> Own your enclave on Linux servers, RTX workstations, or ARM64 Raspberry Pi 5 HA clusters.</li>
+            <li><strong>Expandable across sites &amp; Fleet Ops.</strong> Monitor 10–50 sites in <code>/fleet</code> and ingest Claroty/Dragos/Nozomi/CMDB inventory in minutes.</li>
           </ul>
         </div>
       </div>
@@ -1095,7 +1095,7 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">AUDIT &amp; PROVE RESILIENCE · SAFETY, SIEM, CDT &amp; HA · v2.4</div>
+      <div class="topbar-sub">AUDIT &amp; PROVE RESILIENCE · SAFETY, SIEM, CDT &amp; HA · v2.6</div>
     </header>
 
     <div class="content">
@@ -1178,10 +1178,10 @@
             evidence to the <strong>Eigenia Cyber Digital Twin (CDT)</strong> online or air-gapped.</p>
         </div>
         <div class="cap-card">
-          <div class="kicker">ITSM + OT BREAK-GLASS</div>
-          <h4>Ticketing &amp; WAN Resilience</h4>
-          <p>Reconciles access grants with <strong>ServiceNow</strong>, <strong>Jira</strong>, <strong>Notion</strong>,
-            <strong>GitHub</strong>, or built-in tickets, with full-audit OT break-glass continuity if WAN drops.
+          <div class="kicker">TICKETS, EMAIL &amp; GUEST AIRLOCK</div>
+          <h4>Zero-VPN Vendor Orchestration</h4>
+          <p>Native <strong>Ticket Desk</strong>, <strong>SMTP/Resend/SendGrid Email Bus</strong>, ServiceNow/Jira/GitHub
+            sync, plus single-use Vendor Airlock &amp; OT break-glass continuity.
           </p>
         </div>
       </div>

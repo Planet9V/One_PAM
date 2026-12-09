@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Eigenia Airlock v2.2.0 Lab Evaluation Guide</title>
+  <title>Eigenia Airlock v2.6 Lab Evaluation Guide</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -334,22 +334,22 @@
   <section class="page">
     <header class="topbar">
       <div class="brand">EIGENIA AIRLOCK</div>
-      <div class="topbar-sub">V2.2.0 · 60-MINUTE OT &amp; CISO LAB EVALUATION GUIDE</div>
+      <div class="topbar-sub">V2.6 · 60-MINUTE OT &amp; CISO LAB EVALUATION GUIDE</div>
     </header>
 
     <div class="content">
       <p class="eyebrow">HANDS-ON TECHNICAL EVALUATION PROTOCOL</p>
-      <h1>Evaluate Eigenia Airlock v2.2 in 60 minutes on one lab VM.</h1>
+      <h1>Evaluate Eigenia Airlock v2.6 in 60 minutes on one lab host.</h1>
       <p class="lede">
-        Ten timed scenarios test Airlock v2.2.0 (tag <code>v2.2.0</code>, commit <code>d142968</code>) end to end: sign-in with MFA and real role checks,
-        targets registered in the new admin console, the native SSH gateway with a raw terminal and session recording, the Sentinel soft exit and live
-        authorizer console, serial, historian SQL and HTTPS proxies, per-account password rotation, signed evidence and a database failover drill.
+        Ten timed scenarios test Airlock v2.6 end to end: MFA &amp; role checks, Ticket Desk &amp; 4-stage workflows,
+        native SSH/SFTP &amp; Layer-7 Co-op SCADA PLC simulators, Sentinel soft exit &amp; live authorizer console,
+        serial, historian SQL &amp; HTTPS proxies, rotation, signed evidence, toggleable Concierge AI, and failover.
       </p>
 
       <div class="kpi-row">
         <div class="kpi">
           <div class="val">16 GB RAM</div>
-          <div class="lbl">Lab VM guidance (4 vCPU, 100 GB)</div>
+          <div class="lbl">Workstation / Linux VM (or Pi 5 HA)</div>
         </div>
         <div class="kpi">
           <div class="val">10 Scenarios</div>
@@ -357,18 +357,18 @@
         </div>
         <div class="kpi">
           <div class="val">0 copyleft</div>
-          <div class="lbl">CycloneDX 1.6 gate: 54 components</div>
+          <div class="lbl">CycloneDX 1.6 Apache-2.0 SBOM gate</div>
         </div>
         <div class="kpi">
-          <div class="val">4 simulators</div>
-          <div class="lbl">No production asset is touched</div>
+          <div class="val">6 lab services</div>
+          <div class="lbl">RTAC, PLC/HMI, Relay, Historian, Gen</div>
         </div>
       </div>
 
       <div class="fig">
-        <svg viewBox="0 0 740 142" style="aspect-ratio: 740 / 142;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Eigenia Airlock v2.2.0 lab topology">
+        <svg viewBox="0 0 740 142" style="aspect-ratio: 740 / 142;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Eigenia Airlock v2.6 lab topology">
           <rect x="0" y="0" width="740" height="142" fill="#fbf8f3" />
-          <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="6.9" font-weight="700" fill="#141210">LAB TOPOLOGY · docker-compose.yml + docker-compose.lab.yml · --profile gateway --profile ops</text>
+          <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="6.9" font-weight="700" fill="#141210">LAB TOPOLOGY · docker-compose.yml + docker-compose.lab.yml (+ public-demo.yml for TLS :443 only)</text>
 
           <rect x="8" y="24" width="138" height="104" rx="3" fill="#ffffff" stroke="#d9cfc0" stroke-width="1.2" />
           <text x="77" y="40" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.6" font-weight="700" fill="#e85a0c">EVALUATOR</text>
@@ -426,7 +426,7 @@
           <tr><td><strong>Lab RTAC</strong></td><td><code>lab-substation-rtac</code></td><td><code>2225</code></td><td>OpenSSH target (<code>airlock-ops</code>, lab password <code>DemoTarget!2026</code>) for PTY, SFTP and rotation</td></tr>
           <tr><td><strong>Lab serial relay</strong></td><td><code>lab-serial-relay</code></td><td><code>2217</code></td><td>Telnet RFC 2217 relay simulator: <code>ID</code>, <code>STA</code>, <code>SETTINGS</code>, <code>TRIP</code></td></tr>
           <tr><td><strong>Lab historian</strong></td><td><code>lab-historian-pg</code></td><td><code>5439</code></td><td>10,000 <code>substation_tags</code> rows and <code>operator_sessions</code> with token columns</td></tr>
-          <tr><td><strong>Lab HMI</strong></td><td><code>lab-hmi-portal</code></td><td><code>8088</code></td><td><code>GET /api/status</code> and <code>POST /api/setpoint</code> for the read-only test</td></tr>
+          <tr><td><strong>Lab HMI &amp; PLC</strong></td><td><code>lab-hmi-portal</code> / <code>lab-coop-plc</code></td><td><code>8088</code> / <code>8089</code></td><td>HTTP HMI + Co-op 60 Hz PLC (Modbus <code>5020</code>, DNP3 <code>20000</code>, OPC-UA <code>4840</code>, IEC 61850 <code>10200</code>)</td></tr>
         </tbody>
       </table>
 
@@ -452,7 +452,7 @@
 
     <footer class="cta">
       <div class="cta-left">
-        <strong>Eigenia Airlock v2.2.0 · Lab Evaluation Guide</strong>
+        <strong>Eigenia Airlock v2.6 · Lab Evaluation Guide</strong>
         <span>Single-tenant, Apache-2.0, runs inside your own network.</span>
       </div>
       <div class="cta-right">
@@ -481,7 +481,7 @@
         <pre class="cmd">python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --output /tmp/airlock-sbom.json --check
 docker compose -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env --profile gateway --profile ops up -d --build
 curl -fsS $AL/api/health; curl -fsS $AL/api/v1/setup/status; api $AL/api/v1/admin/diagnostics</pre>
-        <div class="pass-line"><strong>Pass:</strong> <code>54 components, 0 violations</code>; health <code>ok</code>; diagnostics show <code>version: "2.2.0"</code> and an SSH host fingerprint. <code>setup_complete</code> is <code>true</code> because the bootstrap admin is seeded on start, so the <code>/setup</code> wizard is not part of this lab.</div>
+        <div class="pass-line"><strong>Pass:</strong> <code>0 violations</code>; health <code>ok</code>; diagnostics report the active release version and SSH host fingerprint. Toggle lab anytime via <code>./scripts/airlock-lab.sh enable|disable</code>.</div>
       </div>
 
       <div class="sc-card">
@@ -533,7 +533,7 @@ api $AL/api/v1/storage/files | jq -r '.[].object_key' | grep '\.cast$'   # then 
 
     <footer class="cta">
       <div class="cta-left">
-        <strong>Eigenia Airlock v2.2.0 · Lab Evaluation Guide</strong>
+        <strong>Eigenia Airlock v2.6 · Lab Evaluation Guide</strong>
         <span>Targets registered in the browser; the command line works the way engineers expect.</span>
       </div>
       <div class="cta-right">
@@ -607,7 +607,7 @@ bash scripts/verify_ha_failover_drill.sh &amp;&amp; bash scripts/reset_demo_scen
 
     <footer class="cta">
       <div class="cta-left">
-        <strong>Eigenia Airlock v2.2.0 · Lab Evaluation Guide</strong>
+        <strong>Eigenia Airlock v2.6 · Lab Evaluation Guide</strong>
         <span>Freeze instead of drop, read-only by default, and evidence you can verify.</span>
       </div>
       <div class="cta-right">
@@ -643,7 +643,7 @@ bash scripts/verify_ha_failover_drill.sh &amp;&amp; bash scripts/reset_demo_scen
           </tr>
         </thead>
         <tbody>
-          <tr><td><strong>01</strong></td><td><strong>Deploy, SBOM, health, diagnostics</strong></td><td>6m</td><td>Gate <code>0 violations</code>; <code>/api/health</code> ok; <code>/api/v1/admin/diagnostics</code> shows <code>2.2.0</code></td><td class="chk">[ ] PASS  [ ] FAIL</td></tr>
+          <tr><td><strong>01</strong></td><td><strong>Deploy, SBOM, health, diagnostics</strong></td><td>6m</td><td>Gate <code>0 violations</code>; <code>/api/health</code> ok; diagnostics &amp; lab status green</td><td class="chk">[ ] PASS  [ ] FAIL</td></tr>
           <tr><td><strong>02</strong></td><td><strong>Identity, MFA, roles</strong></td><td>6m</td><td>ReadOnly <code>403</code>; TOTP replay <code>401</code>; user create, update and MFA reset audited</td><td class="chk">[ ] PASS  [ ] FAIL</td></tr>
           <tr><td><strong>03</strong></td><td><strong>Sector packs</strong></td><td>4m</td><td>Four packs switch with <code>200</code>; <code>SECTOR_PACK_ACTIVATED</code> audited</td><td class="chk">[ ] PASS  [ ] FAIL</td></tr>
           <tr><td><strong>04</strong></td><td><strong>Register lab targets (admin console)</strong></td><td>8m</td><td>Four assets and vaulted accounts; RTAC host key pinned; no secret shown</td><td class="chk">[ ] PASS  [ ] FAIL</td></tr>
@@ -660,9 +660,9 @@ bash scripts/verify_ha_failover_drill.sh &amp;&amp; bash scripts/reset_demo_scen
         <div class="light-box">
           <h3>Optional add-ons (not scored)</h3>
           <ul class="bullets">
-            <li><strong>Browser RDP/VNC:</strong> bring a Windows or xrdp host, register it with a vaulted account, start <code>--profile rdp</code>, connect from <code>/workspace</code>: password never shown, clipboard and file rules applied, <code>.guac</code> downloads.</li>
-            <li><strong>CA certificate store:</strong> upload a PEM at <code>/admin/settings</code>. In v2.2.0 it is stored and listed; outbound TLS does not use it yet.</li>
-            <li><strong>No-restart settings:</strong> change a SIEM endpoint at <code>/admin/settings</code>; the response lists <code>siem</code> as reloaded.</li>
+            <li><strong>Tickets, Workflows, Email &amp; Guest Airlock:</strong> Create a Ticket Desk item (<code>/tickets</code>), test a 4-stage workflow, send a Test Email in <code>/admin/settings</code>, and share <code>/share/&lt;id&gt;</code>.</li>
+            <li><strong>Toggleable Concierge AI &amp; L7 OT Proxy:</strong> Query Ollama/OpenRouter via <code>/concierge</code> with human confirmation, and inspect live <code>lab-coop-plc</code> Modbus/DNP3 telemetry in <code>/gateways</code>.</li>
+            <li><strong>Browser RDP/VNC:</strong> Register a Windows/xrdp target with <code>--profile rdp</code> and download its verified <code>.guac</code> replay.</li>
           </ul>
         </div>
         <div class="dark-box">

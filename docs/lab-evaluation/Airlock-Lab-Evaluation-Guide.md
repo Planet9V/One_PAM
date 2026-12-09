@@ -1,10 +1,10 @@
-# Eigenia Airlock v2.2.0: Hands-On OT and CISO Lab Evaluation Guide (60 minutes)
+# Eigenia Airlock v2.6: Hands-On OT and CISO Lab Evaluation Guide (60 minutes)
 
 **For:** OT controls engineers, substation automation engineers, CISOs, security architects, partner integrators
 **Duration:** 60 minutes, 10 timed scenarios and a pass/fail scorecard
-**Release:** Eigenia Airlock v2.2.0 (tag `v2.2.0`, commit `d142968`), Apache-2.0, no GPLv3, AGPL or SSPL components
+**Release:** Eigenia Airlock v2.6 (Apache-2.0, zero GPLv3, AGPL, or SSPL components)
 
-What changed from the v2.1.0 guide: targets are now registered in the v2.2 admin console instead of relying on the sector pack's example addresses; sign-in is enforced so the role checks are real; the native SSH gateway runs on its own profile (port 2224); the SSH scenario covers the v2.2 raw terminal, `.cast` recording and SFTP pass-through; the live authorizer console, per-account rotation, recording downloads and diagnostics are exercised. Browser RDP/VNC is an optional add-on because the lab kit has no Windows or VNC target.
+What changed in **v2.6** from earlier releases: the lab overlay (`docker/docker-compose.lab.yml`) now includes **`lab-coop-plc`** (real 60 Hz 69kV/13.8kV grid physics exposing **Modbus TCP `5020`**, **DNP3 `20000`**, **OPC-UA `4840`**, **IEC 61850 `10200`**, and an SVG SCADA HMI on `8089`) and **`lab-traffic-gen`** (auto-registers assets & generates live OT/Sentinel telemetry), toggleable anytime via `./scripts/airlock-lab.sh`. The console adds a Role-First Workspace (`/workspace`), persistent **Ticket Desk** (`/tickets`), **4-Stage Visual Workflow Studio** (`/workflows`), **Zero-Dep Email Bus**, single-use **Guest Vendor Airlock** (`/share/[shareId]`), and toggleable **Airlock Concierge AI** (`/concierge`).
 
 ---
 
@@ -13,29 +13,33 @@ What changed from the v2.1.0 guide: targets are now registered in the v2.2 admin
 One Linux VM (4 vCPU, 16 GB RAM, 100 GB SSD; sizing guidance for the lab, not a measured minimum) runs the control plane (`docker/docker-compose.yml`) with the simulator overlay (`docker/docker-compose.lab.yml`). No production asset is touched.
 
 ```text
-  Evaluator browser and CLI ──► Eigenia Airlock control plane (one VM)
-                                ├── Web console :4600 · API :8600
+  Evaluator browser and CLI ──► Eigenia Airlock control plane (Win11/WSL2, Linux, or Pi 5)
+                                ├── Web console :4600 · API :8600 · Caddy TLS :443
                                 ├── Native SSH/SFTP gateway :2224 (--profile gateway)
-                                ├── Rotator and embedder workers (--profile ops)
-                                └── PostgreSQL 18 (pgvector, ltree) · Valkey 8 · Sentinel
+                                ├── Layer-7 OT Proxy (Modbus/DNP3/OPC-UA/IEC 61850) & Email Bus
+                                └── PostgreSQL 18 (pgvector, ltree) · Valkey 8 · Sentinel & Concierge AI
                                           │
-      ┌───────────────────────────┬───────┴──────────────────┬──────────────────────┐
-      ▼                           ▼                          ▼                      ▼
- lab-substation-rtac        lab-serial-relay           lab-historian-pg        lab-hmi-portal
- OpenSSH :2225 (2222 in)    RFC 2217 relay :2217       PG18, 10k tags :5439    HTTP HMI :8088 (8080 in)
+      ┌───────────────────────┬───────────┴──────────────┬──────────────────────┬────────────────────┐
+      ▼                       ▼                          ▼                      ▼                    ▼
+ lab-substation-rtac     lab-serial-relay           lab-historian-pg       lab-hmi-portal       lab-coop-plc (+ traffic-gen)
+ OpenSSH :2225           RFC 2217 relay :2217       PG18, 10k tags :5439   HTTP HMI :8088       SVG HMI :8089 · Modbus :5020 · DNP3 :20000
 ```
 
-### Port map
+> **Hardened Public Demo Mode:** When exposing a lab publicly (e.g., `demo.eigenia.nl`), layer [`docker/docker-compose.public-demo.yml`](../../docker/docker-compose.public-demo.yml) so **only ports `80` and `443` on Caddy** are open externally and all raw lab ports stay private inside `airlock_net`.
 
-| Service | Container | Host port | Purpose |
+### Port map (Local Dev Overlay)
+
+| Service | Container | Local Dev Port | Purpose |
 | :--- | :--- | :--- | :--- |
-| Web console | `onepam-web` | `4600` | `/`, `/workspace`, `/approvals`, `/audits`, `/account`, `/admin/*`, `/setup` |
+| Web console | `onepam-web` | `4600` | `/`, `/workspace`, `/tickets`, `/workflows`, `/approvals`, `/concierge`, `/audits`, `/admin/*` |
 | Control plane API | `onepam-api` | `8600` | REST `/api/v1/*`, WebSockets `/ws/terminal/*`, `/ws/serial/*`, `/ws/rdp/*` |
 | Native SSH/SFTP gateway | `onepam-ssh-gateway` | `2224` | `--profile gateway`. Port `2222` is published only by `docker-compose.prod.yml` |
 | Lab RTAC | `lab-substation-rtac` | `2225` | OpenSSH target, user `airlock-ops`, lab password `DemoTarget!2026` |
 | Lab serial relay | `lab-serial-relay` | `2217` | Telnet RFC 2217 relay simulator (`ID`, `STA`, `STATUS`, `SETTINGS`, `TRIP`) |
 | Lab historian | `lab-historian-pg` | `5439` | `substation_tags` (10,000 rows) and `operator_sessions` |
 | Lab HMI | `lab-hmi-portal` | `8088` | `GET /api/status`, `POST /api/setpoint` |
+| Lab Co-op PLC | `lab-coop-plc` | `8089`, `5020`, `20000`, `4840`, `10200` | Real 60 Hz substation HMI + Modbus TCP, DNP3, OPC-UA, IEC 61850 |
+| Lab Traffic Generator | `lab-traffic-gen` | *(internal)* | Auto-registers lab assets & Vault accounts; generates continuous polling & Sentinel events |
 
 ### Prerequisites
 
@@ -71,7 +75,8 @@ api() { curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
    api $AL/api/v1/admin/diagnostics | jq '{version, sbom_components, sbom_violations, ssh_host_fingerprint, ha}'
    ```
 
-**Pass:** the gate prints `54 components, 0 violations`; health is `ok`; diagnostics report `version: "2.2.0"` and an SSH host fingerprint. `setup_complete` is `true` because the stack seeds the bootstrap administrator on start; the `/setup` wizard only runs against an empty user table, so it is not part of this lab.
+**Pass:** the gate prints `0 violations`; health is `ok`; diagnostics report the current release version and an SSH host fingerprint. `setup_complete` is `true` when bootstrap admin is seeded on start.
+*Optional:* toggle the lab anytime post-install using `./scripts/airlock-lab.sh enable|status|disable`.
 
 ### Scenario 2 (min 6 to 12): Identity, MFA and roles
 
@@ -199,10 +204,11 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $AL/api/v1/proxy/ot/ast:lab-sis
 
 ### Optional add-ons (outside the 60 minutes and the scorecard)
 
-- **Browser RDP/VNC:** bring a Windows or xrdp host, register it with `protocols ["RDP (guacd)"]` and a vaulted account, start the `rdp` profile, and connect from `/workspace`. Check that the password is never shown, that clipboard and file rules apply, and that the `.guac` recording downloads.
-- **CA certificate store:** upload a PEM at `/admin/settings`. In v2.2.0 the store records and lists certificates; outbound TLS clients do not use it yet.
-- **The default `ot-scada` rule:** move `ast:lab-historian` to zone `ot-scada` and repeat a query. The seeded access rule for that zone asks for step-up MFA, a ticket and two-person approval, so the query is refused until a JIT request is approved.
-- **Settings without a restart:** change a SIEM endpoint at `/admin/settings` and watch the response list `siem` as reloaded.
+- **Tickets, 4-Stage Workflows & Outbound Email (`/tickets`, `/workflows`, `/admin/settings`):** Open a work order in Ticket Desk, bind it to a 4-stage workflow, configure SMTP/Resend/SendGrid in `/admin/settings`, click **Send Test Email**, and mint a single-use **Guest Vendor Airlock** URL (`/share/[shareId]`).
+- **Toggleable Airlock Concierge AI (`/concierge`):** Connect Ollama (`qwen3:8b`) or OpenRouter in `/admin/settings`, verify multi-turn ticket/JIT preparation with human confirmation, and test disabling Concierge via the admin toggle.
+- **Layer-7 OT Industrial Proxy (`/gateways`):** Open the live SVG Co-op Grid HMI (`lab-coop-plc`) and inspect Modbus TCP / DNP3 / OPC-UA / IEC 61850 proxy rules.
+- **Browser RDP/VNC:** Bring a Windows or xrdp host, register it with `protocols ["RDP (guacd)"]` and a vaulted account, start `--profile rdp`, and verify clipboard/file filters and `.guac` replay download.
+- **The default `ot-scada` rule:** Move `ast:lab-historian` to zone `ot-scada` and repeat a query — it is refused until a 4-eyes JIT request is approved.
 
 ---
 
@@ -210,7 +216,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $AL/api/v1/proxy/ot/ast:lab-sis
 
 | # | Scenario | Time | Key check | Expected | Result | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Deploy, SBOM, health, diagnostics | 6m | SBOM gate, `/api/health`, `/api/v1/admin/diagnostics` | 0 violations; `ok`; `2.2.0` | [ ] Pass [ ] Fail | |
+| 1 | Deploy, SBOM, health, diagnostics | 6m | SBOM gate, `/api/health`, `/api/v1/admin/diagnostics` | 0 violations; `ok`; `v2.6` | [ ] Pass [ ] Fail | |
 | 2 | Identity, MFA, roles | 6m | ReadOnly calls, TOTP replay, MFA reset | `403`; `401`; audited | [ ] Pass [ ] Fail | |
 | 3 | Sector packs | 4m | `POST /api/v1/packs/activate` | 4 packs switch, audited | [ ] Pass [ ] Fail | |
 | 4 | Register lab targets | 8m | `/admin/vault`, `/admin/assets` | 4 assets, host key pinned | [ ] Pass [ ] Fail | |
