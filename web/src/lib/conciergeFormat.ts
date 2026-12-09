@@ -57,3 +57,23 @@ export function formatConciergeFields(
   }
   return entries;
 }
+
+const TOOL_LABELS: Record<string, string> = {
+  list_assets: "Systems Checked",
+  list_tickets: "Work Orders Checked",
+  list_workflows_and_requests: "Workflows & Approvals",
+  list_active_sessions: "Live Sessions",
+  search_audits: "Audit Trail",
+  llm_planner: "AI Planner",
+};
+
+/**
+ * Convert an internal Concierge tool identifier into a human-readable badge label.
+ */
+export function formatConciergeToolLabel(toolName: unknown): string {
+  const raw = String(toolName ?? "tool");
+  return (
+    TOOL_LABELS[raw] ??
+    raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  );
+}

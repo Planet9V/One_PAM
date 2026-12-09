@@ -7,7 +7,7 @@ import {
   sendConciergeMessage,
   type UserCreatePayload,
 } from "../api";
-import { formatConciergeFields } from "../conciergeFormat";
+import { formatConciergeFields, formatConciergeToolLabel } from "../conciergeFormat";
 
 describe("conciergeApi helpers", () => {
   afterEach(() => {
@@ -95,6 +95,8 @@ describe("conciergeApi helpers", () => {
       "Duration (min)",
       "Email Delivery",
     ]);
+    expect(formatConciergeToolLabel("list_assets")).toBe("Systems Checked");
+    expect(formatConciergeToolLabel("list_tickets")).toBe("Work Orders Checked");
 
     const userPayload: UserCreatePayload = {
       username: "dana",

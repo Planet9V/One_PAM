@@ -36,7 +36,7 @@ export function RequestsPanel() {
   const workflowsQuery = useWorkflowsQuery();
   const jitRequestsQuery = useJitRequestsQuery();
   const guestSharesQuery = useGuestSharesQuery();
-  const ticketsQuery = useTicketsQuery("open");
+  const ticketsQuery = useTicketsQuery("all");
 
   const submitJit = useSubmitJitMutation();
   const createShare = useCreateGuestShareMutation();
@@ -46,7 +46,7 @@ export function RequestsPanel() {
   const workflows = workflowsQuery.data ?? [];
   const jitRequests = jitRequestsQuery.data ?? [];
   const guestShares = guestSharesQuery.data ?? [];
-  const openTickets = ticketsQuery.data ?? [];
+  const openTickets = (ticketsQuery.data ?? []).filter((t) => t.status !== "closed");
   const requesterName = principal?.username || "operator";
 
   const [assetId, setAssetId] = useState("ast:scada-hmi");
@@ -152,7 +152,7 @@ export function RequestsPanel() {
             <CardTitle className="text-sm">3-Step Access Request</CardTitle>
           </CardHeader>
           <CardContent className="gap-4">
-            <form onSubmit={handleSubmitJit} className="grid gap-3 md:grid-cols-4">
+            <form onSubmit={handleSubmitJit} className="grid gap-3 md:grid-cols-2">
               <Field>
                 <FieldLabel>1. Target System</FieldLabel>
                 <Select value={assetId} onValueChange={setAssetId}>

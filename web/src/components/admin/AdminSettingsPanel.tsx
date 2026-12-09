@@ -24,6 +24,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAdminDiagnosticsQuery,
@@ -382,21 +389,23 @@ export function AdminSettingsPanel() {
             <div className="grid gap-3 md:grid-cols-3">
               <Field>
                 <FieldLabel htmlFor="mail-provider">Email Provider</FieldLabel>
-                <select
-                  id="mail-provider"
-                  className="h-9 w-full rounded-md border border-borderStrong bg-panel px-2.5 text-sm text-ink"
+                <Select
                   value={drafts.email_provider ?? "disabled"}
-                  onChange={(e) => {
-                    const val = e.target.value;
+                  onValueChange={(val) => {
                     setDrafts((prev) => ({ ...prev, email_provider: val }));
                     setDirtyKeys((prev) => ({ ...prev, email_provider: true }));
                   }}
                 >
-                  <option value="disabled">Disabled (record locally only)</option>
-                  <option value="smtp">SMTP Server (STARTTLS / SSL)</option>
-                  <option value="resend">Resend HTTPS API</option>
-                  <option value="sendgrid">SendGrid HTTPS API</option>
-                </select>
+                  <SelectTrigger id="mail-provider" aria-label="Email Provider">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="disabled">Disabled (record locally only)</SelectItem>
+                    <SelectItem value="smtp">SMTP Server (STARTTLS / SSL)</SelectItem>
+                    <SelectItem value="resend">Resend HTTPS API</SelectItem>
+                    <SelectItem value="sendgrid">SendGrid HTTPS API</SelectItem>
+                  </SelectContent>
+                </Select>
               </Field>
               <Field>
                 <FieldLabel htmlFor="mail-from">From Address</FieldLabel>
@@ -574,19 +583,19 @@ export function AdminSettingsPanel() {
               </Alert>
             )}
 
-            <div className="space-y-2 border-t border-borderSubtle pt-3">
-              <div className="text-xs font-medium text-mutedInk">Recent Outbound Notification Deliveries</div>
+            <div className="space-y-2 border-t border-hairline pt-3">
+              <div className="text-xs font-medium text-muted">Recent Outbound Notification Deliveries</div>
               {deliveriesQuery.data && deliveriesQuery.data.length > 0 ? (
                 <div className="space-y-1.5 max-h-48 overflow-y-auto">
                   {deliveriesQuery.data.slice(0, 8).map((item) => (
                     <div
                       key={item.delivery_id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-borderSubtle bg-surfaceSoft px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-subtle px-3 py-2 text-xs"
                     >
                       <div className="min-w-0 flex-1">
-                        <span className="font-medium text-ink">{item.subject}</span>
-                        <span className="ml-2 text-mutedInk">to {item.recipient}</span>
-                        <p className="truncate text-[11px] text-mutedInk">{item.detail}</p>
+                        <span className="font-medium text-primary">{item.subject}</span>
+                        <span className="ml-2 text-secondary">to {item.recipient}</span>
+                        <p className="truncate text-[11px] text-muted">{item.detail}</p>
                       </div>
                       <Badge
                         variant={
@@ -603,7 +612,7 @@ export function AdminSettingsPanel() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-mutedInk">No email or notification attempts recorded yet.</p>
+                <p className="text-xs text-muted">No email or notification attempts recorded yet.</p>
               )}
             </div>
           </CardContent>

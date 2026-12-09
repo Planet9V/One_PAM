@@ -32,7 +32,7 @@ import {
   useSendConciergeMessageMutation,
 } from "@/hooks/useAirlockQueries";
 import type { ConciergeSpecialistId } from "@/lib/api";
-import { formatConciergeFields } from "@/lib/conciergeFormat";
+import { formatConciergeFields, formatConciergeToolLabel } from "@/lib/conciergeFormat";
 
 const QUICK_PROMPTS: Record<ConciergeSpecialistId, string[]> = {
   field_concierge: [
@@ -329,7 +329,7 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
                     <div className="flex flex-wrap gap-1 pt-1">
                       {msg.tool_calls.map((tc, i) => (
                         <Badge key={i} variant="default">
-                          {String(tc.tool ?? "tool")}: {String(tc.count ?? tc.provider ?? "ok")}
+                          {formatConciergeToolLabel(tc.tool)} · {String(tc.count ?? tc.provider ?? "ok")}
                         </Badge>
                       ))}
                     </div>

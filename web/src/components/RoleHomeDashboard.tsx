@@ -44,7 +44,7 @@ export function RoleHomeDashboard({
   const requestsQuery = useJitRequestsQuery();
   const activeSessionsQuery = useActiveSessionsQuery();
   const sessionsQuery = useSessionsQuery();
-  const ticketsQuery = useTicketsQuery("open");
+  const ticketsQuery = useTicketsQuery("all");
   const metaQuery = useMetaQuery();
 
   const [previewPersona, setPreviewPersona] = useState<PersonaId | null>(null);
@@ -57,7 +57,7 @@ export function RoleHomeDashboard({
   const requests = requestsQuery.data ?? [];
   const activeSessions = activeSessionsQuery.data ?? [];
   const recordedSessions = sessionsQuery.data ?? [];
-  const openTickets = ticketsQuery.data ?? [];
+  const openTickets = (ticketsQuery.data ?? []).filter((t) => t.status !== "closed");
   const pendingRequests = requests.filter((r) => r.status === "pending");
 
   const hasLabHmi = assets.some((a) => a.id === "ast-lab-hmi");
@@ -67,7 +67,7 @@ export function RoleHomeDashboard({
   return (
     <div className="space-y-6">
       {/* Persona Header Banner */}
-      <div className="rounded-xl border border-borderSubtle bg-surfaceSoft/80 p-5 backdrop-blur-md">
+      <div className="rounded-xl border border-hairline bg-subtle/80 p-5 backdrop-blur-md">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -76,14 +76,14 @@ export function RoleHomeDashboard({
               {previewPersona && (
                 <Badge variant="warning">Previewing Persona</Badge>
               )}
-              <span className="text-xs text-mutedInk">
+              <span className="text-xs text-muted">
                 Signed in as {principal?.username ?? "operator"} ({principal?.role ?? "Operator"})
               </span>
             </div>
-            <h1 className="text-lg font-semibold text-ink">
+            <h1 className="text-lg font-semibold text-primary">
               Welcome, {activePersona.title}
             </h1>
-            <p className="max-w-2xl text-sm text-mutedInk">{activePersona.tagline}</p>
+            <p className="max-w-2xl text-sm text-secondary">{activePersona.tagline}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -104,9 +104,9 @@ export function RoleHomeDashboard({
 
         {/* 8-Persona Switcher (Demo / Evaluation Preview) */}
         {isDemoMode && (
-          <div className="mt-4 border-t border-borderSubtle pt-3">
+          <div className="mt-4 border-t border-hairline pt-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-mutedInk">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
                 <Users className="size-3.5 text-dutchOrange" />
                 Preview Workspace As Persona
               </span>
@@ -130,8 +130,8 @@ export function RoleHomeDashboard({
                     onClick={() => setPreviewPersona(p.id)}
                     className={`rounded-md border px-2.5 py-1 text-xs font-medium transition motion-reduce:transition-none ${
                       selected
-                        ? "border-dutchOrange bg-dutchOrange/15 text-ink"
-                        : "border-borderSubtle bg-panel/70 text-mutedInk hover:border-borderStrong hover:text-ink"
+                        ? "border-dutchOrange bg-dutchOrange/15 text-primary"
+                        : "border-hairline bg-surface/70 text-secondary hover:border-dutchOrange/50 hover:text-primary"
                     }`}
                   >
                     {p.title}
@@ -145,7 +145,7 @@ export function RoleHomeDashboard({
 
       {/* Key Operational Counters */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-panel/80 backdrop-blur-md">
+        <Card className="bg-surface/80 backdrop-blur-md">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between">
               <span>Managed Systems</span>
@@ -160,10 +160,10 @@ export function RoleHomeDashboard({
           </CardContent>
         </Card>
 
-        <Card className="bg-panel/80 backdrop-blur-md">
+        <Card className="bg-surface/80 backdrop-blur-md">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between">
-              <span>Open Work Orders</span>
+              <span>Active Work Orders</span>
               <Ticket className="size-4 text-emerald-400" />
             </CardDescription>
             <CardTitle className="text-2xl">{openTickets.length}</CardTitle>
@@ -175,7 +175,7 @@ export function RoleHomeDashboard({
           </CardContent>
         </Card>
 
-        <Card className="bg-panel/80 backdrop-blur-md">
+        <Card className="bg-surface/80 backdrop-blur-md">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between">
               <span>Pending Approvals</span>
@@ -190,14 +190,14 @@ export function RoleHomeDashboard({
           </CardContent>
         </Card>
 
-        <Card className="bg-panel/80 backdrop-blur-md">
+        <Card className="bg-surface/80 backdrop-blur-md">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between">
               <span>Active / Recorded</span>
               <Activity className="size-4 text-sky-400" />
             </CardDescription>
             <CardTitle className="text-2xl">
-              {activeSessions.length} <span className="text-sm font-normal text-mutedInk">/ {recordedSessions.length}</span>
+              {activeSessions.length} <span className="text-sm font-normal text-muted">/ {recordedSessions.length}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -210,7 +210,7 @@ export function RoleHomeDashboard({
 
       {/* Persona Checklist + Quick Actions */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7 bg-panel/80 backdrop-blur-md">
+        <Card className="lg:col-span-7 bg-surface/80 backdrop-blur-md">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ClipboardList className="size-4 text-dutchOrange" />
@@ -224,11 +224,11 @@ export function RoleHomeDashboard({
             {activePersona.checklist.map((step, i) => (
               <div
                 key={step}
-                className="flex items-start gap-2.5 rounded-lg border border-borderSubtle bg-surfaceSoft px-3 py-2.5 text-sm"
+                className="flex items-start gap-2.5 rounded-lg border border-hairline bg-subtle px-3 py-2.5 text-sm"
               >
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-400" />
-                <span className="text-ink">
-                  <span className="mr-1.5 font-semibold text-mutedInk">{i + 1}.</span>
+                <span className="text-primary">
+                  <span className="mr-1.5 font-semibold text-muted">{i + 1}.</span>
                   {step}
                 </span>
               </div>
@@ -253,7 +253,7 @@ export function RoleHomeDashboard({
         </Card>
 
         {/* Live Virtual SCADA Lab Quick-Launch OR Vendor Airlock Preview */}
-        <Card className="lg:col-span-5 bg-panel/80 backdrop-blur-md">
+        <Card className="lg:col-span-5 bg-surface/80 backdrop-blur-md">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               {activePersona.id === "vendor_preview" ? (
@@ -279,8 +279,8 @@ export function RoleHomeDashboard({
           <CardContent className="space-y-2.5 text-xs">
             {activePersona.id === "vendor_preview" ? (
               <div className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-                <div className="font-semibold text-ink">Zero Lateral Movement Exposure</div>
-                <p className="text-mutedInk leading-relaxed">
+                <div className="font-semibold text-primary">Zero Lateral Movement Exposure</div>
+                <p className="text-secondary leading-relaxed">
                   Invited vendors enter their 6-digit pass code on a standalone Airlock URL.
                   They receive an HttpOnly guest cookie pinned to one session window and cannot
                   browse assets, tickets, settings, or audit logs.
@@ -295,12 +295,12 @@ export function RoleHomeDashboard({
             ) : (
               <div className="space-y-2">
                 {showVirtualLab && (
-                  <div className="rounded-lg border border-borderSubtle bg-surfaceSoft p-3 space-y-2">
+                  <div className="rounded-lg border border-hairline bg-subtle p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-ink">Substation HMI &amp; SCADA Lab</span>
+                      <span className="font-semibold text-primary">Substation HMI &amp; SCADA Lab</span>
                       <Badge variant="success">Live Targets</Badge>
                     </div>
-                    <p className="text-mutedInk">
+                    <p className="text-secondary">
                       Open a supervised browser session or test command guardrails against substation assets.
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -325,10 +325,10 @@ export function RoleHomeDashboard({
                     <Link
                       key={tabId}
                       href={tabId === "overview" ? "/" : tabId === "admin" ? "/admin/settings" : `/${tabId}`}
-                      className="flex items-center justify-between rounded-md border border-borderSubtle bg-panel px-2.5 py-2 font-medium text-ink transition hover:border-dutchOrange/60 motion-reduce:transition-none"
+                      className="flex items-center justify-between rounded-md border border-hairline bg-surface px-2.5 py-2 font-medium text-primary transition hover:border-dutchOrange/60 motion-reduce:transition-none"
                     >
                       <span className="capitalize">{tabId}</span>
-                      <ArrowRight className="size-3 text-mutedInk" />
+                      <ArrowRight className="size-3 text-muted" />
                     </Link>
                   ))}
                 </div>
