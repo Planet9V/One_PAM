@@ -7,6 +7,7 @@ import {
   KeyRound,
   Plus,
   Shield,
+  Sparkles,
   Terminal,
   Trash2,
   Wifi,
@@ -28,34 +29,39 @@ import {
 import { useLanguage } from "@/context/LanguageContext";
 import { usePoliciesQuery, useUpsertPolicyMutations } from "@/hooks/useAirlockQueries";
 import type { PolicyAclKind } from "@/lib/api";
+import {
+  COMMAND_SAFETY_PRESETS,
+  GUARDRAIL_ENGINE_LABELS,
+  type GuardrailEngineKey,
+} from "@/lib/workflowStudio";
 
-type ExtraAclEngine = Exclude<PolicyAclKind, "command-acls">;
+const ENGINE_TABS: Array<{ key: GuardrailEngineKey; icon: React.ReactNode }> = [
+  { key: "command-safety", icon: <Terminal className="size-3.5" /> },
+  { key: "access-requirements", icon: <Shield className="size-3.5" /> },
+  { key: "network-hours", icon: <Wifi className="size-3.5" /> },
+  { key: "clipboard", icon: <Clipboard className="size-3.5" /> },
+  { key: "file-transfers", icon: <FolderLock className="size-3.5" /> },
+  { key: "scope-rules", icon: <KeyRound className="size-3.5" /> },
+];
 
 export function PolicyAclsPanel() {
   const { t } = useLanguage();
   const policiesQuery = usePoliciesQuery();
   const mutations = useUpsertPolicyMutations();
-  const policies = policiesQuery.data ?? null;
-
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<GuardrailEngineKey>("command-safety");
 
-  // CommandFilterACL form (kept directly visible for quick rule authoring & E2E)
   const [cmdName, setCmdName] = useState("");
   const [cmdPattern, setCmdPattern] = useState("");
   const [cmdZone, setCmdZone] = useState("ot-scada");
   const [cmdDecision, setCmdDecision] = useState<"deny" | "require_approval" | "allow">("deny");
 
-  // Selector for the other 5 Policy ACL engines
-  const [activeEngine, setActiveEngine] = useState<ExtraAclEngine>("asset-permissions");
-
-  // AssetPermissionRule state
   const [permSubject, setPermSubject] = useState("Operator");
-  const [permLtree, setPermLtree] = useState("eigenia");
+  const [permHierarchyPath, setPermHierarchyPath] = useState("eigenia");
   const [permAssetId, setPermAssetId] = useState("*");
   const [permActions, setPermActions] = useState("connect,upload,download,copy,paste");
 
-  // LoginACL state
   const [loginName, setLoginName] = useState("");
   const [loginZone, setLoginZone] = useState("*");
   const [loginAllowCidrs, setLoginAllowCidrs] = useState("0.0.0.0/0,::/0");
@@ -63,7 +69,6 @@ export function PolicyAclsPanel() {
   const [loginStartHour, setLoginStartHour] = useState("0");
   const [loginEndHour, setLoginEndHour] = useState("23");
 
-  // AssetAccessACL state
   const [accessName, setAccessName] = useState("");
   const [accessZone, setAccessZone] = useState("ot-scada");
   const [reqTicket, setReqTicket] = useState(true);
@@ -71,21 +76,21 @@ export function PolicyAclsPanel() {
   const [reqDual, setReqDual] = useState(false);
   const [reqRotate, setReqRotate] = useState(true);
 
-  // ClipboardACL state
   const [clipName, setClipName] = useState("");
   const [clipZone, setClipZone] = useState("ot-scada");
   const [clipCopy, setClipCopy] = useState(true);
   const [clipPaste, setClipPaste] = useState(false);
   const [clipMaxBytes, setClipMaxBytes] = useState("4096");
 
-  // FileTransferACL state
   const [fileName, setFileName] = useState("");
-  const [fileZone, setFileZone] = useState("eu-prod");
+  const [fileZone, setFileZone] = useState("ot-scada");
   const [fileUpload, setFileUpload] = useState(true);
   const [fileDownload, setFileDownload] = useState(true);
   const [fileMaxMb, setFileMaxMb] = useState("50");
 
-  const handleCreateCommandAcl = async (e: React.FormEvent) => {
+  const policies = policiesQuery.data;
+
+  const handleSaveCommandRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cmdName.trim() || !cmdPattern.trim()) return;
     setErrorMsg(null);
@@ -94,22 +99,30 @@ export function PolicyAclsPanel() {
       await mutations.upsertCommandAcl.mutateAsync({
         id: `cmd-${Date.now()}`,
         name: cmdName.trim(),
-        zone: cmdZone.trim() || "*",
         pattern: cmdPattern.trim(),
+        zone: cmdZone.trim() || "*",
         decision: cmdDecision,
-        priority: 10,
         enabled: true,
       });
       setCmdName("");
       setCmdPattern("");
-      setStatusMsg("CommandFilterACL saved and applied to Native SSH + Terminal WS.");
+      setStatusMsg("Command safety guardrail saved and enforced across SSH & Browser Terminal.");
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "Failed to save CommandFilterACL (requires assets:write permission)."
+        err instanceof Error ? err.message : "Failed to save command safety guardrail."
       );
     }
+  };
+
+  const applyCommandPreset = (presetId: string) => {
+    const preset = COMMAND_SAFETY_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setActiveTab("command-safety");
+    setCmdName(preset.name);
+    setCmdPattern(preset.pattern);
+    setCmdZone(preset.zone);
+    setCmdDecision(preset.decision);
+    setStatusMsg(`Pre-filled preset "${preset.label}". Review and click Save Guardrail.`);
   };
 
   const handleDelete = async (kind: PolicyAclKind, aclId: string) => {
@@ -117,23 +130,23 @@ export function PolicyAclsPanel() {
     setStatusMsg("");
     try {
       await mutations.deletePolicyAcl.mutateAsync({ kind, aclId });
-      setStatusMsg(`Deleted ${kind} rule ${aclId}.`);
+      setStatusMsg(`Removed guardrail rule (${aclId}).`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : `Failed to delete ${aclId}.`);
+      setErrorMsg(err instanceof Error ? err.message : `Failed to remove rule ${aclId}.`);
     }
   };
 
-  const handleCreateExtraEngine = async (e: React.FormEvent) => {
+  const handleCreateOtherGuardrail = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg("");
     try {
       const ts = Date.now();
-      if (activeEngine === "asset-permissions") {
+      if (activeTab === "scope-rules") {
         await mutations.upsertAssetPermission.mutateAsync({
           id: `perm-${ts}`,
           subject: permSubject.trim() || "Operator",
-          ltree_prefix: permLtree.trim() || "eigenia",
+          ltree_prefix: permHierarchyPath.trim() || "eigenia",
           asset_id: permAssetId.trim() || "*",
           actions: permActions
             .split(",")
@@ -141,8 +154,8 @@ export function PolicyAclsPanel() {
             .filter(Boolean),
           enabled: true,
         });
-        setStatusMsg("AssetPermissionRule saved.");
-      } else if (activeEngine === "login-acls") {
+        setStatusMsg("Scope permission rule saved.");
+      } else if (activeTab === "network-hours") {
         if (!loginName.trim()) return;
         await mutations.upsertLoginAcl.mutateAsync({
           id: `login-${ts}`,
@@ -161,8 +174,8 @@ export function PolicyAclsPanel() {
           enabled: true,
         });
         setLoginName("");
-        setStatusMsg("LoginACL saved.");
-      } else if (activeEngine === "access-acls") {
+        setStatusMsg("Network & maintenance-hours guardrail saved.");
+      } else if (activeTab === "access-requirements") {
         if (!accessName.trim()) return;
         await mutations.upsertAccessAcl.mutateAsync({
           id: `acc-${ts}`,
@@ -175,8 +188,8 @@ export function PolicyAclsPanel() {
           enabled: true,
         });
         setAccessName("");
-        setStatusMsg("AssetAccessACL saved.");
-      } else if (activeEngine === "clipboard-acls") {
+        setStatusMsg("Zone access requirement guardrail saved.");
+      } else if (activeTab === "clipboard") {
         if (!clipName.trim()) return;
         await mutations.upsertClipboardAcl.mutateAsync({
           id: `clip-${ts}`,
@@ -188,8 +201,8 @@ export function PolicyAclsPanel() {
           enabled: true,
         });
         setClipName("");
-        setStatusMsg("ClipboardACL saved.");
-      } else if (activeEngine === "file-acls") {
+        setStatusMsg("Clipboard protection guardrail saved.");
+      } else if (activeTab === "file-transfers") {
         if (!fileName.trim()) return;
         await mutations.upsertFileAcl.mutateAsync({
           id: `file-${ts}`,
@@ -201,362 +214,400 @@ export function PolicyAclsPanel() {
           enabled: true,
         });
         setFileName("");
-        setStatusMsg("FileTransferACL saved.");
+        setStatusMsg("File transfer cap guardrail saved.");
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to save policy rule.");
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save guardrail.");
     }
   };
+
+  const tabMeta = GUARDRAIL_ENGINE_LABELS[activeTab];
 
   return (
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>{t("policiesTitle")}</CardTitle>
-              <CardDescription>{t("policiesSubtitle")}</CardDescription>
+              <CardDescription>
+                Plain-English plant safety guardrails enforced automatically before and during every session.
+              </CardDescription>
             </div>
-            <Badge variant="accent">6 ACL Engines Active</Badge>
+            <Badge variant="accent">6 Safety Guardrail Layers Active</Badge>
           </div>
         </CardHeader>
         <CardContent className="gap-4">
-          <form
-            onSubmit={handleCreateCommandAcl}
-            className="grid gap-3 rounded-lg border border-hairline bg-canvas p-4 md:grid-cols-5"
-          >
-            <Input
-              placeholder="Rule Name (e.g. Block Reboot)"
-              value={cmdName}
-              onChange={(e) => setCmdName(e.target.value)}
-            />
-            <Input
-              placeholder="Regex (e.g. \\breboot\\b)"
-              value={cmdPattern}
-              onChange={(e) => setCmdPattern(e.target.value)}
-            />
-            <Input
-              placeholder="Zone (ot-scada or *)"
-              value={cmdZone}
-              onChange={(e) => setCmdZone(e.target.value)}
-            />
-            <div className="flex items-center gap-1.5">
-              {(["deny", "require_approval", "allow"] as const).map((choice) => (
+          {/* Plain-English Category Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {ENGINE_TABS.map(({ key, icon }) => {
+              const info = GUARDRAIL_ENGINE_LABELS[key];
+              const isActive = activeTab === key;
+              return (
                 <Button
-                  key={choice}
+                  key={key}
                   type="button"
                   size="sm"
-                  variant={cmdDecision === choice ? "default" : "outline"}
-                  onClick={() => setCmdDecision(choice)}
+                  variant={isActive ? "default" : "outline"}
+                  onClick={() => setActiveTab(key)}
                 >
-                  {choice}
+                  {icon}
+                  <span className="ml-1.5">{info.title}</span>
                 </Button>
-              ))}
-            </div>
-            <Button
-              type="submit"
-              disabled={mutations.upsertCommandAcl.isPending || !cmdName.trim() || !cmdPattern.trim()}
-            >
-              <Plus className="size-4" data-icon="inline-start" />
-              Add Command ACL
-            </Button>
-          </form>
+              );
+            })}
+          </div>
 
-          <form
-            onSubmit={handleCreateExtraEngine}
-            className="flex flex-col gap-3 rounded-lg border border-hairline bg-subtle p-4"
-          >
+          <div className="rounded-lg border border-hairline bg-subtle/70 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-primary">
-                Author Additional Policy ACL Rules
-              </span>
-              <div className="w-64">
+              <div>
+                <h3 className="text-sm font-semibold text-primary">{tabMeta.title}</h3>
+                <p className="text-xs text-secondary">{tabMeta.subtitle}</p>
+              </div>
+              {activeTab === "command-safety" && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-secondary">
+                    <Sparkles className="size-3 text-dutchOrange" />
+                    Presets:
+                  </span>
+                  {COMMAND_SAFETY_PRESETS.map((preset) => (
+                    <Button
+                      key={preset.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => applyCommandPreset(preset.id)}
+                    >
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {activeTab === "command-safety" ? (
+              <form
+                onSubmit={handleSaveCommandRule}
+                className="grid gap-3 rounded-lg border border-hairline bg-canvas p-4 md:grid-cols-5"
+              >
+                <Input
+                  placeholder="Rule Name (e.g. Block Reboot)"
+                  value={cmdName}
+                  onChange={(e) => setCmdName(e.target.value)}
+                />
+                <Input
+                  placeholder="Command Pattern (e.g. \\breboot\\b)"
+                  value={cmdPattern}
+                  onChange={(e) => setCmdPattern(e.target.value)}
+                />
+                <Input
+                  placeholder="Security Zone (ot-scada or *)"
+                  value={cmdZone}
+                  onChange={(e) => setCmdZone(e.target.value)}
+                />
                 <Select
-                  value={activeEngine}
-                  onValueChange={(v) => setActiveEngine(v as ExtraAclEngine)}
+                  value={cmdDecision}
+                  onValueChange={(v) => setCmdDecision(v as "deny" | "require_approval" | "allow")}
                 >
-                  <SelectTrigger aria-label="Policy ACL Engine Type">
+                  <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="asset-permissions">1. AssetPermissionRule</SelectItem>
-                    <SelectItem value="login-acls">2. LoginACL (CIDR &amp; UTC Window)</SelectItem>
-                    <SelectItem value="access-acls">3. AssetAccessACL (Ticket/MFA/Dual)</SelectItem>
-                    <SelectItem value="clipboard-acls">4. ClipboardACL (Byte Cap)</SelectItem>
-                    <SelectItem value="file-acls">5. FileTransferACL (SFTP)</SelectItem>
+                    <SelectItem value="deny">Block immediately</SelectItem>
+                    <SelectItem value="require_approval">Hold for Supervisor Approval</SelectItem>
+                    <SelectItem value="allow">Explicitly Allow</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-            </div>
-
-            {activeEngine === "asset-permissions" && (
-              <div className="grid gap-2 md:grid-cols-5">
-                <Field>
-                  <FieldLabel>Subject / Role</FieldLabel>
-                  <Input value={permSubject} onChange={(e) => setPermSubject(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel>ltree Prefix</FieldLabel>
-                  <Input value={permLtree} onChange={(e) => setPermLtree(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel>Asset ID</FieldLabel>
-                  <Input value={permAssetId} onChange={(e) => setPermAssetId(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel>Actions (CSV)</FieldLabel>
-                  <Input value={permActions} onChange={(e) => setPermActions(e.target.value)} />
-                </Field>
-                <div className="flex items-end">
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={mutations.upsertAssetPermission.isPending}
-                  >
-                    <Plus className="size-4" data-icon="inline-start" />
-                    Save Permission
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {activeEngine === "login-acls" && (
-              <div className="grid gap-2 md:grid-cols-6">
-                <Field>
-                  <FieldLabel>Rule Name</FieldLabel>
-                  <Input
-                    value={loginName}
-                    onChange={(e) => setLoginName(e.target.value)}
-                    placeholder="Corp VPN Only"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Zone</FieldLabel>
-                  <Input value={loginZone} onChange={(e) => setLoginZone(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel>Allow CIDRs</FieldLabel>
-                  <Input
-                    value={loginAllowCidrs}
-                    onChange={(e) => setLoginAllowCidrs(e.target.value)}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Deny CIDRs</FieldLabel>
-                  <Input
-                    value={loginDenyCidrs}
-                    onChange={(e) => setLoginDenyCidrs(e.target.value)}
-                    placeholder="198.51.100.0/24"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>UTC Hours (Start-End)</FieldLabel>
-                  <div className="flex gap-1">
-                    <Input
-                      type="number"
-                      min={0}
-                      max={23}
-                      value={loginStartHour}
-                      onChange={(e) => setLoginStartHour(e.target.value)}
-                    />
-                    <Input
-                      type="number"
-                      min={0}
-                      max={23}
-                      value={loginEndHour}
-                      onChange={(e) => setLoginEndHour(e.target.value)}
-                    />
+                <Button
+                  type="submit"
+                  disabled={mutations.upsertCommandAcl.isPending || !cmdName.trim() || !cmdPattern.trim()}
+                >
+                  <Plus className="size-4" data-icon="inline-start" />
+                  Save Guardrail
+                </Button>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleCreateOtherGuardrail}
+                className="rounded-lg border border-hairline bg-canvas p-4"
+              >
+                {activeTab === "scope-rules" && (
+                  <div className="grid gap-2 md:grid-cols-5">
+                    <Field>
+                      <FieldLabel>Team or Role</FieldLabel>
+                      <Input value={permSubject} onChange={(e) => setPermSubject(e.target.value)} />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Site / Folder Path</FieldLabel>
+                      <Input
+                        value={permHierarchyPath}
+                        onChange={(e) => setPermHierarchyPath(e.target.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Target System (* = All)</FieldLabel>
+                      <Input value={permAssetId} onChange={(e) => setPermAssetId(e.target.value)} />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Permitted Actions</FieldLabel>
+                      <Input value={permActions} onChange={(e) => setPermActions(e.target.value)} />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={mutations.upsertAssetPermission.isPending}
+                      >
+                        <Plus className="size-4" data-icon="inline-start" />
+                        Save Scope Rule
+                      </Button>
+                    </div>
                   </div>
-                </Field>
-                <div className="flex items-end">
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={mutations.upsertLoginAcl.isPending || !loginName.trim()}
-                  >
-                    <Plus className="size-4" data-icon="inline-start" />
-                    Save Login ACL
-                  </Button>
-                </div>
-              </div>
-            )}
+                )}
 
-            {activeEngine === "access-acls" && (
-              <div className="grid gap-2 md:grid-cols-4">
-                <Field>
-                  <FieldLabel>Rule Name</FieldLabel>
-                  <Input
-                    value={accessName}
-                    onChange={(e) => setAccessName(e.target.value)}
-                    placeholder="OT Strict Gate"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Zone</FieldLabel>
-                  <Input value={accessZone} onChange={(e) => setAccessZone(e.target.value)} />
-                </Field>
-                <div className="flex flex-wrap items-center gap-1.5 pt-5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={reqTicket ? "default" : "outline"}
-                    onClick={() => setReqTicket((v) => !v)}
-                  >
-                    Ticket: {reqTicket ? "ON" : "OFF"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={reqMfa ? "default" : "outline"}
-                    onClick={() => setReqMfa((v) => !v)}
-                  >
-                    MFA: {reqMfa ? "ON" : "OFF"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={reqDual ? "default" : "outline"}
-                    onClick={() => setReqDual((v) => !v)}
-                  >
-                    Dual: {reqDual ? "ON" : "OFF"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={reqRotate ? "default" : "outline"}
-                    onClick={() => setReqRotate((v) => !v)}
-                  >
-                    Rotate: {reqRotate ? "ON" : "OFF"}
-                  </Button>
-                </div>
-                <div className="flex items-end">
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={mutations.upsertAccessAcl.isPending || !accessName.trim()}
-                  >
-                    <Plus className="size-4" data-icon="inline-start" />
-                    Save Access ACL
-                  </Button>
-                </div>
-              </div>
-            )}
+                {activeTab === "network-hours" && (
+                  <div className="grid gap-2 md:grid-cols-6">
+                    <Field>
+                      <FieldLabel>Guardrail Name</FieldLabel>
+                      <Input
+                        value={loginName}
+                        onChange={(e) => setLoginName(e.target.value)}
+                        placeholder="Plant Subnet Maintenance Window"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Zone</FieldLabel>
+                      <Input value={loginZone} onChange={(e) => setLoginZone(e.target.value)} />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Allowed Subnets</FieldLabel>
+                      <Input
+                        value={loginAllowCidrs}
+                        onChange={(e) => setLoginAllowCidrs(e.target.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Blocked Subnets</FieldLabel>
+                      <Input
+                        value={loginDenyCidrs}
+                        onChange={(e) => setLoginDenyCidrs(e.target.value)}
+                        placeholder="198.51.100.0/24"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Allowed UTC Hours</FieldLabel>
+                      <div className="flex gap-1">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={loginStartHour}
+                          onChange={(e) => setLoginStartHour(e.target.value)}
+                        />
+                        <Input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={loginEndHour}
+                          onChange={(e) => setLoginEndHour(e.target.value)}
+                        />
+                      </div>
+                    </Field>
+                    <div className="flex items-end">
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={mutations.upsertLoginAcl.isPending || !loginName.trim()}
+                      >
+                        <Plus className="size-4" data-icon="inline-start" />
+                        Save Network Rule
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
-            {activeEngine === "clipboard-acls" && (
-              <div className="grid gap-2 md:grid-cols-5">
-                <Field>
-                  <FieldLabel>Rule Name</FieldLabel>
-                  <Input
-                    value={clipName}
-                    onChange={(e) => setClipName(e.target.value)}
-                    placeholder="No SCADA Paste"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Zone</FieldLabel>
-                  <Input value={clipZone} onChange={(e) => setClipZone(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel>Max Bytes</FieldLabel>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={clipMaxBytes}
-                    onChange={(e) => setClipMaxBytes(e.target.value)}
-                  />
-                </Field>
-                <div className="flex items-end gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={clipCopy ? "default" : "outline"}
-                    onClick={() => setClipCopy((v) => !v)}
-                  >
-                    Copy: {clipCopy ? "Allow" : "Deny"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={clipPaste ? "default" : "outline"}
-                    onClick={() => setClipPaste((v) => !v)}
-                  >
-                    Paste: {clipPaste ? "Allow" : "Deny"}
-                  </Button>
-                </div>
-                <div className="flex items-end">
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={mutations.upsertClipboardAcl.isPending || !clipName.trim()}
-                  >
-                    <Plus className="size-4" data-icon="inline-start" />
-                    Save Clipboard ACL
-                  </Button>
-                </div>
-              </div>
-            )}
+                {activeTab === "access-requirements" && (
+                  <div className="grid gap-2 md:grid-cols-4">
+                    <Field>
+                      <FieldLabel>Guardrail Name</FieldLabel>
+                      <Input
+                        value={accessName}
+                        onChange={(e) => setAccessName(e.target.value)}
+                        placeholder="OT Plant Strict Entry"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Zone</FieldLabel>
+                      <Input value={accessZone} onChange={(e) => setAccessZone(e.target.value)} />
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={reqTicket ? "default" : "outline"}
+                        onClick={() => setReqTicket((v) => !v)}
+                      >
+                        Work Order: {reqTicket ? "Required" : "Optional"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={reqMfa ? "default" : "outline"}
+                        onClick={() => setReqMfa((v) => !v)}
+                      >
+                        MFA: {reqMfa ? "Required" : "Optional"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={reqDual ? "default" : "outline"}
+                        onClick={() => setReqDual((v) => !v)}
+                      >
+                        2 Supervisors: {reqDual ? "Required" : "No"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={reqRotate ? "default" : "outline"}
+                        onClick={() => setReqRotate((v) => !v)}
+                      >
+                        Rotate Exit: {reqRotate ? "Yes" : "No"}
+                      </Button>
+                    </div>
+                    <div className="flex items-end">
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={mutations.upsertAccessAcl.isPending || !accessName.trim()}
+                      >
+                        <Plus className="size-4" data-icon="inline-start" />
+                        Save Entry Rule
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
-            {activeEngine === "file-acls" && (
-              <div className="grid gap-2 md:grid-cols-5">
-                <Field>
-                  <FieldLabel>Rule Name</FieldLabel>
-                  <Input
-                    value={fileName}
-                    onChange={(e) => setFileName(e.target.value)}
-                    placeholder="Quarantine SFTP Cap"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Zone</FieldLabel>
-                  <Input value={fileZone} onChange={(e) => setFileZone(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel>Max File (MB)</FieldLabel>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={fileMaxMb}
-                    onChange={(e) => setFileMaxMb(e.target.value)}
-                  />
-                </Field>
-                <div className="flex items-end gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={fileUpload ? "default" : "outline"}
-                    onClick={() => setFileUpload((v) => !v)}
-                  >
-                    Upload: {fileUpload ? "Allow" : "Deny"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={fileDownload ? "default" : "outline"}
-                    onClick={() => setFileDownload((v) => !v)}
-                  >
-                    Download: {fileDownload ? "Allow" : "Deny"}
-                  </Button>
-                </div>
-                <div className="flex items-end">
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={mutations.upsertFileAcl.isPending || !fileName.trim()}
-                  >
-                    <Plus className="size-4" data-icon="inline-start" />
-                    Save File ACL
-                  </Button>
-                </div>
-              </div>
+                {activeTab === "clipboard" && (
+                  <div className="grid gap-2 md:grid-cols-5">
+                    <Field>
+                      <FieldLabel>Guardrail Name</FieldLabel>
+                      <Input
+                        value={clipName}
+                        onChange={(e) => setClipName(e.target.value)}
+                        placeholder="Block Paste into SCADA"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Zone</FieldLabel>
+                      <Input value={clipZone} onChange={(e) => setClipZone(e.target.value)} />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Max Copy Size (Bytes)</FieldLabel>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={clipMaxBytes}
+                        onChange={(e) => setClipMaxBytes(e.target.value)}
+                      />
+                    </Field>
+                    <div className="flex items-end gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={clipCopy ? "default" : "outline"}
+                        onClick={() => setClipCopy((v) => !v)}
+                      >
+                        Copy Out: {clipCopy ? "Allow" : "Block"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={clipPaste ? "default" : "outline"}
+                        onClick={() => setClipPaste((v) => !v)}
+                      >
+                        Paste In: {clipPaste ? "Allow" : "Block"}
+                      </Button>
+                    </div>
+                    <div className="flex items-end">
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={mutations.upsertClipboardAcl.isPending || !clipName.trim()}
+                      >
+                        <Plus className="size-4" data-icon="inline-start" />
+                        Save Clipboard Rule
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === "file-transfers" && (
+                  <div className="grid gap-2 md:grid-cols-5">
+                    <Field>
+                      <FieldLabel>Guardrail Name</FieldLabel>
+                      <Input
+                        value={fileName}
+                        onChange={(e) => setFileName(e.target.value)}
+                        placeholder="Quarantine File Size Limit"
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Zone</FieldLabel>
+                      <Input value={fileZone} onChange={(e) => setFileZone(e.target.value)} />
+                    </Field>
+                    <Field>
+                      <FieldLabel>Max File Size (MB)</FieldLabel>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={fileMaxMb}
+                        onChange={(e) => setFileMaxMb(e.target.value)}
+                      />
+                    </Field>
+                    <div className="flex items-end gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={fileUpload ? "default" : "outline"}
+                        onClick={() => setFileUpload((v) => !v)}
+                      >
+                        Uploads: {fileUpload ? "Allow" : "Block"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={fileDownload ? "default" : "outline"}
+                        onClick={() => setFileDownload((v) => !v)}
+                      >
+                        Downloads: {fileDownload ? "Allow" : "Block"}
+                      </Button>
+                    </div>
+                    <div className="flex items-end">
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={mutations.upsertFileAcl.isPending || !fileName.trim()}
+                      >
+                        <Plus className="size-4" data-icon="inline-start" />
+                        Save File Rule
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </form>
             )}
-          </form>
+          </div>
 
           {errorMsg && (
             <Alert variant="destructive">
               <AlertDescription>{errorMsg}</AlertDescription>
             </Alert>
           )}
-          {statusMsg && <p className="text-xs text-muted">{statusMsg}</p>}
+          {statusMsg && (
+            <Alert variant="info">
+              <AlertDescription>{statusMsg}</AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 
@@ -570,65 +621,32 @@ export function PolicyAclsPanel() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-sm">
-                  <KeyRound className="size-4 text-dutchOrange" />
-                  AssetPermission ({policies.asset_permissions.length})
+                  <Terminal className="size-4 text-dutchOrange" />
+                  Command Safety ({policies.command_acls.length})
                 </CardTitle>
               </CardHeader>
               <CardContent className="gap-2">
-                {policies.asset_permissions.map((r) => (
-                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2 text-xs">
-                    <div className="flex items-center justify-between gap-2 font-medium">
-                      <span>{r.subject}</span>
-                      <div className="flex items-center gap-1">
-                        <Badge variant="success">{r.ltree_prefix}</Badge>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          aria-label={`Delete ${r.id}`}
-                          onClick={() => void handleDelete("asset-permissions", r.id)}
-                        >
-                          <Trash2 className="size-3" />
-                        </Button>
-                      </div>
-                    </div>
-                    <p className="mt-1 font-mono text-[11px] text-muted">
-                      {r.asset_id} · {r.actions.join(", ")}
-                    </p>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Wifi className="size-4 text-dutchOrange" />
-                  LoginACL ({policies.login_acls.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="gap-2">
-                {policies.login_acls.map((r) => (
-                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2 text-xs">
+                {policies.command_acls.map((r) => (
+                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span>{r.name}</span>
                       <div className="flex items-center gap-1">
-                        <Badge variant="info">
-                          {r.utc_hour_start}:00-{r.utc_hour_end}:59 UTC
+                        <Badge variant={r.decision === "deny" ? "danger" : r.decision === "require_approval" ? "warning" : "success"}>
+                          {r.decision === "require_approval" ? "Hold for Approval" : r.decision === "deny" ? "Blocked" : "Allowed"}
                         </Badge>
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
                           aria-label={`Delete ${r.id}`}
-                          onClick={() => void handleDelete("login-acls", r.id)}
+                          onClick={() => void handleDelete("command-acls", r.id)}
                         >
                           <Trash2 className="size-3" />
                         </Button>
                       </div>
                     </div>
                     <p className="mt-1 font-mono text-[11px] text-muted">
-                      allow={r.allow_cidrs.join(",")}
+                      Pattern: {r.pattern} · Zone: {r.zone}
                     </p>
                   </div>
                 ))}
@@ -639,12 +657,12 @@ export function PolicyAclsPanel() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-sm">
                   <Shield className="size-4 text-dutchOrange" />
-                  AssetAccessACL ({policies.access_acls.length})
+                  Access Requirements ({policies.access_acls.length})
                 </CardTitle>
               </CardHeader>
               <CardContent className="gap-2">
                 {policies.access_acls.map((r) => (
-                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2 text-xs">
+                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span>{r.name}</span>
                       <div className="flex items-center gap-1">
@@ -660,9 +678,13 @@ export function PolicyAclsPanel() {
                         </Button>
                       </div>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted">
-                      Ticket={String(r.require_ticket)} · MFA={String(r.require_step_up_mfa)} ·
-                      Dual={String(r.require_dual_approval)} · Rotate={String(r.auto_rotate_after_close)}
+                    <p className="mt-1 text-[11px] text-secondary">
+                      {[
+                        r.require_ticket ? "Work order required" : "Work order optional",
+                        r.require_step_up_mfa ? "MFA step-up" : "No step-up MFA",
+                        r.require_dual_approval ? "Dual approval" : "Single approver",
+                        r.auto_rotate_after_close ? "Auto-rotates on exit" : "Manual rotation",
+                      ].join(" · ")}
                     </p>
                   </div>
                 ))}
@@ -672,32 +694,32 @@ export function PolicyAclsPanel() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-sm">
-                  <Terminal className="size-4 text-dutchOrange" />
-                  CommandFilterACL ({policies.command_acls.length})
+                  <Wifi className="size-4 text-dutchOrange" />
+                  Network &amp; Hours ({policies.login_acls.length})
                 </CardTitle>
               </CardHeader>
               <CardContent className="gap-2">
-                {policies.command_acls.map((r) => (
-                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2 text-xs">
+                {policies.login_acls.map((r) => (
+                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span>{r.name}</span>
                       <div className="flex items-center gap-1">
-                        <Badge variant={r.decision === "deny" ? "danger" : "warning"}>
-                          {r.decision}
+                        <Badge variant="info">
+                          {r.utc_hour_start}:00–{r.utc_hour_end}:59 UTC
                         </Badge>
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
                           aria-label={`Delete ${r.id}`}
-                          onClick={() => void handleDelete("command-acls", r.id)}
+                          onClick={() => void handleDelete("login-acls", r.id)}
                         >
                           <Trash2 className="size-3" />
                         </Button>
                       </div>
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-muted">
-                      /{r.pattern}/ ({r.zone})
+                    <p className="mt-1 text-[11px] text-secondary">
+                      Allowed networks: {r.allow_cidrs.join(", ") || "None"}
                     </p>
                   </div>
                 ))}
@@ -708,12 +730,12 @@ export function PolicyAclsPanel() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-sm">
                   <Clipboard className="size-4 text-dutchOrange" />
-                  ClipboardACL ({policies.clipboard_acls.length})
+                  Clipboard Protection ({policies.clipboard_acls.length})
                 </CardTitle>
               </CardHeader>
               <CardContent className="gap-2">
                 {policies.clipboard_acls.map((r) => (
-                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2 text-xs">
+                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span>{r.name}</span>
                       <div className="flex items-center gap-1">
@@ -729,9 +751,8 @@ export function PolicyAclsPanel() {
                         </Button>
                       </div>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted">
-                      copy={String(r.allow_copy)} · paste={String(r.allow_paste)} · max_bytes=
-                      {r.max_bytes}
+                    <p className="mt-1 text-[11px] text-secondary">
+                      Copy {r.allow_copy ? "allowed" : "blocked"} · Paste {r.allow_paste ? "allowed" : "blocked"} · Limit {r.max_bytes} bytes
                     </p>
                   </div>
                 ))}
@@ -742,12 +763,12 @@ export function PolicyAclsPanel() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-sm">
                   <FolderLock className="size-4 text-dutchOrange" />
-                  FileTransferACL ({policies.file_acls.length})
+                  File Transfers ({policies.file_acls.length})
                 </CardTitle>
               </CardHeader>
               <CardContent className="gap-2">
                 {policies.file_acls.map((r) => (
-                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2 text-xs">
+                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span>{r.name}</span>
                       <div className="flex items-center gap-1">
@@ -763,9 +784,41 @@ export function PolicyAclsPanel() {
                         </Button>
                       </div>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted">
-                      upload={String(r.allow_upload)} · download={String(r.allow_download)} ·{" "}
-                      {r.max_file_mb} MB
+                    <p className="mt-1 text-[11px] text-secondary">
+                      Uploads {r.allow_upload ? "allowed" : "blocked"} · Downloads {r.allow_download ? "allowed" : "blocked"} · Max {r.max_file_mb} MB
+                    </p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <KeyRound className="size-4 text-dutchOrange" />
+                  Scope Rules ({policies.asset_permissions.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="gap-2">
+                {policies.asset_permissions.map((r) => (
+                  <div key={r.id} className="rounded border border-hairline bg-canvas p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 font-medium">
+                      <span>{r.subject}</span>
+                      <div className="flex items-center gap-1">
+                        <Badge variant="success">{r.ltree_prefix}</Badge>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Delete ${r.id}`}
+                          onClick={() => void handleDelete("asset-permissions", r.id)}
+                        >
+                          <Trash2 className="size-3" />
+                        </Button>
+                      </div>
+                    </div>
+                    <p className="mt-1 text-[11px] text-secondary">
+                      Target: {r.asset_id} · Actions: {r.actions.join(", ")}
                     </p>
                   </div>
                 ))}

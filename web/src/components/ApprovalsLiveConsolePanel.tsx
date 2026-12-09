@@ -183,7 +183,7 @@ export function ApprovalsLiveConsolePanel() {
                           {s.session_id}
                         </span>
                         <span className="text-muted">
-                          operator={s.operator} · asset={s.asset_id}
+                          User: {s.operator} · System: {s.asset_id}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -193,8 +193,8 @@ export function ApprovalsLiveConsolePanel() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <span className="font-mono text-[11px] text-muted">
-                        countdown={s.countdown_seconds}s · frozen={String(s.frozen)}
+                      <span className="text-[11px] text-secondary">
+                        Time remaining: {s.countdown_seconds}s · {s.frozen ? "Session Paused" : "Live"}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         <Button

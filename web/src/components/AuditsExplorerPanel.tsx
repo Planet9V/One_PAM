@@ -151,7 +151,12 @@ export function AuditsExplorerPanel() {
             {chainStatus && (
               <div className="flex flex-wrap items-center gap-2 rounded border border-hairline bg-subtle p-3 text-xs">
                 <CheckCircle2 className="size-4 text-success" />
-                <span className="font-mono">head_hash={chainStatus.head_hash}</span>
+                <span className="text-secondary">
+                  Audit chain verified · Latest seal:{" "}
+                  <span className="font-mono text-primary">
+                    {chainStatus.head_hash.slice(0, 16)}…
+                  </span>
+                </span>
               </div>
             )}
 

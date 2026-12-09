@@ -1,14 +1,37 @@
 "use client";
 
-import React, { memo, useEffect, useMemo, useReducer, useState } from "react";
-import { Edge, Handle, Node, NodeProps, Position } from "@xyflow/react";
-import { Check, GitPullRequest, Plus, Redo2, ShieldOff, Undo2, Workflow, XCircle } from "lucide-react";
-import { AirlockFlowCanvas } from "@/components/shared/AirlockFlowCanvas";
-import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import React, { useMemo, useState } from "react";
+import {
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCircle2,
+  Clock,
+  GitPullRequest,
+  KeyRound,
+  Layers,
+  Play,
+  Plus,
+  Save,
+  ShieldCheck,
+  ShieldOff,
+  Sparkles,
+  Ticket,
+  XCircle,
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,511 +41,696 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAuth } from "@/context/AuthContext";
 import {
   useAssetsQuery,
   useDecideJitMutation,
   useJitRequestsQuery,
   useSubmitJitMutation,
+  useTicketsQuery,
   useUpsertWorkflowMutation,
   useWorkflowsQuery,
 } from "@/hooks/useAirlockQueries";
-import type { JITRequestOut, WorkflowDefinition } from "@/lib/api";
+import {
+  buildFourStageWorkflowPayload,
+  type FourStageWorkflowDraft,
+  simulateWorkflowSteps,
+  WORKFLOW_TEMPLATES,
+  type WorkflowStageId,
+  workflowToFourStageDraft,
+} from "@/lib/workflowStudio";
 
-const WorkflowNode = memo(({ data }: NodeProps<Node<{ label: string; stage: string }>>) => (
-  <div className="flex w-[200px] flex-col gap-1 rounded-lg border-2 border-dutchOrange/70 bg-surface px-3 py-2 text-left shadow-card">
-    <Handle type="target" position={Position.Left} className="!bg-dutchOrange" />
-    <span className="font-mono text-[10px] uppercase text-dutchOrange">{data.stage}</span>
-    <span className="text-xs font-semibold text-primary">{data.label}</span>
-    <Handle type="source" position={Position.Right} className="!bg-dutchOrange" />
-  </div>
-));
-WorkflowNode.displayName = "WorkflowNode";
-
-const WORKFLOW_NODE_TYPES = { airlockWorkflow: WorkflowNode };
-
-interface GraphHistoryState {
-  past: WorkflowDefinition[];
-  present: WorkflowDefinition | null;
-  future: WorkflowDefinition[];
+function jitStatusVariant(status: string): "success" | "warning" | "danger" | "info" | "default" {
+  if (status === "approved") return "success";
+  if (status === "pending") return "warning";
+  if (status === "denied" || status === "revoked") return "danger";
+  return "info";
 }
 
-type GraphHistoryAction =
-  | { type: "LOAD"; workflow: WorkflowDefinition }
-  | { type: "ADD_STAGE"; label: string }
-  | { type: "UNDO" }
-  | { type: "REDO" };
-
-function historyReducer(state: GraphHistoryState, action: GraphHistoryAction): GraphHistoryState {
-  switch (action.type) {
-    case "LOAD":
-      return { past: [], present: action.workflow, future: [] };
-    case "ADD_STAGE": {
-      if (!state.present) return state;
-      const idx = state.present.nodes.length + 1;
-      const last = state.present.nodes[state.present.nodes.length - 1];
-      const newNode = {
-        id: `n${idx}`,
-        type: "airlockWorkflow",
-        position: { x: (last?.position.x ?? 40) + 250, y: 80 },
-        data: { label: action.label, stage: "custom-gate" },
-      };
-      const newEdges = last
-        ? [
-            ...state.present.edges,
-            { id: `e-${last.id}-${newNode.id}`, source: last.id, target: newNode.id, label: "Next" },
-          ]
-        : state.present.edges;
-      const next: WorkflowDefinition = {
-        ...state.present,
-        nodes: [...state.present.nodes, newNode],
-        edges: newEdges,
-      };
-      return { past: [...state.past, state.present], present: next, future: [] };
-    }
-    case "UNDO": {
-      if (state.past.length === 0 || !state.present) return state;
-      const previous = state.past[state.past.length - 1];
-      return {
-        past: state.past.slice(0, -1),
-        present: previous,
-        future: [state.present, ...state.future],
-      };
-    }
-    case "REDO": {
-      if (state.future.length === 0 || !state.present) return state;
-      const next = state.future[0];
-      return {
-        past: [...state.past, state.present],
-        present: next,
-        future: state.future.slice(1),
-      };
-    }
-    default:
-      return state;
-  }
-}
-
-function jitStatusVariant(status: JITRequestOut["status"]): "success" | "warning" | "danger" | "default" {
-  switch (status) {
-    case "approved":
-      return "success";
-    case "pending":
-      return "warning";
-    case "denied":
-    case "revoked":
-      return "danger";
-    default:
-      return "default";
-  }
-}
+const DEFAULT_DRAFT: FourStageWorkflowDraft = {
+  id: "wf-ot-4eyes",
+  name: "OT Maintenance 4-Eyes",
+  zone: "ot-scada",
+  require_ticket: true,
+  require_mfa_step_up: true,
+  require_dual_approval: true,
+  chatops_channel: "#ot-approvals",
+  ttl_minutes: 60,
+  break_glass_auto_rotate: true,
+};
 
 export function WorkflowBuilderPanel() {
+  const { t } = useLanguage();
   const { principal } = useAuth();
   const workflowsQuery = useWorkflowsQuery();
   const assetsQuery = useAssetsQuery();
   const jitQuery = useJitRequestsQuery();
+  const ticketsQuery = useTicketsQuery("open");
   const upsertWorkflow = useUpsertWorkflowMutation();
   const submitJit = useSubmitJitMutation();
   const decideJit = useDecideJitMutation();
 
   const workflows = useMemo(() => workflowsQuery.data ?? [], [workflowsQuery.data]);
   const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
-  const [selectedWfId, setSelectedWfId] = useState<string>("wf-ot-4eyes");
-  const [selectedAssetId, setSelectedAssetId] = useState<string>("ast:scada-hmi");
-  const [ticketRef, setTicketRef] = useState<string>("");
-  const [history, dispatch] = useReducer(historyReducer, {
-    past: [],
-    present: null,
-    future: [],
-  });
-  const [newStageLabel, setNewStageLabel] = useState("SOC Compliance Sign-Off");
-  const [jitReason, setJitReason] = useState("Inspect OT Substation PLC firmware alert");
+  const openTickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
 
-  useEffect(() => {
-    const active = workflows.find((w) => w.id === selectedWfId) ?? workflows[0];
-    if (active) {
-      dispatch({ type: "LOAD", workflow: active });
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [draft, setDraft] = useState<FourStageWorkflowDraft>(DEFAULT_DRAFT);
+  const [focusedStage, setFocusedStage] = useState<WorkflowStageId>("entry");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [testAssetId, setTestAssetId] = useState<string>("");
+  const [testTicketRef, setTestTicketRef] = useState<string>("");
+  const [testReason, setTestReason] = useState("Scheduled PLC maintenance check");
+
+  const activeWorkflowId = selectedId || workflows[0]?.id || draft.id;
+  const activeActor = principal?.username ?? "controls_engineer";
+  const resolvedTestAsset = testAssetId || assets[0]?.id || "ast-plc-west";
+  const resolvedTicketRef = testTicketRef || openTickets[0]?.ticket_ref || "";
+
+  const simulationSteps = useMemo(() => simulateWorkflowSteps(draft), [draft]);
+
+  const selectSavedWorkflow = (wfId: string) => {
+    setSelectedId(wfId);
+    const found = workflows.find((w) => w.id === wfId);
+    if (found) {
+      setDraft(workflowToFourStageDraft(found));
     }
-  }, [workflows, selectedWfId]);
-
-  useEffect(() => {
-    if (assets.length > 0 && !assets.some((a) => a.id === selectedAssetId)) {
-      setSelectedAssetId(assets[0].id);
-    }
-  }, [assets, selectedAssetId]);
-
-  const activeWf = history.present;
-  const activeActor = principal?.authenticated ? principal.username : "admin";
-  const selectedAsset = assets.find((a) => a.id === selectedAssetId);
-
-  const flowNodes: Node[] = useMemo(
-    () =>
-      (activeWf?.nodes ?? []).map((n) => ({
-        id: n.id,
-        type: n.type || "airlockWorkflow",
-        position: n.position,
-        data: n.data,
-      })),
-    [activeWf]
-  );
-
-  const flowEdges: Edge[] = useMemo(
-    () =>
-      (activeWf?.edges ?? []).map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        label: e.label,
-        animated: true,
-        style: { stroke: "#E05A10", strokeWidth: 2 },
-      })),
-    [activeWf]
-  );
-
-  const mutationError = upsertWorkflow.error || submitJit.error || decideJit.error;
-
-  const handleSubmitJit = () => {
-    if (!activeWf) return;
-    const payload = {
-      requester: activeActor,
-      asset_id: selectedAsset?.id || selectedAssetId,
-      zone: selectedAsset?.zone || activeWf.zone,
-      workflow_id: activeWf.id,
-      reason: jitReason,
-      ...(ticketRef.trim() ? { ticket_ref: ticketRef.trim() } : {}),
-    };
-    submitJit.mutate(payload);
+    setStatusMessage(null);
+    setErrorMessage(null);
   };
 
-  const applyQuickTemplate = (templateKey: "four-eyes" | "break-glass" | "vendor-hmi") => {
-    const templateMap: Record<typeof templateKey, WorkflowDefinition> = {
-      "four-eyes": {
-        id: "wf-ot-4eyes",
-        name: "4-Eyes Substation Approval",
-        zone: "ot-scada",
-        ttl_minutes: 30,
-        require_dual_approval: true,
-        break_glass_auto_rotate: false,
-        chatops_channel: "#ot-approvals",
-        nodes: [
-          { id: "n1", type: "airlockWorkflow", position: { x: 40, y: 80 }, data: { label: "Work Order Ticket Required", stage: "ticket-gate" } },
-          { id: "n2", type: "airlockWorkflow", position: { x: 300, y: 80 }, data: { label: "Operations Lead Sign-Off", stage: "approver-1" } },
-          { id: "n3", type: "airlockWorkflow", position: { x: 560, y: 80 }, data: { label: "Security Approver Sign-Off", stage: "approver-2" } },
-        ],
-        edges: [
-          { id: "e-1-2", source: "n1", target: "n2", label: "Next" },
-          { id: "e-2-3", source: "n2", target: "n3", label: "4-Eyes" },
-        ],
-      },
-      "break-glass": {
-        id: "wf-emergency-breakglass",
-        name: "Emergency Break-Glass",
-        zone: "ot-scada",
-        ttl_minutes: 15,
-        require_dual_approval: false,
-        break_glass_auto_rotate: true,
-        chatops_channel: "#ot-incidents",
-        nodes: [
-          { id: "n1", type: "airlockWorkflow", position: { x: 40, y: 80 }, data: { label: "Incident Ticket Logged", stage: "ticket-gate" } },
-          { id: "n2", type: "airlockWorkflow", position: { x: 300, y: 80 }, data: { label: "Immediate Access Granted", stage: "emergency" } },
-          { id: "n3", type: "airlockWorkflow", position: { x: 560, y: 80 }, data: { label: "Auto-Rotate Password on Exit", stage: "rotate" } },
-        ],
-        edges: [
-          { id: "e-1-2", source: "n1", target: "n2", label: "Urgent" },
-          { id: "e-2-3", source: "n2", target: "n3", label: "On Exit" },
-        ],
-      },
-      "vendor-hmi": {
-        id: "wf-vendor-hmi",
-        name: "Vendor Time-Boxed HMI Pass",
-        zone: "ot-scada",
-        ttl_minutes: 60,
-        require_dual_approval: false,
-        break_glass_auto_rotate: false,
-        chatops_channel: "#vendor-access",
-        nodes: [
-          { id: "n1", type: "airlockWorkflow", position: { x: 40, y: 80 }, data: { label: "Host Sponsor Approved", stage: "sponsor" } },
-          { id: "n2", type: "airlockWorkflow", position: { x: 300, y: 80 }, data: { label: "One-Time Link + 6-Digit PIN", stage: "issue-pass" } },
-          { id: "n3", type: "airlockWorkflow", position: { x: 560, y: 80 }, data: { label: "Recorded Session Only", stage: "audit" } },
-        ],
-        edges: [
-          { id: "e-1-2", source: "n1", target: "n2", label: "Issued" },
-          { id: "e-2-3", source: "n2", target: "n3", label: "Guarded" },
-        ],
-      },
-    };
-    const nextWf = templateMap[templateKey];
-    setSelectedWfId(nextWf.id);
-    dispatch({ type: "LOAD", workflow: nextWf });
-    upsertWorkflow.mutate(nextWf);
+  const applyTemplate = (templateKey: string) => {
+    const preset = WORKFLOW_TEMPLATES.find((item) => item.key === templateKey);
+    if (!preset) return;
+    const newId = `wf-${preset.key}-${String(Date.now()).slice(-4)}`;
+    setSelectedId(newId);
+    setDraft({
+      id: newId,
+      ...preset.draft,
+    });
+    setStatusMessage(`Loaded "${preset.label}" template. Customize stages below and click Save Workflow.`);
+    setErrorMessage(null);
   };
+
+  const handleCreateBlank = () => {
+    const newId = `wf-custom-${String(Date.now()).slice(-4)}`;
+    setSelectedId(newId);
+    setDraft({
+      ...DEFAULT_DRAFT,
+      id: newId,
+      name: "New Access Workflow",
+    });
+    setFocusedStage("entry");
+    setStatusMessage("Started a fresh 4-stage workflow draft.");
+    setErrorMessage(null);
+  };
+
+  const handleSaveWorkflow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusMessage(null);
+    setErrorMessage(null);
+    try {
+      const payload = buildFourStageWorkflowPayload(draft);
+      const saved = await upsertWorkflow.mutateAsync(payload);
+      setSelectedId(saved.id);
+      setDraft(workflowToFourStageDraft(saved));
+      setStatusMessage(`Saved "${saved.name}" — all 4 enforcement stages are now live.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to save workflow.");
+    }
+  };
+
+  const handleSubmitDryTest = async () => {
+    setStatusMessage(null);
+    setErrorMessage(null);
+    if (draft.require_ticket && !resolvedTicketRef.trim()) {
+      setErrorMessage(
+        "This workflow requires an open Work Order first. Create or link one in Work Orders before testing."
+      );
+      return;
+    }
+    try {
+      const selectedAsset = assets.find((a) => a.id === resolvedTestAsset);
+      await submitJit.mutateAsync({
+        requester: activeActor,
+        asset_id: resolvedTestAsset,
+        zone: selectedAsset?.zone || draft.zone || "ot-scada",
+        workflow_id: activeWorkflowId,
+        ticket_ref: resolvedTicketRef.trim(),
+        reason: testReason.trim() || "Workflow verification request",
+      });
+      setStatusMessage("Submitted live test request using this workflow.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to submit test access request.");
+    }
+  };
+
+  const stageCards: Array<{
+    id: WorkflowStageId;
+    num: number;
+    title: string;
+    icon: React.ReactNode;
+    badge: string;
+    tone: "success" | "warning" | "info";
+  }> = [
+    {
+      id: "entry",
+      num: 1,
+      title: "Entry & Work Order",
+      icon: <Ticket className="size-4 text-emerald-400" />,
+      badge: draft.require_ticket ? "Work Order Required" : "Direct Entry",
+      tone: draft.require_ticket ? "success" : "warning",
+    },
+    {
+      id: "approvals",
+      num: 2,
+      title: "Approvals & Alerts",
+      icon: <Bell className="size-4 text-dutchOrange" />,
+      badge: draft.require_dual_approval ? "Dual Sign-Off" : "Single Approver",
+      tone: draft.require_dual_approval ? "success" : "warning",
+    },
+    {
+      id: "session",
+      num: 3,
+      title: "Session Window",
+      icon: <Clock className="size-4 text-sky-400" />,
+      badge: `${draft.ttl_minutes} min`,
+      tone: "info",
+    },
+    {
+      id: "exit",
+      num: 4,
+      title: "Exit & Rotation",
+      icon: <KeyRound className="size-4 text-emerald-400" />,
+      badge: draft.break_glass_auto_rotate ? "Auto-Rotate" : "Standard Close",
+      tone: draft.break_glass_auto_rotate ? "success" : "info",
+    },
+  ];
 
   return (
-    <AirlockPanel
-      icon={<Workflow className="size-4 text-dutchOrange" />}
-      title="Approval Workflows & Ticketing"
-      description="Define who must approve access, enforce work-order tickets, and set automatic time limits."
-      badges={
-        activeWf && (
-          <Badge variant="accent">
-            {activeWf.ttl_minutes}m Duration · {activeWf.chatops_channel}
-          </Badge>
-        )
-      }
-      toolbarExtra={
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="w-56">
-            <Select value={selectedWfId} onValueChange={setSelectedWfId}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {workflows.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={history.past.length === 0}
-            onClick={() => dispatch({ type: "UNDO" })}
-          >
-            <Undo2 className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={history.future.length === 0}
-            onClick={() => dispatch({ type: "REDO" })}
-          >
-            <Redo2 className="size-3.5" />
-          </Button>
-        </div>
-      }
-    >
-      {mutationError && (
-        <Alert variant="destructive" className="mb-3">
-          <AlertDescription>
-            {mutationError instanceof Error
-              ? mutationError.message
-              : "Workflow or JIT action failed."}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <div className="mb-5 grid gap-3 md:grid-cols-3">
-        <button
-          type="button"
-          onClick={() => applyQuickTemplate("four-eyes")}
-          className="flex cursor-pointer flex-col gap-1 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors duration-150 hover:border-dutchOrange"
-        >
-          <span className="font-semibold text-primary">Template: 4-Eyes Substation Approval</span>
-          <span className="text-[11px] text-muted">
-            Work order ticket + 2 independent approvers · 30 min window
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => applyQuickTemplate("break-glass")}
-          className="flex cursor-pointer flex-col gap-1 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors duration-150 hover:border-dutchOrange"
-        >
-          <span className="font-semibold text-primary">Template: Emergency Break-Glass</span>
-          <span className="text-[11px] text-muted">
-            Incident ticket + immediate access + automatic password rotation
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => applyQuickTemplate("vendor-hmi")}
-          className="flex cursor-pointer flex-col gap-1 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors duration-150 hover:border-dutchOrange"
-        >
-          <span className="font-semibold text-primary">Template: Vendor Time-Boxed HMI Pass</span>
-          <span className="text-[11px] text-muted">
-            Host sponsor approval + one-time link &amp; 6-digit PIN · 60 min
-          </span>
-        </button>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              value={newStageLabel}
-              onChange={(e) => setNewStageLabel(e.target.value)}
-              placeholder="New approval stage name..."
-              className="max-w-xs"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                newStageLabel.trim() && dispatch({ type: "ADD_STAGE", label: newStageLabel.trim() })
-              }
-            >
-              <Plus className="size-3.5" data-icon="inline-start" />
-              Add Stage
-            </Button>
-            {activeWf && (
-              <Button
-                type="button"
-                size="sm"
-                disabled={upsertWorkflow.isPending}
-                onClick={() => upsertWorkflow.mutate(activeWf)}
-              >
-                Save Workflow
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Layers className="size-4 text-dutchOrange" />
+                {t("workflowsTitle")}
+              </CardTitle>
+              <CardDescription>
+                Pick a plant-ready template or customize each of the 4 human stages — no wiring diagrams required.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-60">
+                <Select value={activeWorkflowId} onValueChange={selectSavedWorkflow}>
+                  <SelectTrigger aria-label="Select existing workflow">
+                    <SelectValue placeholder="Choose saved workflow" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {workflows.map((wf) => (
+                      <SelectItem key={wf.id} value={wf.id}>
+                        {wf.name} ({wf.zone})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={handleCreateBlank}>
+                <Plus className="mr-1.5 size-3.5" />
+                New Workflow
               </Button>
-            )}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {/* Quick-Start Templates */}
+          <div>
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-secondary">
+              <Sparkles className="size-3.5 text-dutchOrange" />
+              Quick-Start Templates
+            </div>
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+              {WORKFLOW_TEMPLATES.map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => applyTemplate(preset.key)}
+                  className="flex flex-col items-start justify-between gap-2 rounded-lg border border-hairline bg-canvas/70 p-3 text-left transition hover:border-dutchOrange/60 hover:bg-subtle focus:outline-none focus:ring-2 focus:ring-dutchOrange/40 motion-reduce:transition-none"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-primary">{preset.label}</span>
+                    <Badge variant={preset.badge === "Recommended" ? "success" : "info"}>
+                      {preset.badge}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-secondary">{preset.summary}</p>
+                </button>
+              ))}
+            </div>
           </div>
 
-          <DataState
-            isLoading={workflowsQuery.isLoading}
-            error={workflowsQuery.error}
-            onRetry={() => workflowsQuery.refetch()}
-          >
-            <AirlockFlowCanvas
-              nodes={flowNodes}
-              edges={flowEdges}
-              nodeTypes={WORKFLOW_NODE_TYPES}
-              heightClassName="h-[300px]"
-            />
-          </DataState>
-        </div>
+          {/* Clickable 4-Stage Visual Pipeline Preview */}
+          <div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-secondary">
+              4-Stage Access Pipeline Preview (Click a stage to focus)
+            </div>
+            <div className="grid gap-3 md:grid-cols-4">
+              {stageCards.map((stage, idx) => {
+                const isSelected = focusedStage === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    onClick={() => setFocusedStage(stage.id)}
+                    className={`relative flex flex-col gap-2 rounded-lg border p-3 text-left backdrop-blur-md transition motion-reduce:transition-none ${
+                      isSelected
+                        ? "border-dutchOrange bg-dutchOrange/10 shadow-sm"
+                        : "border-hairline bg-subtle/80 hover:border-primary/30"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        {stage.icon}
+                        {stage.num}. {stage.title}
+                      </span>
+                      {idx < stageCards.length - 1 && (
+                        <ArrowRight className="hidden size-3.5 text-muted md:block" />
+                      )}
+                    </div>
+                    <div>
+                      <Badge variant={stage.tone}>{stage.badge}</Badge>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-5">
-          <Field>
-            <FieldLabel>Test Ticketed Access Request</FieldLabel>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Select value={selectedAssetId} onValueChange={setSelectedAssetId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select Target System" />
-                </SelectTrigger>
-                <SelectContent>
-                  {assets.map((asset) => (
-                    <SelectItem key={asset.id} value={asset.id}>
-                      {asset.name} ({asset.zone})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Input
-                value={ticketRef}
-                onChange={(e) => setTicketRef(e.target.value)}
-                placeholder="Work Order / Ticket # (e.g. CHG-1042)"
-              />
+          {/* 4-Stage Form */}
+          <form onSubmit={handleSaveWorkflow} className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-3 rounded-lg border border-hairline bg-subtle/60 p-4">
+              <Field>
+                <FieldLabel htmlFor="wf-name">Workflow Name</FieldLabel>
+                <Input
+                  id="wf-name"
+                  value={draft.name}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
+                  placeholder="OT Maintenance 4-Eyes"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="wf-zone">Security Zone</FieldLabel>
+                <Select
+                  value={draft.zone}
+                  onValueChange={(value) => setDraft((prev) => ({ ...prev, zone: value }))}
+                >
+                  <SelectTrigger id="wf-zone">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ot-scada">OT / Plant SCADA (ot-scada)</SelectItem>
+                    <SelectItem value="corp-it">Corporate IT (corp-it)</SelectItem>
+                    <SelectItem value="cloud-infra">Cloud Infrastructure (cloud-infra)</SelectItem>
+                    <SelectItem value="*">All Zones (*)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <div className="flex items-end justify-end">
+                <Button type="submit" disabled={upsertWorkflow.isPending} className="w-full md:w-auto">
+                  <Save className="mr-1.5 size-4" />
+                  {upsertWorkflow.isPending ? "Saving..." : "Save 4-Stage Workflow"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {/* Stage 1 */}
+              <div
+                className={`rounded-lg border p-4 transition motion-reduce:transition-none ${
+                  focusedStage === "entry" ? "border-dutchOrange bg-canvas" : "border-hairline bg-canvas/70"
+                }`}
+              >
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  <Ticket className="size-4 text-dutchOrange" />
+                  Stage 1 — Entry &amp; Work Order
+                </h4>
+                <div className="space-y-2.5 text-xs">
+                  <label className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle px-3 py-2 cursor-pointer">
+                    <div>
+                      <div className="font-medium text-primary">Require verified Work Order</div>
+                      <div className="text-[11px] text-secondary">
+                        Engineers must link an open ticket or change order before requesting access.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={draft.require_ticket}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, require_ticket: e.target.checked }))
+                      }
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle px-3 py-2 cursor-pointer">
+                    <div>
+                      <div className="font-medium text-primary">Require MFA Step-Up</div>
+                      <div className="text-[11px] text-secondary">
+                        Verify a fresh MFA challenge before opening sensitive sessions.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={draft.require_mfa_step_up}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, require_mfa_step_up: e.target.checked }))
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Stage 2 */}
+              <div
+                className={`rounded-lg border p-4 transition motion-reduce:transition-none ${
+                  focusedStage === "approvals"
+                    ? "border-dutchOrange bg-canvas"
+                    : "border-hairline bg-canvas/70"
+                }`}
+              >
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  <ShieldCheck className="size-4 text-dutchOrange" />
+                  Stage 2 — Approvals &amp; Notification
+                </h4>
+                <div className="space-y-2.5 text-xs">
+                  <label className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle px-3 py-2 cursor-pointer">
+                    <div>
+                      <div className="font-medium text-primary">Require Dual (4-Eyes) Approval</div>
+                      <div className="text-[11px] text-secondary">
+                        Require two separate supervisors to approve before credentials unlock.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={draft.require_dual_approval}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, require_dual_approval: e.target.checked }))
+                      }
+                    />
+                  </label>
+                  <Field>
+                    <FieldLabel htmlFor="wf-channel">Notification Channel</FieldLabel>
+                    <Input
+                      id="wf-channel"
+                      value={draft.chatops_channel}
+                      onChange={(e) =>
+                        setDraft((prev) => ({ ...prev, chatops_channel: e.target.value }))
+                      }
+                      placeholder="#ot-approvals"
+                    />
+                  </Field>
+                </div>
+              </div>
+
+              {/* Stage 3 */}
+              <div
+                className={`rounded-lg border p-4 transition motion-reduce:transition-none ${
+                  focusedStage === "session" ? "border-dutchOrange bg-canvas" : "border-hairline bg-canvas/70"
+                }`}
+              >
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  <Clock className="size-4 text-dutchOrange" />
+                  Stage 3 — Supervised Session Window
+                </h4>
+                <div className="space-y-3 text-xs">
+                  <Field>
+                    <FieldLabel htmlFor="wf-ttl">Maximum Session Duration (Minutes)</FieldLabel>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {[15, 30, 60, 120, 240].map((mins) => (
+                        <Button
+                          key={mins}
+                          type="button"
+                          size="sm"
+                          variant={draft.ttl_minutes === mins ? "default" : "outline"}
+                          onClick={() => setDraft((prev) => ({ ...prev, ttl_minutes: mins }))}
+                        >
+                          {mins}m
+                        </Button>
+                      ))}
+                      <Input
+                        id="wf-ttl"
+                        type="number"
+                        min={5}
+                        max={1440}
+                        className="w-24"
+                        value={draft.ttl_minutes}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            ttl_minutes: Math.max(5, Math.min(1440, Number(e.target.value) || 60)),
+                          }))
+                        }
+                      />
+                    </div>
+                  </Field>
+                  <p className="text-[11px] text-secondary">
+                    Sessions record full terminal/screen activity and automatically terminate when the timer ends.
+                  </p>
+                </div>
+              </div>
+
+              {/* Stage 4 */}
+              <div
+                className={`rounded-lg border p-4 transition motion-reduce:transition-none ${
+                  focusedStage === "exit" ? "border-dutchOrange bg-canvas" : "border-hairline bg-canvas/70"
+                }`}
+              >
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary">
+                  <KeyRound className="size-4 text-dutchOrange" />
+                  Stage 4 — Exit &amp; Credential Rotation
+                </h4>
+                <div className="space-y-2.5 text-xs">
+                  <label className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle px-3 py-2 cursor-pointer">
+                    <div>
+                      <div className="font-medium text-primary">Auto-Rotate Credentials on Close</div>
+                      <div className="text-[11px] text-secondary">
+                        Flag and rotate vaulted credentials immediately when access ends or is revoked.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={draft.break_glass_auto_rotate}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          break_glass_auto_rotate: e.target.checked,
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </form>
+
+          {errorMessage && (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
+          )}
+          {statusMessage && (
+            <Alert variant="info">
+              <AlertDescription>{statusMessage}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Dry-Run Simulator + Live Request Sandbox */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <Play className="size-4 text-emerald-400" />
+              Dry-Run Policy Simulator
+            </CardTitle>
+            <CardDescription>
+              Exact step-by-step enforcement preview before you activate this workflow.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {simulationSteps.map((step) => (
+              <div
+                key={step.stage}
+                className="flex items-start justify-between gap-3 rounded-lg border border-hairline bg-canvas/80 p-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="font-semibold text-primary flex items-center gap-1.5">
+                    <CheckCircle2 className="size-3.5 text-emerald-400" />
+                    {step.title}
+                  </div>
+                  <p className="text-secondary leading-relaxed">{step.outcome}</p>
+                </div>
+                <Badge
+                  variant={
+                    step.enforcement === "enforced"
+                      ? "success"
+                      : step.enforcement === "automatic"
+                        ? "info"
+                        : "default"
+                  }
+                >
+                  {step.enforcement}
+                </Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <GitPullRequest className="size-4 text-dutchOrange" />
+              Live Workflow Request Queue ({jitQuery.data?.length ?? 0})
+            </CardTitle>
+            <CardDescription>
+              Submit a real test access request or sign off pending windows right from the Studio.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid gap-2 md:grid-cols-2">
+              <Field>
+                <FieldLabel>Target System</FieldLabel>
+                <Select value={resolvedTestAsset} onValueChange={setTestAssetId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose target asset" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {assets.map((asset) => (
+                      <SelectItem key={asset.id} value={asset.id}>
+                        {asset.name} ({asset.zone})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <FieldLabel>Work Order Reference</FieldLabel>
+                <Input
+                  value={testTicketRef}
+                  onChange={(e) => setTestTicketRef(e.target.value)}
+                  placeholder={openTickets[0]?.ticket_ref || "WO-2026-0001"}
+                />
+              </Field>
             </div>
             <div className="flex gap-2">
               <Input
-                value={jitReason}
-                onChange={(e) => setJitReason(e.target.value)}
-                placeholder="Reason for access..."
+                value={testReason}
+                onChange={(e) => setTestReason(e.target.value)}
+                placeholder="Describe maintenance task..."
               />
               <Button
                 type="button"
                 size="sm"
-                disabled={submitJit.isPending || !activeWf}
-                onClick={handleSubmitJit}
+                disabled={submitJit.isPending}
+                onClick={handleSubmitDryTest}
               >
-                <GitPullRequest className="size-3.5" data-icon="inline-start" />
-                Submit Test
+                <GitPullRequest className="mr-1.5 size-3.5" />
+                Test Request
               </Button>
             </div>
-          </Field>
 
-          <DataState
-            isLoading={jitQuery.isLoading}
-            error={jitQuery.error}
-            onRetry={() => jitQuery.refetch()}
-            isEmpty={(jitQuery.data ?? []).length === 0}
-            emptyLabel="No access requests queued yet. Submit a test ticket above to preview approval stages."
-          >
-            <div className="flex max-h-[250px] flex-col gap-2 overflow-y-auto pr-1">
-              {(jitQuery.data ?? []).map((req) => (
-                <div
-                  key={req.id}
-                  className="flex flex-col gap-1.5 rounded-md border border-hairline bg-subtle p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-primary">
-                      {req.requester} → {req.asset_id}
-                    </span>
-                    <Badge variant={jitStatusVariant(req.status)}>
-                      {req.status} ({req.approvers.length}/{req.approvals_required})
-                    </Badge>
-                  </div>
-                  <p className="text-[11px] text-secondary">
-                    {req.reason}
-                    {req.ticket_ref ? ` · ticket=${req.ticket_ref}` : ""}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    {req.status === "pending" && (
-                      <>
+            <DataState
+              isLoading={workflowsQuery.isLoading || jitQuery.isLoading}
+              error={workflowsQuery.error || jitQuery.error}
+              onRetry={() => {
+                workflowsQuery.refetch();
+                jitQuery.refetch();
+              }}
+              isEmpty={(jitQuery.data ?? []).length === 0}
+              emptyLabel="No access requests queued yet."
+            >
+              <div className="flex max-h-[240px] flex-col gap-2 overflow-y-auto pr-1">
+                {(jitQuery.data ?? []).map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex flex-col gap-1.5 rounded-md border border-hairline bg-subtle p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-primary">
+                        {req.requester} → {req.asset_id}
+                      </span>
+                      <Badge variant={jitStatusVariant(req.status)}>
+                        {req.status} ({req.approvers.length}/{req.approvals_required})
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-secondary">
+                      {req.reason}
+                      {req.ticket_ref ? ` · Work Order: ${req.ticket_ref}` : ""}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {req.status === "pending" && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={decideJit.isPending}
+                            onClick={() =>
+                              decideJit.mutate({
+                                requestId: req.id,
+                                approver: activeActor,
+                                decision: "approve",
+                              })
+                            }
+                          >
+                            <Check className="mr-1 size-3" />
+                            Approve ({req.approvers.length + 1}/{req.approvals_required})
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={decideJit.isPending}
+                            onClick={() =>
+                              decideJit.mutate({
+                                requestId: req.id,
+                                approver: activeActor,
+                                decision: "deny",
+                              })
+                            }
+                          >
+                            <XCircle className="mr-1 size-3" />
+                            Deny
+                          </Button>
+                        </>
+                      )}
+                      {req.status === "approved" && (
                         <Button
                           type="button"
                           size="sm"
-                          variant="outline"
+                          variant="destructive"
                           disabled={decideJit.isPending}
                           onClick={() =>
                             decideJit.mutate({
                               requestId: req.id,
                               approver: activeActor,
-                              decision: "approve",
+                              decision: "revoke",
                             })
                           }
                         >
-                          <Check className="size-3" data-icon="inline-start" />
-                          Approve ({req.approvers.length + 1}/{req.approvals_required})
+                          <ShieldOff className="mr-1 size-3" />
+                          Revoke &amp; Close
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={decideJit.isPending}
-                          onClick={() =>
-                            decideJit.mutate({
-                              requestId: req.id,
-                              approver: activeActor,
-                              decision: "deny",
-                            })
-                          }
-                        >
-                          <XCircle className="size-3" data-icon="inline-start" />
-                          Deny
-                        </Button>
-                      </>
-                    )}
-                    {req.status === "approved" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={decideJit.isPending}
-                        onClick={() =>
-                          decideJit.mutate({
-                            requestId: req.id,
-                            approver: activeActor,
-                            decision: "revoke",
-                          })
-                        }
-                      >
-                        <ShieldOff className="size-3" data-icon="inline-start" />
-                        Revoke &amp; Kill
-                      </Button>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </DataState>
-        </div>
+                ))}
+              </div>
+            </DataState>
+          </CardContent>
+        </Card>
       </div>
-    </AirlockPanel>
+    </div>
   );
 }

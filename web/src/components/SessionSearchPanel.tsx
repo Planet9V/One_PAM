@@ -201,16 +201,15 @@ export function SessionSearchPanel() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant="default">{hit.hit_type}</Badge>
                           <Badge variant="accent">
-                            sim {hit.vector_score.toFixed(2)} · lex {hit.lexical_score.toFixed(2)} ·
-                            rrf {rrf.toFixed(4)}
+                            Relevance {(rrf * 100).toFixed(1)}%
                           </Badge>
                           {hit.risk_score > 0 && <RiskBadge score={hit.risk_score} />}
                         </div>
                       </div>
                       <p className="text-[11px] text-secondary">{hit.snippet}</p>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-muted">
-                        <span className="font-mono">
-                          zone={hit.zone} · protocol={hit.protocol || "-"}
+                        <span>
+                          Zone: {hit.zone} · Protocol: {hit.protocol || "SSH"}
                           {hit.mitre_tactic ? ` · ${hit.mitre_tactic}` : ""}
                         </span>
                         {hit.session_id && (
@@ -267,7 +266,7 @@ export function SessionSearchPanel() {
                       {sess.asset_zone} · {sess.protocol}
                     </span>
                     <span>
-                      {sess.event_count} events · {sess.embedding_provider}
+                      {sess.event_count} recorded events
                     </span>
                   </div>
                 </button>
