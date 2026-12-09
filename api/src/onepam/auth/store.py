@@ -132,6 +132,8 @@ class DemoUserSeed(BaseModel):
     display_name: str
     role: str
     zones: list[str]
+    email: str = ""
+    persona: str = ""
 
 
 # Demo personas used by the lab walkthroughs, graph samples and board catalog.
@@ -139,9 +141,51 @@ class DemoUserSeed(BaseModel):
 DEMO_USERS: tuple[DemoUserSeed, ...] = (
     DemoUserSeed(
         username="elena",
-        display_name="Elena (OT-SCADA Lead)",
+        display_name="Elena (Facility Manager / OT Lead)",
         role="Approver",
         zones=["ot-scada", "eu-prod"],
+        email="elena@demo.eigenia.nl",
+        persona="facility_manager",
+    ),
+    DemoUserSeed(
+        username="marcus",
+        display_name="Marcus (Controls Engineer)",
+        role="Operator",
+        zones=["ot-scada", "eu-prod"],
+        email="marcus@demo.eigenia.nl",
+        persona="controls_engineer",
+    ),
+    DemoUserSeed(
+        username="dana",
+        display_name="Dana (Ticket Desk / Dispatcher)",
+        role="Dispatcher",
+        zones=["ot-scada", "eu-prod"],
+        email="dana@demo.eigenia.nl",
+        persona="dispatcher",
+    ),
+    DemoUserSeed(
+        username="sam",
+        display_name="Sam (Technical Support)",
+        role="TechSupport",
+        zones=["ot-scada", "eu-prod"],
+        email="sam@demo.eigenia.nl",
+        persona="tech_support",
+    ),
+    DemoUserSeed(
+        username="claire",
+        display_name="Claire (General Manager)",
+        role="Executive",
+        zones=["*"],
+        email="claire@demo.eigenia.nl",
+        persona="executive",
+    ),
+    DemoUserSeed(
+        username="casey",
+        display_name="Casey (Compliance Auditor)",
+        role="SecurityAuditor",
+        zones=["*"],
+        email="casey@demo.eigenia.nl",
+        persona="auditor",
     ),
 )
 
@@ -230,9 +274,7 @@ class AuthStore:
         self.strict_persistent = strict_persistent
         self._pool: asyncpg.Pool | None = None
         self._users: dict[str, StoredUser] = {}
-        self._providers: dict[str, AuthProviderConfig] = {
-            p.id: p for p in _default_providers()
-        }
+        self._providers: dict[str, AuthProviderConfig] = {p.id: p for p in _default_providers()}
         self._passkeys: list[PasskeyCredentialOut] = []
         self._passkey_cose: dict[str, tuple[str, int]] = {}
         self._password_history: dict[str, list[str]] = {}
@@ -296,6 +338,8 @@ class AuthStore:
                     role=d.role,
                     zones=list(d.zones),
                     password_hash=demo_hash,
+                    email=d.email,
+                    persona=d.persona,
                 )
                 for d in DEMO_USERS
             ]
@@ -336,8 +380,8 @@ class AuthStore:
                     INSERT INTO pam_users (
                         id, username, display_name, role, zones, password_hash,
                         totp_encrypted_secret, totp_enabled, recovery_hashes,
-                        must_change_password
-                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10)
+                        must_change_password, email, persona
+                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11, $12)
                     ON CONFLICT (username) DO NOTHING
                     """,
                     uuid.UUID(user.id),
@@ -350,6 +394,8 @@ class AuthStore:
                     user.totp_enabled,
                     json.dumps(user.recovery_hashes),
                     user.must_change_password,
+                    user.email,
+                    user.persona,
                 )
             if demo_seeds:
                 await conn.execute(
@@ -553,9 +599,7 @@ class AuthStore:
                                 token_endpoint=str(row_map.get("token_endpoint") or ""),
                                 jwks_uri=str(row_map.get("jwks_uri") or ""),
                                 issuer=str(row_map.get("issuer") or ""),
-                                radius_shared_secret=str(
-                                    row_map.get("radius_shared_secret") or ""
-                                ),
+                                radius_shared_secret=str(row_map.get("radius_shared_secret") or ""),
                             )
                         )
                     return results

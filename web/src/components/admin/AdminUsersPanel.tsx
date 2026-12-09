@@ -25,12 +25,16 @@ import {
   useUsersQuery,
 } from "@/hooks/useAirlockQueries";
 import type { UserItem } from "@/lib/api";
+import { PERSONA_WORKSPACES } from "@/lib/workflowStudio";
 
 const AIRLOCK_ROLES = [
   "SystemAdmin",
-  "SecurityAuditor",
   "Approver",
   "Operator",
+  "Dispatcher",
+  "TechSupport",
+  "Executive",
+  "SecurityAuditor",
   "ReadOnly",
 ] as const;
 
@@ -44,6 +48,8 @@ export function AdminUsersPanel() {
   const [editingUsername, setEditingUsername] = useState<string | null>(null);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [persona, setPersona] = useState("controls_engineer");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<string>("Operator");
   const [zonesText, setZonesText] = useState("ot-scada, eu-prod");
@@ -56,6 +62,8 @@ export function AdminUsersPanel() {
     setEditingUsername(null);
     setUsername("");
     setDisplayName("");
+    setEmail("");
+    setPersona("controls_engineer");
     setPassword("");
     setRole("Operator");
     setZonesText("ot-scada, eu-prod");
@@ -65,6 +73,8 @@ export function AdminUsersPanel() {
     setEditingUsername(u.username);
     setUsername(u.username);
     setDisplayName(u.display_name ?? "");
+    setEmail(u.email ?? "");
+    setPersona(u.persona || "controls_engineer");
     setPassword("");
     setRole(u.role);
     setZonesText(u.zones.join(", "));
@@ -91,6 +101,8 @@ export function AdminUsersPanel() {
             display_name: displayName.trim() || undefined,
             role,
             zones,
+            email: email.trim(),
+            persona: persona || undefined,
             ...(password.trim() ? { password } : {}),
           },
         });
@@ -106,6 +118,8 @@ export function AdminUsersPanel() {
           password,
           role,
           zones,
+          email: email.trim() || undefined,
+          persona: persona || undefined,
         });
         setNotice(`Created user ${username.trim()} with role ${role}.`);
       }
@@ -160,7 +174,7 @@ export function AdminUsersPanel() {
             </div>
           </CardHeader>
           <CardContent className="gap-4">
-            <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-6">
+            <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-4">
               <Field>
                 <FieldLabel>Username</FieldLabel>
                 <Input
@@ -180,6 +194,30 @@ export function AdminUsersPanel() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
+              </Field>
+              <Field>
+                <FieldLabel>Notification Email</FieldLabel>
+                <Input
+                  type="email"
+                  placeholder="elena@plant.example"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Workspace Persona</FieldLabel>
+                <Select value={persona} onValueChange={setPersona}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PERSONA_WORKSPACES.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
               <Field>
                 <FieldLabel>RBAC Role</FieldLabel>
@@ -256,8 +294,8 @@ export function AdminUsersPanel() {
                       {u.username}
                       {u.display_name ? ` — ${u.display_name}` : ""}
                     </span>
-                    <span className="font-mono text-[11px] text-muted">
-                      zones={u.zones.join(", ")}
+                    <span className="text-[11px] text-secondary">
+                      {u.email ? `${u.email} · ` : ""}Zones: {u.zones.join(", ")}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1">

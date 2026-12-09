@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.concierge.models import (
@@ -17,6 +17,7 @@ from onepam.concierge.models import (
 )
 from onepam.concierge.tools import check_tool_permission, execute_confirmed_action
 from onepam.core.state import StateDep
+from onepam.workflows.service import resolve_public_base_url
 
 router = APIRouter(prefix="/api/v1/concierge", tags=["concierge"])
 
@@ -165,6 +166,7 @@ async def post_message(
 )
 async def confirm_action(
     action_id: str,
+    request: Request,
     state: StateDep,
     principal: PrincipalDep,
 ) -> ConciergeActionOut:
@@ -194,9 +196,21 @@ async def confirm_action(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
-        result = await execute_confirmed_action(state, principal, action)
+        result = await execute_confirmed_action(
+            state,
+            principal,
+            action,
+            public_base_url=resolve_public_base_url(state, request),
+        )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        await state.concierge_store.resolve_action(
+            action_id,
+            status="failed",
+            result={"error": str(exc)},
+        )
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         await state.concierge_store.resolve_action(
             action_id,

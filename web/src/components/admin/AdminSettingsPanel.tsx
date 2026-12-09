@@ -304,7 +304,7 @@ export function AdminSettingsPanel() {
             >
               <form onSubmit={handleSaveSettings} className="flex flex-col gap-5">
                 {Object.entries(categories)
-                  .filter(([category]) => category !== "ai")
+                  .filter(([category]) => category !== "ai" && category !== "notifications")
                   .map(([category, fields]) => (
                   <div
                     key={category}

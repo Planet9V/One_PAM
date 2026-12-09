@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
-from onepam.core.logging import get_logger
 from onepam.core.state import StateDep
-from onepam.graph.sync import publish_graph_invalidation
 from onepam.workflows.chatops import ChatOpsDispatcher
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, JITRequestOut, WorkflowDefinition
+
+__all__ = ["ChatOpsDispatcher", "router"]
+from onepam.workflows.service import (
+    decide_jit_request_with_effects,
+    resolve_public_base_url,
+    submit_jit_request_with_enforcement,
+)
 from onepam.workflows.ticketing import (
     TicketCloseIn,
     TicketCreateIn,
@@ -17,8 +22,6 @@ from onepam.workflows.ticketing import (
     TicketVerificationResult,
     verify_with_ot_break_glass,
 )
-
-_logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["workflows-jit"])
 
@@ -64,6 +67,7 @@ async def list_jit_requests(state: StateDep) -> list[JITRequestOut]:
 )
 async def create_jit_request(
     payload: JITRequestIn,
+    request: Request,
     state: StateDep,
     principal: PrincipalDep,
 ) -> JITRequestOut:
@@ -80,96 +84,16 @@ async def create_jit_request(
                 f"'{payload.requester}'"
             ),
         )
-    ticket_ver = None
-    if state.ticket_provider is not None:
-        try:
-            ver = await verify_with_ot_break_glass(
-                state.ticket_provider,
-                ticket_ref=payload.ticket_ref,
-                asset_id=payload.asset_id,
-                zone=payload.zone,
-                reason=payload.reason,
-                enforce=state.settings.ticket_enforce_validation,
-                extra_ot_zones=tuple(state.settings.ot_zones),
-            )
-            ticket_ver = ver
-            if ver.break_glass_bypass:
-                await state.audit_service.record_event(
-                    event_category="workflow",
-                    actor=payload.requester,
-                    zone=payload.zone,
-                    action="JIT_BREAK_GLASS_TICKET_BYPASS",
-                    target=payload.asset_id,
-                    payload={
-                        "ticket_ref": payload.ticket_ref,
-                        "reason": payload.reason,
-                        "summary": ver.summary,
-                        "bypass": "ot_emergency",
-                    },
-                )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    wf_obj = state.workflow_store._workflows.get(payload.workflow_id)
-    if (
-        wf_obj is not None
-        and getattr(wf_obj, "require_ticket", False)
-        and not payload.ticket_ref.strip()
-        and not (ticket_ver is not None and ticket_ver.break_glass_bypass)
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Workflow '{wf_obj.name}' requires a valid work-order / ticket reference.",
-        )
-
     try:
-        req = await state.workflow_store.submit_request_async(payload)
+        return await submit_jit_request_with_enforcement(
+            state,
+            payload,
+            public_base_url=resolve_public_base_url(state, request),
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    if ticket_ver is not None:
-        req = req.model_copy(
-            update={
-                "ticket_provider": ticket_ver.provider,
-                "ticket_verified": bool(ticket_ver.valid),
-                "ticket_external_url": ticket_ver.external_url,
-            }
-        )
-        state.workflow_store._requests[req.id] = req
-
-    if state.settings.chatops_webhook_url:
-        try:
-            dispatcher = ChatOpsDispatcher(
-                signing_secret=state.settings.master_key,
-                verify_ssl=state.settings.verify_ssl,
-            )
-            await dispatcher.dispatch_webhook(state.settings.chatops_webhook_url, req)
-        except Exception as exc:  # noqa: BLE001
-            _logger.warning(f"[onepam-chatops] Webhook notification skipped: {exc}")
-    if state.notification_service is not None:
-        try:
-            users = await state.auth_store.list_users()
-            approver_emails = [
-                u.email
-                for u in users
-                if getattr(u, "email", "") and u.role in {"SystemAdmin", "Approver"}
-            ]
-            if approver_emails:
-                base_url = (state.settings.public_url or "").rstrip("/")
-                await state.notification_service.notify_approval_requested(
-                    approver_emails=approver_emails,
-                    requester=req.requester,
-                    asset_id=req.asset_id,
-                    zone=req.zone,
-                    ticket_ref=req.ticket_ref,
-                    reason=req.reason,
-                    review_url=f"{base_url}/approvals" if base_url else "/approvals",
-                )
-        except Exception as exc:  # noqa: BLE001
-            _logger.warning(f"[onepam-email] Approval notification skipped: {exc}")
-    return req
 
 
 @router.post(
@@ -180,64 +104,28 @@ async def create_jit_request(
 async def decide_jit_request(
     request_id: str,
     payload: JITDecisionIn,
+    request: Request,
     state: StateDep,
     principal: PrincipalDep,
 ) -> JITRequestOut:
     """Apply an approval (handling dual-control 4-eyes), denial, or instant revocation."""
-    if not payload.approver:
-        payload = payload.model_copy(update={"approver": principal.username})
-    if principal.authenticated and not has_permission(principal.role, "*"):
-        if payload.approver != principal.username:
-            raise HTTPException(
-                status_code=403,
-                detail=(
-                    f"Authenticated user '{principal.username}' cannot spoof approver "
-                    f"'{payload.approver}'"
-                ),
-            )
-        if payload.decision == "approve":
-            existing = next(
-                (r for r in state.workflow_store.list_requests() if r.id == request_id),
-                None,
-            )
-            if existing is not None and existing.requester == principal.username:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Requesters cannot approve their own JIT elevation request",
-                )
     try:
-        updated = await state.workflow_store.decide_request_async(request_id, payload)
+        return await decide_jit_request_with_effects(
+            state,
+            request_id,
+            payload,
+            authenticated_non_admin=(
+                principal.authenticated and not has_permission(principal.role, "*")
+            ),
+            caller_username=principal.username,
+            public_base_url=resolve_public_base_url(state, request),
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    if state.ticket_provider is not None and updated.ticket_ref:
-        try:
-            await state.ticket_provider.append_decision(
-                updated.ticket_ref,
-                decision=updated.status,
-                approver=payload.approver or principal.username,
-                comment=payload.comment or "",
-            )
-        except Exception as exc:  # noqa: BLE001
-            _logger.warning(f"[onepam-ticket] Decision callback skipped: {exc}")
-
-    if updated.break_glass_auto_rotate and updated.status == "revoked":
-        for acc in state.vault_store.list_accounts(asset_id=updated.asset_id):
-            if not acc.rotation_pending:
-                await state.vault_store.update_account(acc.id, rotation_pending=True)
-
-    state.graph_engine.materialize_from_stores(
-        asset_store=state.asset_store,
-        vault_store=state.vault_store,
-        policy_store=state.policy_store,
-        workflow_store=state.workflow_store,
-    )
-    await publish_graph_invalidation(
-        state.settings.redis_url, reason=f"jit_decision:{updated.id}:{updated.status}"
-    )
-    return updated
 
 
 @router.get(

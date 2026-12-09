@@ -49,7 +49,8 @@ export function RoleHomeDashboard({
 
   const [previewPersona, setPreviewPersona] = useState<PersonaId | null>(null);
 
-  const isDemoMode = Boolean(metaQuery.data?.demo_sandbox) || true;
+  const isDemoMode =
+    Boolean(metaQuery.data?.demo_sandbox) || metaQuery.data?.production_mode === false;
   const activePersona = resolvePersonaWorkspace(principal?.role, previewPersona);
 
   const assets = assetsQuery.data ?? [];

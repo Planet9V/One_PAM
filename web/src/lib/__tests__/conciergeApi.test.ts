@@ -5,7 +5,9 @@ import {
   fetchConciergeStatus,
   rejectConciergeAction,
   sendConciergeMessage,
+  type UserCreatePayload,
 } from "../api";
+import { formatConciergeFields } from "../conciergeFormat";
 
 describe("conciergeApi helpers", () => {
   afterEach(() => {
@@ -77,5 +79,32 @@ describe("conciergeApi helpers", () => {
     expect(rejected.status).toBe("rejected");
 
     expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("formats action arguments and outcomes into human-readable labels without raw JSON", () => {
+    const rows = formatConciergeFields({
+      asset_id: "ast-plc-west",
+      vendor_email: "field@siemens.example",
+      ttl_minutes: 45,
+      email_status: "sent",
+      empty_skip: "",
+    });
+    expect(rows.map((r) => r.label)).toEqual([
+      "Target System",
+      "Vendor Email",
+      "Duration (min)",
+      "Email Delivery",
+    ]);
+
+    const userPayload: UserCreatePayload = {
+      username: "dana",
+      password: "StrongPassword!123",
+      role: "Dispatcher",
+      zones: ["ot-scada"],
+      email: "dana@plant.example",
+      persona: "dispatcher",
+    };
+    expect(userPayload.email).toBe("dana@plant.example");
+    expect(userPayload.persona).toBe("dispatcher");
   });
 });

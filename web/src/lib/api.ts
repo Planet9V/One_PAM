@@ -1365,6 +1365,8 @@ export interface UserCreatePayload {
   password: string;
   role: string;
   zones: string[];
+  email?: string;
+  persona?: string;
 }
 
 export interface UserUpdatePayload {
@@ -1372,6 +1374,8 @@ export interface UserUpdatePayload {
   role?: string;
   zones?: string[];
   password?: string;
+  email?: string;
+  persona?: string;
 }
 
 export interface PasskeyItem {

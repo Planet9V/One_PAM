@@ -26,6 +26,7 @@ import {
   useJitRequestsQuery,
   useRevokeGuestShareMutation,
   useSubmitJitMutation,
+  useTicketsQuery,
   useWorkflowsQuery,
 } from "@/hooks/useAirlockQueries";
 
@@ -35,6 +36,7 @@ export function RequestsPanel() {
   const workflowsQuery = useWorkflowsQuery();
   const jitRequestsQuery = useJitRequestsQuery();
   const guestSharesQuery = useGuestSharesQuery();
+  const ticketsQuery = useTicketsQuery("open");
 
   const submitJit = useSubmitJitMutation();
   const createShare = useCreateGuestShareMutation();
@@ -44,6 +46,7 @@ export function RequestsPanel() {
   const workflows = workflowsQuery.data ?? [];
   const jitRequests = jitRequestsQuery.data ?? [];
   const guestShares = guestSharesQuery.data ?? [];
+  const openTickets = ticketsQuery.data ?? [];
   const requesterName = principal?.username || "operator";
 
   const [assetId, setAssetId] = useState("ast:scada-hmi");
@@ -181,12 +184,43 @@ export function RequestsPanel() {
                 </Select>
               </Field>
               <Field>
-                <FieldLabel>Work Order / Ticket #</FieldLabel>
-                <Input
-                  placeholder="CHG-4021 / WO-1088"
-                  value={ticketRef}
-                  onChange={(e) => setTicketRef(e.target.value)}
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel>Work Order / Ticket</FieldLabel>
+                  <Link href="/tickets" className="text-[11px] font-medium text-link hover:underline">
+                    + New Work Order
+                  </Link>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {openTickets.length > 0 && (
+                    <Select
+                      value={
+                        openTickets.some((t) => t.ticket_ref === ticketRef)
+                          ? ticketRef
+                          : "__custom__"
+                      }
+                      onValueChange={(v) => {
+                        if (v !== "__custom__") setTicketRef(v);
+                      }}
+                    >
+                      <SelectTrigger aria-label="Pick open work order">
+                        <SelectValue placeholder="Choose open work order..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {openTickets.map((t) => (
+                          <SelectItem key={t.ticket_ref} value={t.ticket_ref}>
+                            {t.ticket_ref} — {t.title}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value="__custom__">Enter external ticket # below...</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  <Input
+                    placeholder="AIR-XXXX or CHG-4021"
+                    value={ticketRef}
+                    onChange={(e) => setTicketRef(e.target.value)}
+                  />
+                </div>
               </Field>
               <Field>
                 <FieldLabel>3. Reason for Access</FieldLabel>

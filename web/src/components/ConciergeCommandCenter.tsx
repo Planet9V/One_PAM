@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   Bot,
   Check,
+  Copy,
+  ExternalLink,
   MessageSquarePlus,
   Send,
   Settings,
@@ -30,6 +32,7 @@ import {
   useSendConciergeMessageMutation,
 } from "@/hooks/useAirlockQueries";
 import type { ConciergeSpecialistId } from "@/lib/api";
+import { formatConciergeFields } from "@/lib/conciergeFormat";
 
 const QUICK_PROMPTS: Record<ConciergeSpecialistId, string[]> = {
   field_concierge: [
@@ -366,9 +369,14 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
                         </Badge>
                       </div>
 
-                      {Object.keys(act.args ?? {}).length > 0 && (
-                        <div className="rounded bg-canvas px-2.5 py-1.5 font-mono text-[11px] text-secondary overflow-x-auto">
-                          {JSON.stringify(act.args)}
+                      {formatConciergeFields(act.args).length > 0 && (
+                        <div className="grid gap-1.5 rounded bg-canvas px-3 py-2 text-[11px] sm:grid-cols-2">
+                          {formatConciergeFields(act.args).map((field) => (
+                            <div key={field.key} className="flex items-center justify-between gap-2">
+                              <span className="text-muted">{field.label}</span>
+                              <span className="truncate font-medium text-primary">{field.value}</span>
+                            </div>
+                          ))}
                         </div>
                       )}
 
@@ -413,9 +421,58 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
                         </div>
                       )}
 
-                      {act.status === "executed" && Object.keys(act.result ?? {}).length > 0 && (
-                        <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-primary">
-                          Outcome: {JSON.stringify(act.result)}
+                      {act.status === "executed" && formatConciergeFields(act.result).length > 0 && (
+                        <div className="space-y-2 rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-primary">
+                          <div className="grid gap-1.5 sm:grid-cols-2">
+                            {formatConciergeFields(act.result).map((field) => (
+                              <div key={field.key} className="flex items-center justify-between gap-2">
+                                <span className="text-secondary">{field.label}</span>
+                                <span className="truncate font-semibold text-primary">
+                                  {field.value}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          {act.tool_name === "issue_vendor_pass" && Boolean(act.result.share_url) && (
+                            <div className="flex flex-wrap items-center gap-2 border-t border-emerald-500/20 pt-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  void navigator.clipboard?.writeText(String(act.result.share_url))
+                                }
+                              >
+                                <Copy className="mr-1 size-3" />
+                                Copy Vendor Link
+                              </Button>
+                              {Boolean(act.result.verification_code) && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    void navigator.clipboard?.writeText(
+                                      String(act.result.verification_code)
+                                    )
+                                  }
+                                >
+                                  <Copy className="mr-1 size-3" />
+                                  Copy 6-Digit PIN
+                                </Button>
+                              )}
+                              <Button asChild type="button" size="sm" variant="outline">
+                                <a
+                                  href={String(act.result.share_url)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <ExternalLink className="mr-1 size-3" />
+                                  Open Vendor Portal
+                                </a>
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

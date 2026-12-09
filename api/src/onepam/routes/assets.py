@@ -518,6 +518,7 @@ async def consume_single_use_access(
 )
 async def issue_guest_share(
     payload: GuestShareCreateIn,
+    request: Request,
     state: StateDep,
     principal: PrincipalDep,
 ) -> GuestShareOut:
@@ -548,7 +549,9 @@ async def issue_guest_share(
         ttl_seconds=payload.ttl_seconds,
     )
     if state.notification_service is not None:
-        base_url = (state.settings.public_url or "").rstrip("/")
+        from onepam.workflows.service import resolve_public_base_url
+
+        base_url = resolve_public_base_url(state, request)
         share_url = f"{base_url}/share/{share.share_id}" if base_url else f"/share/{share.share_id}"
         await state.notification_service.notify_vendor_pass_issued(
             vendor_email=share.vendor_email,

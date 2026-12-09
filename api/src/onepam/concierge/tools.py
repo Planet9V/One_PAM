@@ -11,6 +11,11 @@ from onepam.concierge.models import ConciergeActionOut, SpecialistId
 from onepam.core.state import AirlockState
 from onepam.policies.models import CommandFilterACL
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, WorkflowDefinition
+from onepam.workflows.service import (
+    decide_jit_request_with_effects,
+    resolve_public_base_url,
+    submit_jit_request_with_enforcement,
+)
 
 TOOL_PERMISSIONS: dict[str, str] = {
     "create_ticket": "tickets:write",
@@ -164,6 +169,8 @@ async def execute_confirmed_action(
     state: AirlockState,
     principal: Principal,
     action: ConciergeActionOut,
+    *,
+    public_base_url: str = "",
 ) -> dict[str, Any]:
     """Execute a previously confirmed Concierge action under caller RBAC.
 
@@ -226,7 +233,8 @@ async def execute_confirmed_action(
         workflow_id = str(args.get("workflow_id") or "wf-ot-4eyes").strip()
         ticket_ref = str(args.get("ticket_ref") or "").strip()
         reason = str(args.get("reason") or action.summary or action.title).strip()
-        req = await state.workflow_store.submit_request_async(
+        req = await submit_jit_request_with_enforcement(
+            state,
             JITRequestIn(
                 requester=principal.username,
                 asset_id=asset_id,
@@ -234,7 +242,8 @@ async def execute_confirmed_action(
                 workflow_id=workflow_id,
                 ticket_ref=ticket_ref,
                 reason=reason if len(reason) >= 4 else f"Concierge request: {reason}",
-            )
+            ),
+            public_base_url=public_base_url or resolve_public_base_url(state),
         )
         result = {
             "request_id": req.id,
@@ -242,6 +251,7 @@ async def execute_confirmed_action(
             "asset_id": req.asset_id,
             "zone": req.zone,
             "workflow_id": req.workflow_id,
+            "ticket_ref": req.ticket_ref,
         }
 
     elif tool == "decide_access_request":
@@ -250,13 +260,19 @@ async def execute_confirmed_action(
         comment = str(args.get("comment") or "Decided via Airlock Concierge Crew")
         if decision not in {"approve", "deny", "revoke"}:
             raise ValueError(f"Invalid decision '{decision}'")
-        updated = await state.workflow_store.decide_request_async(
+        updated = await decide_jit_request_with_effects(
+            state,
             req_id,
             JITDecisionIn(
                 approver=principal.username,
                 decision=decision,  # type: ignore[arg-type]
                 comment=comment,
             ),
+            authenticated_non_admin=(
+                principal.authenticated and not has_permission(principal.role, "*")
+            ),
+            caller_username=principal.username,
+            public_base_url=public_base_url or resolve_public_base_url(state),
         )
         result = {
             "request_id": updated.id,
@@ -284,13 +300,15 @@ async def execute_confirmed_action(
             vendor_email=vendor_email,
             ttl_seconds=ttl_minutes * 60,
         )
+        base = (public_base_url or resolve_public_base_url(state)).rstrip("/")
+        abs_share_url = f"{base}/share/{share.share_id}" if base else f"/share/{share.share_id}"
         email_status = "not_configured"
         if state.notification_service is not None:
             delivery = await state.notification_service.notify_vendor_pass_issued(
                 vendor_email=vendor_email,
                 host_username=principal.username,
                 target_system=asset.name if asset else asset_id,
-                share_url=f"/share/{share.share_id}",
+                share_url=abs_share_url,
                 verification_code=share.verification_code,
                 ttl_seconds=ttl_minutes * 60,
                 include_pin=False,
@@ -298,7 +316,7 @@ async def execute_confirmed_action(
             email_status = delivery.status
         result = {
             "share_id": share.share_id,
-            "share_url": f"/share/{share.share_id}",
+            "share_url": abs_share_url,
             "verification_code": share.verification_code,
             "vendor_email": share.vendor_email,
             "ttl_minutes": ttl_minutes,
