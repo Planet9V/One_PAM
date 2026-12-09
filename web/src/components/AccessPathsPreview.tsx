@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Edge, Handle, Node, NodeProps, Position } from "@xyflow/react";
 import {
   Bot,
@@ -23,8 +24,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
-import { useWhatIfMutation } from "@/hooks/useAirlockQueries";
-import { TopologyResponse } from "@/lib/api";
+import { AIRLOCK_QUERY_KEYS, useWhatIfMutation } from "@/hooks/useAirlockQueries";
+import { applyOnboardingSeedPack, TopologyResponse } from "@/lib/api";
 import { applyDagreLayout } from "@/lib/dagreLayout";
 
 interface AccessPathsPreviewProps {
@@ -128,8 +129,12 @@ export function AccessPathsPreview({
   onSelectNode,
 }: AccessPathsPreviewProps) {
   const { t } = useLanguage();
+  const queryClient = useQueryClient();
   const [useDagre, setUseDagre] = useState(true);
   const whatIfMutation = useWhatIfMutation();
+  const [seedPending, setSeedPending] = useState(false);
+  const [seedNotice, setSeedNotice] = useState<string | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     nodeId: string;
     label: string;
@@ -231,6 +236,33 @@ export function AccessPathsPreview({
     });
   };
 
+  const grficsSeeded = Boolean(topology?.nodes.some((n) => n.id === "ast:grfics-openplc"));
+
+  const handleLoadGrficsPack = async () => {
+    setSeedPending(true);
+    setSeedError(null);
+    setSeedNotice(null);
+    try {
+      const res = await applyOnboardingSeedPack("grfics_chemical_plant");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.workflows }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.policies }),
+      ]);
+      setSeedNotice(
+        `GRFICSv3 Chemical Plant wired (${res.assets_created.length} assets, ${res.blueprint_ids.length} repeatable blueprints).`
+      );
+      onSelectNode("ast:grfics-openplc");
+    } catch (err) {
+      setSeedError(err instanceof Error ? err.message : "Failed to load GRFICSv3 Chemical Plant pack.");
+    } finally {
+      setSeedPending(false);
+    }
+  };
+
   const badges = topology ? (
     <>
       <Badge variant="default">
@@ -266,6 +298,20 @@ export function AccessPathsPreview({
       >
         <GitCompareArrows className="size-3.5" data-icon="inline-start" />
         What-If Diff
+      </Button>
+      <Button
+        type="button"
+        variant={grficsSeeded ? "outline" : "secondary"}
+        size="sm"
+        disabled={seedPending}
+        onClick={() => void handleLoadGrficsPack()}
+      >
+        <FlaskConical className="size-3.5 text-emerald-500" data-icon="inline-start" />
+        {seedPending
+          ? "Seeding GRFICSv3..."
+          : grficsSeeded
+            ? "GRFICSv3 Plant Seeded"
+            : "Load GRFICSv3 Plant"}
       </Button>
       {selectedNodeId && (
         <>
@@ -385,6 +431,16 @@ export function AccessPathsPreview({
             {whatIfMutation.data.after_edge_count} · standing delta{" "}
             {whatIfMutation.data.standing_delta}
           </AlertDescription>
+        </Alert>
+      )}
+      {seedNotice && (
+        <Alert variant="info">
+          <AlertDescription>{seedNotice}</AlertDescription>
+        </Alert>
+      )}
+      {seedError && (
+        <Alert variant="destructive">
+          <AlertDescription>{seedError}</AlertDescription>
         </Alert>
       )}
 

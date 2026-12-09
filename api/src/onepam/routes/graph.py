@@ -21,6 +21,12 @@ from onepam.graph.onboarding_wizard import (
     recommend_access_onboarding,
     test_access_path,
 )
+from onepam.graph.seed_packs import (
+    SeedPackApplyOut,
+    SeedPackSummaryOut,
+    apply_onboarding_seed_pack,
+    list_onboarding_seed_packs,
+)
 from onepam.graph.sync import publish_graph_invalidation
 
 router = APIRouter(prefix="/api/v1/graph", tags=["graph"])
@@ -175,3 +181,30 @@ async def remove_graph_onboarding_blueprint(
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
     return {"deleted": True, "id": blueprint_id}
+
+
+@router.get(
+    "/onboarding/seed-packs",
+    response_model=list[SeedPackSummaryOut],
+    dependencies=[Depends(require_permission("graph:read"))],
+)
+async def get_graph_seed_packs(state: StateDep) -> list[SeedPackSummaryOut]:
+    """List optional `/graph` virtual-plant and forensics seed packs."""
+    return list_onboarding_seed_packs(state)
+
+
+@router.post(
+    "/onboarding/seed-packs/{pack_id}",
+    response_model=SeedPackApplyOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def install_graph_seed_pack(
+    pack_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> SeedPackApplyOut:
+    """Install a pre-wired `/graph` lab zone, Vault creds, ACLs, and repeatable blueprints."""
+    try:
+        return await apply_onboarding_seed_pack(state, pack_id, actor=principal.username)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Seed pack '{pack_id}' not found") from exc

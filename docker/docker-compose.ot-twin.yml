@@ -1,0 +1,102 @@
+# Eigenia Airlock — Optional 100% Dockerized GRFICSv3 Chemical Plant Digital Twin
+# Purdue Level 3 (XFCE RDP EWS + Ignition) / Level 2 (Reactor HMI + FUXA) / Level 1 (OpenPLC Modbus/TCP)
+# Pair with Malcolm on the same WSL2 host for zero-hardware OT forensics & validation.
+#
+# Launch core + Electric Co-op lab + GRFICSv3 Chemical Plant + Hardened Caddy (80/443 only):
+#   docker compose \
+#     -f docker/docker-compose.yml \
+#     -f docker/docker-compose.lab.yml \
+#     -f docker/docker-compose.ot-twin.yml \
+#     -f docker/docker-compose.public-demo.yml \
+#     --profile tls --profile ops --profile rdp \
+#     --profile twin-hmi --profile twin-ews \
+#     --env-file docker/.env up -d --build
+
+services:
+  grfics-chemical-plc:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: grfics-chemical-plc
+    hostname: grfics-chemical-plc
+    restart: unless-stopped
+    command: ["python3", "/app/grfics_chemical_sim.py"]
+    environment:
+      GRFICS_HMI_PORT: "8080"
+      GRFICS_MODBUS_PORT: "5020"
+    cap_add:
+      - NET_ADMIN
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/status')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+      - purdue_l1_plc
+
+  grfics-fuxa-hmi:
+    image: frangoteam/fuxa:latest
+    container_name: grfics-fuxa-hmi
+    hostname: grfics-fuxa-hmi
+    profiles: ["twin-hmi"]
+    restart: unless-stopped
+    volumes:
+      - grfics_fuxa_data:/usr/src/app/FUXA/server/_appdata
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+
+  grfics-ews-rdp:
+    image: lscr.io/linuxserver/webtop:alpine-xfce
+    container_name: grfics-ews-rdp
+    hostname: grfics-ews-rdp
+    profiles: ["twin-ews"]
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      TITLE: "GRFICSv3 Chemical Plant EWS (Purdue Level 3)"
+    cap_add:
+      - NET_ADMIN
+    shm_size: "1gb"
+    networks:
+      - airlock_net
+      - purdue_l3_ops
+
+  grfics-ignition:
+    image: inductiveautomation/ignition:8.1
+    container_name: grfics-ignition
+    hostname: grfics-ignition
+    profiles: ["twin-ignition"]
+    restart: unless-stopped
+    environment:
+      ACCEPT_IGNITION_EULA: "Y"
+      GATEWAY_ADMIN_USERNAME: admin
+      GATEWAY_ADMIN_PASSWORD: ${DEMO_TARGET_SSH_PASSWORD:-DemoTarget!2026}
+      IGNITION_EDITION: standard
+    volumes:
+      - grfics_ignition_data:/usr/local/bin/ignition/data
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+      - purdue_l3_ops
+
+volumes:
+  grfics_fuxa_data:
+  grfics_ignition_data:
+
+networks:
+  airlock_net:
+    driver: bridge
+  purdue_l3_ops:
+    driver: bridge
+  purdue_l2_hmi:
+    driver: bridge
+    internal: true
+  purdue_l1_plc:
+    driver: bridge
+    internal: true

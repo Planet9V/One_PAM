@@ -225,20 +225,98 @@ docker compose \
 
 ---
 
-## 4. Connecting Malcolm & Cyber Digital Twin (Zero WAN Exposure)
+## 4. 100% Dockerized GRFICSv3 Chemical Plant + Malcolm & Cyber Digital Twin Guide
 
-Because Docker isolates containers on the private bridge network created by Compose (default name `docker_airlock_net`), **Malcolm** and your **Cyber Digital Twin (CDT)** can observe and ingest telemetry internally without exposing any OT port to the internet:
+Pair your existing **Electric Co-op SCADA Lab** ([`docker/docker-compose.lab.yml`](docker/docker-compose.lab.yml)) with a **100% Dockerized Purdue 3/2/1/0 GRFICSv3 Chemical Plant Digital Twin** ([`docker/docker-compose.ot-twin.yml`](docker/docker-compose.ot-twin.yml)) and **Malcolm OT Forensics** on the same WSL2 host—**zero industrial PLC hardware required**.
 
-1. **Discover the exact Airlock Docker bridge network name:**
+### 4.1 Purdue Network & Forensics Topology (Zero WAN Exposure)
+
+| Purdue Tier | Container / Profile | Protocol & Port (Internal Docker Only) | What It Validates |
+| :--- | :--- | :--- | :--- |
+| **Level 3.5 DMZ** | `onepam-caddy`, `onepam-api`, `onepam-guacd` | Public **`443`/`80` ONLY** (`demo.eigenia.nl`) | Single choke point: FIDO2/4-eyes approval, L7 wire guard, SFTP CDR, Guacamole RDP |
+| **Level 3.5 SOC** | **Malcolm** (`idaholab/malcolm`) + **CDT** | Passive Docker bridge SPAN (`br-*`) + TCP `5514` Syslog | Proves zero bypass to PLCs and aligns Zeek Modbus PCAPs with Airlock audit trails |
+| **Level 3 Ops** | `grfics-ews-rdp` (`--profile twin-ews`) + optional `grfics-ignition` (`--profile twin-ignition`) | RDP/Webtop `3389`/`3000`, Ignition `8088` on `purdue_l3_ops` | Real graphical Engineering Workstation behind Guacamole + optional 2-hr Ignition trial |
+| **Level 2 HMI** | `grfics-fuxa-hmi` (`--profile twin-hmi`) + Reactor HMI (`grfics-chemical-plc:8080`) | HTTP SCADA HMI on `purdue_l2_hmi` (`internal: true`) | Live operator Reactor HMI reached exclusively via Airlock HTTPS OT Proxy |
+| **Level 1 / 0 PLC** | `grfics-chemical-plc` ([`grfics_chemical_sim.py`](docker/lab-simulators/grfics_chemical_sim.py)) | Modbus/TCP `5020` on `purdue_l1_plc` (`internal: true`) | Real MBAP/FC01/FC03/FC05/FC06 reactor physics (pressure, relief valve, overpressure trip) |
+
+---
+
+### 4.2 Launch the GRFICSv3 Chemical Plant Overlay (100% Docker)
+
+Boot Airlock + Electric Co-op Lab + GRFICSv3 Chemical Plant + Hardened Caddy TLS (`80/443` only):
+
+```bash
+docker compose \
+  -f docker/docker-compose.yml \
+  -f docker/docker-compose.lab.yml \
+  -f docker/docker-compose.ot-twin.yml \
+  -f docker/docker-compose.public-demo.yml \
+  --profile tls \
+  --profile ops \
+  --profile rdp \
+  --profile twin-hmi \
+  --profile twin-ews \
+  --env-file docker/.env \
+  up -d --build
+```
+
+*(Or use the turnkey helper script for local lab management: `./scripts/airlock-ot-twin.sh enable --full`.)*
+
+---
+
+### 4.3 Pre-Wired `/graph` "GRFICSv3 Chemical Plant" Zone & Blueprint Seed Pack
+
+Once Airlock is healthy, seed the pre-wired Purdue zone (`ot-grfics-plant` + `ot-grfics-dmz`), 4 target assets (`ast:grfics-openplc`, `ast:grfics-scada-hmi`, `ast:grfics-ews`, `ast:grfics-malcolm-soc`), vaulted secrets, 6 policy ACLs, 4-stage approval workflows, JIT graph choke-point edges, and **3 repeatable AI Onboarding Wizard blueprints** in one click or CLI call:
+
+- **From the UI:** Open `/graph` (**Access Map & Choke Points**) -> click **Load GRFICSv3 Plant** in the toolbar -> right-click **GRFICSv3 Reactor OpenPLC (Level 1)** -> click **AI Access Onboarding Wizard** -> click **Run 6-Gate Access Path Test** to mint a verifiable `AIRLOCK-READY-*` readiness certificate.
+- **From CLI:**
+  ```bash
+  ./scripts/airlock-ot-twin.sh seed
+  ```
+- **API Endpoints Driven by the Pack:**
+  - `GET /api/v1/graph/onboarding/seed-packs`
+  - `POST /api/v1/graph/onboarding/seed-packs/grfics_chemical_plant`
+
+---
+
+### 4.4 Malcolm Passive Bridge Capture & SIEM Forwarding Configuration
+
+1. **Discover the Docker Linux bridge interfaces (`br-<id>`) for Airlock & GRFICSv3 Purdue zones:**
    ```bash
-   docker network ls | grep airlock_net
+   docker network ls | grep -E "airlock_net|purdue_l"
+   for net in $(docker network ls --format '{{.Name}}' | grep -E 'airlock_net|purdue_l'); do
+     printf "%-28s -> br-%s\n" "$net" "$(docker network inspect -f '{{slice .Id 0 12}}' "$net")"
+   done
    ```
-2. **Malcolm Passive OT Packet Monitoring:**
-   - Capture live synthetic **Modbus (`5020`), DNP3 (`20000`), OPC-UA (`4840`), IEC 61850 (`10200`), and SSH (`2222`)** traffic generated between `lab-traffic-gen`, `onepam-api`, `lab-coop-plc`, and `lab-substation-rtac` by pointing Malcolm's Arkime/Zeek capture sensor at the `br-<network-id>` Linux bridge interface for `airlock_net` (or attaching Malcolm's capture container directly to `airlock_net` as an external network).
-3. **Cyber Digital Twin (CDT) Provenance Streaming:**
-   - Set `AIRLOCK_CDT_PROVENANCE_URL` (for example `http://host.docker.internal:<CDT_PORT>/api/provenance/batches`) and `AIRLOCK_CDT_PROVENANCE_TOKEN` in `docker/.env` (or in **Admin > Settings**). Airlock automatically exports signed **Merkle audit batches** and displays batch roots in **Govern > Audits** (`/audits`).
-4. **SIEM Forwarding into Malcolm OpenSearch / Logstash:**
-   - Configure `AIRLOCK_SIEM_WEBHOOK_URL` or `AIRLOCK_SIEM_SYSLOG_HOST=host.docker.internal` in **Admin > Settings** (RFC 5424 Syslog / OCSF / CEF / LEEF) so Airlock session verdicts, AI Sentinel blocks, and ticket approvals correlate side-by-side with Malcolm's OT packet flows.
+   Point Malcolm's passive `pcap-capture` / Zeek `PCAP_IFACE` list at those `br-*` bridge interfaces inside WSL2 so Malcolm captures **Modbus/TCP (`5020`), DNP3 (`20000`), OPC-UA (`4840`), IEC 61850 (`10200`), SSH (`2222`), and Guacamole RDP** flows without touching host firewalls or exposing raw target ports.
+
+2. **Forward Airlock Audit & Sentinel Telemetry to Malcolm Logstash / OpenSearch:**
+   Copy the ready-made SIEM block from [`docker/malcolm/airlock-malcolm-siem.env.example`](docker/malcolm/airlock-malcolm-siem.env.example) into `docker/.env`:
+   ```bash
+   cat docker/malcolm/airlock-malcolm-siem.env.example >> docker/.env
+   ```
+   Key defaults for single-host WSL2 mirrored networking:
+   ```dotenv
+   AIRLOCK_SIEM_SYSLOG_HOST=host.docker.internal
+   AIRLOCK_SIEM_SYSLOG_PORT=5514
+   AIRLOCK_SIEM_SYSLOG_FORMAT=rfc5424
+   AIRLOCK_SIEM_SYSLOG_TLS=false
+   ```
+   Drop [`docker/malcolm/logstash-airlock-syslog.conf`](docker/malcolm/logstash-airlock-syslog.conf) into Malcolm's custom Logstash pipeline directory (`logstash/pipelines/airlock/`) with `127.0.0.1:5514:5514` published internally on your host. Now every Airlock login, 4-eyes approval, AI Sentinel block, OT Soft-Exit freeze, and Guacamole session event lands in OpenSearch index `arkime_sessions3-airlock-*` right beside Zeek/Arkime packet sessions.
+
+3. **Cyber Digital Twin (CDT) Merkle Provenance Streaming:**
+   Set `AIRLOCK_CDT_PROVENANCE_URL=http://host.docker.internal:<CDT_PORT>/api/provenance/batches` and `AIRLOCK_CDT_PROVENANCE_TOKEN` in `docker/.env` (or **Admin > Settings**) so signed Merkle audit batches stream into your Cyber Digital Twin and display roots under **Govern > Audits** (`/audits`).
+
+---
+
+### 4.5 Simulate 150ms–400ms Cellular Latency (Guacamole & OT Proxy Stress Test)
+
+Validate [Guacamole cellular timeouts](api/src/onepam/routes/rdp_ws.py) and blocked-stream teardown against realistic field LTE latency straight from WSL2:
+
+```bash
+./scripts/airlock-ot-twin.sh cellular-lag on    # Injects 220ms +/- 80ms delay + 0.5% loss via tc netem
+./scripts/airlock-ot-twin.sh cellular-lag off   # Restores zero-delay loopback performance
+```
 
 ---
 

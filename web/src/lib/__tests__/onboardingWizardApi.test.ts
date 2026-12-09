@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
+  applyOnboardingSeedPack,
   listOnboardingBlueprints,
+  listOnboardingSeedPacks,
   provisionAccessPath,
   recommendAccessOnboarding,
   testAccessPath,
@@ -70,6 +72,18 @@ describe("Access Onboarding Wizard API client", () => {
     expect(fetchMock).toHaveBeenLastCalledWith(
       "/api/backend/api/v1/graph/onboarding/blueprints",
       expect.any(Object)
+    );
+
+    await listOnboardingSeedPacks();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/backend/api/v1/graph/onboarding/seed-packs",
+      expect.any(Object)
+    );
+
+    await applyOnboardingSeedPack("grfics_chemical_plant");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/backend/api/v1/graph/onboarding/seed-packs/grfics_chemical_plant",
+      expect.objectContaining({ method: "POST" })
     );
   });
 });

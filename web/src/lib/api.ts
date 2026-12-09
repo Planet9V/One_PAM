@@ -2815,3 +2815,42 @@ export function deleteOnboardingBlueprint(
     { method: "DELETE" }
   );
 }
+
+export interface OnboardingSeedPackSummary {
+  id: string;
+  name: string;
+  zone: string;
+  description: string;
+  asset_count: number;
+  blueprint_count: number;
+  installed: boolean;
+}
+
+export interface OnboardingSeedPackApplyResult {
+  pack_id: string;
+  zone: string;
+  node_id: string;
+  assets_created: string[];
+  vault_accounts_created: string[];
+  workflow_id: string;
+  blueprint_ids: string[];
+  graph_nodes_added: number;
+  graph_edges_added: number;
+  audit_event_id: string;
+  already_installed: boolean;
+}
+
+export function listOnboardingSeedPacks(): Promise<OnboardingSeedPackSummary[]> {
+  return fetchWithRetry<OnboardingSeedPackSummary[]>(
+    "/api/backend/api/v1/graph/onboarding/seed-packs"
+  );
+}
+
+export function applyOnboardingSeedPack(
+  packId: string
+): Promise<OnboardingSeedPackApplyResult> {
+  return fetchWithRetry<OnboardingSeedPackApplyResult>(
+    `/api/backend/api/v1/graph/onboarding/seed-packs/${encodeURIComponent(packId)}`,
+    { method: "POST" }
+  );
+}
