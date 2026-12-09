@@ -5,8 +5,22 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from onepam.auth.rbac import require_permission
+from onepam.auth.rbac import PrincipalDep, require_permission
 from onepam.core.state import StateDep
+from onepam.graph.onboarding_wizard import (
+    AccessOnboardingDraft,
+    AccessOnboardingRecommendIn,
+    AccessOnboardingRecommendOut,
+    OnboardingBlueprintOut,
+    ProvisionAccessPathOut,
+    TestAccessPathIn,
+    TestAccessPathOut,
+    delete_onboarding_blueprint,
+    list_onboarding_blueprints,
+    provision_access_path,
+    recommend_access_onboarding,
+    test_access_path,
+)
 from onepam.graph.sync import publish_graph_invalidation
 
 router = APIRouter(prefix="/api/v1/graph", tags=["graph"])
@@ -95,3 +109,69 @@ async def import_shadow_paths(
     """Import read-only cloud/AD shadow privilege paths for blast-radius visibility."""
     count = state.graph_engine.import_shadow_paths(payload.provider, payload.records)
     return {"provider": payload.provider, "edges_imported": count}
+
+
+@router.post(
+    "/onboarding/recommend",
+    response_model=AccessOnboardingRecommendOut,
+    dependencies=[Depends(require_permission("graph:read"))],
+)
+async def recommend_graph_onboarding(
+    payload: AccessOnboardingRecommendIn,
+    state: StateDep,
+) -> AccessOnboardingRecommendOut:
+    """Inspect live asset/vault/policy/workflow gaps and propose a guarded onboarding draft."""
+    return await recommend_access_onboarding(state, payload)
+
+
+@router.post(
+    "/onboarding/provision",
+    response_model=ProvisionAccessPathOut,
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def provision_graph_onboarding(
+    payload: AccessOnboardingDraft,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> ProvisionAccessPathOut:
+    """Provision real assets, vault credentials, 6 policy ACLs, 4-stage workflow, and JIT edges."""
+    return await provision_access_path(state, payload, actor=principal.username)
+
+
+@router.post(
+    "/onboarding/test",
+    response_model=TestAccessPathOut,
+    dependencies=[Depends(require_permission("graph:read"))],
+)
+async def test_graph_onboarding(
+    payload: TestAccessPathIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> TestAccessPathOut:
+    """Execute the live 6-gate end-to-end production readiness test for an asset."""
+    return await test_access_path(state, payload, actor=principal.username)
+
+
+@router.get(
+    "/onboarding/blueprints",
+    response_model=list[OnboardingBlueprintOut],
+    dependencies=[Depends(require_permission("graph:read"))],
+)
+async def list_graph_onboarding_blueprints(state: StateDep) -> list[OnboardingBlueprintOut]:
+    """List saved repeatable access-onboarding blueprints."""
+    return list_onboarding_blueprints(state)
+
+
+@router.delete(
+    "/onboarding/blueprints/{blueprint_id}",
+    dependencies=[Depends(require_permission("assets:write"))],
+)
+async def remove_graph_onboarding_blueprint(
+    blueprint_id: str,
+    state: StateDep,
+) -> dict[str, object]:
+    """Remove a saved repeatable access-onboarding blueprint."""
+    deleted = delete_onboarding_blueprint(state, blueprint_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
+    return {"deleted": True, "id": blueprint_id}

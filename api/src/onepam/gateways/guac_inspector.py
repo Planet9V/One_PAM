@@ -94,31 +94,59 @@ class GuacPolicyEnforcer:
         self.allow_download = allow_download
         self._client_parser = GuacInstructionParser()
         self._server_parser = GuacInstructionParser()
+        self._blocked_client_streams: set[str] = set()
+        self._blocked_server_streams: set[str] = set()
+
+    @staticmethod
+    def _filter_stream(
+        instructions: list[GuacInstruction],
+        blocked_streams: set[str],
+        *,
+        allow_clipboard: bool,
+        allow_file: bool,
+        clipboard_violation: str,
+        file_violation: str,
+    ) -> tuple[str, list[str]]:
+        """Drop disallowed clipboard/file headers and their orphan ``blob`` / ``end`` frames."""
+        allowed_raw: list[str] = []
+        blocked: list[str] = []
+        for instr in instructions:
+            stream_id = instr.args[0] if instr.args else ""
+            if instr.opcode == "clipboard" and not allow_clipboard:
+                if stream_id:
+                    blocked_streams.add(stream_id)
+                blocked.append(clipboard_violation)
+                continue
+            if instr.opcode == "file" and not allow_file:
+                if stream_id:
+                    blocked_streams.add(stream_id)
+                blocked.append(file_violation)
+                continue
+            if instr.opcode in {"blob", "end"} and stream_id in blocked_streams:
+                if instr.opcode == "end":
+                    blocked_streams.discard(stream_id)
+                continue
+            allowed_raw.append(instr.raw)
+        return "".join(allowed_raw), blocked
 
     def filter_client_chunk(self, chunk: str) -> tuple[str, list[str]]:
         """Filter browser -> guacd frames, blocking disallowed clipboard/file transfers."""
-        allowed_raw: list[str] = []
-        blocked: list[str] = []
-        for instr in self._client_parser.feed(chunk):
-            if instr.opcode == "clipboard" and not self.allow_paste:
-                blocked.append("clipboard_paste")
-                continue
-            if instr.opcode == "file" and not self.allow_upload:
-                blocked.append("file_upload")
-                continue
-            allowed_raw.append(instr.raw)
-        return "".join(allowed_raw), blocked
+        return self._filter_stream(
+            self._client_parser.feed(chunk),
+            self._blocked_client_streams,
+            allow_clipboard=self.allow_paste,
+            allow_file=self.allow_upload,
+            clipboard_violation="clipboard_paste",
+            file_violation="file_upload",
+        )
 
     def filter_server_chunk(self, chunk: str) -> tuple[str, list[str]]:
         """Filter guacd -> browser frames, blocking disallowed copy/download instructions."""
-        allowed_raw: list[str] = []
-        blocked: list[str] = []
-        for instr in self._server_parser.feed(chunk):
-            if instr.opcode == "clipboard" and not self.allow_copy:
-                blocked.append("clipboard_copy")
-                continue
-            if instr.opcode == "file" and not self.allow_download:
-                blocked.append("file_download")
-                continue
-            allowed_raw.append(instr.raw)
-        return "".join(allowed_raw), blocked
+        return self._filter_stream(
+            self._server_parser.feed(chunk),
+            self._blocked_server_streams,
+            allow_clipboard=self.allow_copy,
+            allow_file=self.allow_download,
+            clipboard_violation="clipboard_copy",
+            file_violation="file_download",
+        )

@@ -5,15 +5,18 @@ import { Edge, Handle, Node, NodeProps, Position } from "@xyflow/react";
 import {
   Bot,
   Database,
+  FlaskConical,
   GitCompareArrows,
   KeyRound,
   LayoutGrid,
   Network,
   Server,
   ShieldAlert,
+  Sparkles,
   User,
   X,
 } from "lucide-react";
+import { AccessOnboardingWizard } from "@/components/AccessOnboardingWizard";
 import { AirlockFlowCanvas } from "@/components/shared/AirlockFlowCanvas";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -127,6 +130,17 @@ export function AccessPathsPreview({
   const { t } = useLanguage();
   const [useDagre, setUseDagre] = useState(true);
   const whatIfMutation = useWhatIfMutation();
+  const [contextMenu, setContextMenu] = useState<{
+    nodeId: string;
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [wizardState, setWizardState] = useState<{
+    nodeId: string;
+    initialStep?: number;
+    autoRunTest?: boolean;
+  } | null>(null);
 
   const connectedSet = useMemo(() => {
     if (!topology || !selectedNodeId) return null;
@@ -201,7 +215,20 @@ export function AccessPathsPreview({
   }, [topology, connectedSet, flowEdges, useDagre]);
 
   const handleNodeClick = (_: React.MouseEvent, node: Node) => {
+    setContextMenu(null);
     onSelectNode(node.id === selectedNodeId ? null : node.id);
+  };
+
+  const handleNodeContextMenu = (event: React.MouseEvent, node: Node) => {
+    event.preventDefault();
+    onSelectNode(node.id);
+    const data = node.data as AirlockNodeData;
+    setContextMenu({
+      nodeId: node.id,
+      label: data?.label || node.id,
+      x: Math.min(event.clientX, typeof window !== "undefined" ? window.innerWidth - 260 : event.clientX),
+      y: Math.min(event.clientY, typeof window !== "undefined" ? window.innerHeight - 220 : event.clientY),
+    });
   };
 
   const badges = topology ? (
@@ -241,10 +268,20 @@ export function AccessPathsPreview({
         What-If Diff
       </Button>
       {selectedNodeId && (
-        <Button type="button" variant="outline" size="sm" onClick={() => onSelectNode(null)}>
-          <X className="size-3.5" data-icon="inline-start" />
-          {t("clearSelection")}
-        </Button>
+        <>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setWizardState({ nodeId: selectedNodeId, initialStep: 1 })}
+          >
+            <Sparkles className="size-3.5" data-icon="inline-start" />
+            AI Onboard &amp; Test
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => onSelectNode(null)}>
+            <X className="size-3.5" data-icon="inline-start" />
+            {t("clearSelection")}
+          </Button>
+        </>
       )}
     </>
   );
@@ -278,6 +315,8 @@ export function AccessPathsPreview({
           edges={flowEdges}
           nodeTypes={NODE_TYPES}
           onNodeClick={handleNodeClick}
+          onNodeContextMenu={handleNodeContextMenu}
+          onPaneClick={() => setContextMenu(null)}
           heightClassName="h-[68vh]"
         />
       </div>
@@ -354,7 +393,71 @@ export function AccessPathsPreview({
         edges={flowEdges}
         nodeTypes={NODE_TYPES}
         onNodeClick={handleNodeClick}
+        onNodeContextMenu={handleNodeContextMenu}
+        onPaneClick={() => setContextMenu(null)}
       />
+
+      <p className="text-[11px] text-muted">
+        Tip: <strong>Right-click</strong> any asset node (e.g., Substation SCADA HMI or Co-op PLC)
+        to open the <strong>AI Access Onboarding Wizard</strong> and run the 6-gate live readiness test.
+      </p>
+
+      {contextMenu && (
+        <div
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="fixed z-40 w-60 rounded-lg border border-hairline bg-surface p-1.5 shadow-xl"
+          role="menu"
+        >
+          <div className="border-b border-hairline px-2.5 py-1.5 text-[11px] font-semibold text-primary">
+            {contextMenu.label}
+          </div>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-primary hover:bg-subtle"
+            onClick={() => {
+              const id = contextMenu.nodeId;
+              setContextMenu(null);
+              setWizardState({ nodeId: id, initialStep: 1, autoRunTest: false });
+            }}
+          >
+            <Sparkles className="size-3.5 text-dutchOrange" />
+            AI Access Onboarding Wizard
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-primary hover:bg-subtle"
+            onClick={() => {
+              const id = contextMenu.nodeId;
+              setContextMenu(null);
+              setWizardState({ nodeId: id, initialStep: 5, autoRunTest: true });
+            }}
+          >
+            <FlaskConical className="size-3.5 text-emerald-500" />
+            Test Access Path (6 Live Gates)
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-secondary hover:bg-subtle"
+            onClick={() => {
+              const id = contextMenu.nodeId;
+              setContextMenu(null);
+              whatIfMutation.mutate({ add_edges: [[id, "gw:eu-bastion", "whatif-jit-review"]] });
+            }}
+          >
+            <GitCompareArrows className="size-3.5 text-dutchOrange" />
+            Simulate What-If Diff
+          </button>
+        </div>
+      )}
+
+      {wizardState && (
+        <AccessOnboardingWizard
+          nodeId={wizardState.nodeId}
+          initialStep={wizardState.initialStep}
+          autoRunTest={wizardState.autoRunTest}
+          onClose={() => setWizardState(null)}
+        />
+      )}
 
       {topology && topology.choke_points.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 pt-1">

@@ -34,8 +34,8 @@ def encode_guac_instruction(*elements: str) -> str:
 
 
 async def _connect_guacd(host: str, port: int):
-    """Open async TCP connection to guacd daemon with bounded timeout."""
-    return await asyncio.wait_for(asyncio.open_connection(host, port), timeout=2.0)
+    """Open async TCP connection to guacd daemon with cellular-tolerant timeout."""
+    return await asyncio.wait_for(asyncio.open_connection(host, port), timeout=5.0)
 
 
 async def perform_guacd_handshake(
@@ -83,7 +83,7 @@ async def perform_guacd_handshake(
     buffered_after_args: list[str] = []
 
     while args_instr is None:
-        chunk = await asyncio.wait_for(reader.read(4096), timeout=5.0)
+        chunk = await asyncio.wait_for(reader.read(4096), timeout=15.0)
         if not chunk:
             raise RuntimeError("guacd closed connection before sending args")
         parsed = parser.feed(chunk.decode("utf-8", errors="ignore"))
@@ -105,6 +105,7 @@ async def perform_guacd_handshake(
         "width": str(width),
         "height": str(height),
         "dpi": str(dpi),
+        "resize-method": "display-update",
         "disable-audio": "true",
     }
     connect_values = [
@@ -142,7 +143,7 @@ async def perform_guacd_handshake(
                         leftover_chunks.append(tail)
                 return conn_id
 
-        chunk = await asyncio.wait_for(reader.read(4096), timeout=5.0)
+        chunk = await asyncio.wait_for(reader.read(4096), timeout=15.0)
         if not chunk:
             raise RuntimeError("guacd closed connection before sending ready")
         pending_instrs = parser.feed(chunk.decode("utf-8", errors="ignore"))
@@ -281,9 +282,7 @@ async def rdp_guacd_websocket(
         )
 
     try:
-        reader, writer = await _connect_guacd(
-            state.settings.guacd_host, state.settings.guacd_port
-        )
+        reader, writer = await _connect_guacd(state.settings.guacd_host, state.settings.guacd_port)
     except (OSError, TimeoutError) as exc:
         _logger.warning(f"[onepam-rdp] guacd bridge unreachable: {exc}")
         if mode == "guac":

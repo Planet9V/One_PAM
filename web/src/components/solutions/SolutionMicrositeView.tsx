@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -11,7 +11,9 @@ import {
   Layers,
   Send,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
+import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +29,7 @@ import {
 import { solutionArtifactUrl, type SolutionDetailItem } from "@/lib/api";
 
 const DEMO_SANDBOX_URL =
-  process.env.NEXT_PUBLIC_DEMO_SANDBOX_URL || "https://airlock-demo-production.up.railway.app";
+  process.env.NEXT_PUBLIC_DEMO_SANDBOX_URL || "https://demo.eigenia.nl";
 
 export function SolutionMicrositeView({
   slug,
@@ -38,6 +40,7 @@ export function SolutionMicrositeView({
 }) {
   const detailQuery = useSolutionDetailQuery(slug, initialData);
   const submitLead = useSubmitSolutionLeadMutation(slug);
+  const pilotFormRef = useRef<HTMLDivElement | null>(null);
 
   const [organization, setOrganization] = useState("");
   const [contactName, setContactName] = useState("");
@@ -130,9 +133,23 @@ export function SolutionMicrositeView({
                     <Badge variant="accent">Eigenia Airlock v{detail.version}</Badge>
                     <Badge variant="info">Pack: {detail.pack_id}</Badge>
                     <Badge variant="default">Buyer: {detail.buyer_persona}</Badge>
+                    <Badge variant="danger">No PANW / CyberArk ELA Lock-In</Badge>
                   </div>
                   <h2 className="text-2xl font-bold tracking-tight">{detail.tagline}</h2>
                   <p className="max-w-4xl text-sm text-secondary">{detail.problem_statement}</p>
+                  <div className="flex items-start gap-2.5 rounded-md border border-dutchOrange/30 bg-subtle p-3 text-xs">
+                    <Sparkles className="mt-0.5 size-4 shrink-0 text-dutchOrange" />
+                    <div>
+                      <span className="font-bold text-primary">
+                        90-Second Onboarding vs. 6-Month Consulting Rollouts:
+                      </span>{" "}
+                      <span className="text-secondary">
+                        Right-click any Substation HMI, PLC, or Historian on Airlock&apos;s Access Map
+                        to model 4-eyes approvers, OT Soft-Exit rules, and prove all 6 live gates
+                        before cutover.
+                      </span>
+                    </div>
+                  </div>
                   <div className="grid gap-3 pt-2 md:grid-cols-4 text-xs">
                     <div className="rounded border border-hairline bg-subtle p-3">
                       <span className="text-muted">Bottom-Up TAM</span>
@@ -270,10 +287,19 @@ export function SolutionMicrositeView({
                 </CardContent>
               </Card>
 
+              <PamEscapeCalculator
+                onAttachToPilot={(summaryText, calc) => {
+                  setSiteCount(String(Math.max(1, Math.round(calc.assets / 50))));
+                  setNotes(summaryText);
+                  pilotFormRef.current?.scrollIntoView({ behavior: "smooth" });
+                }}
+              />
+
+              <div ref={pilotFormRef}>
               <Card className="border-hairline bg-surface">
                 <CardHeader>
                   <CardTitle className="text-sm">
-                    Request a 30-Day Pilot on {detail.brand_name}
+                    Request a 30-Day Shadow Pilot on {detail.brand_name} (Shed Legacy PAM Before Renewal)
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
@@ -354,6 +380,7 @@ export function SolutionMicrositeView({
                   </form>
                 </CardContent>
               </Card>
+              </div>
             </>
           )}
         </DataState>

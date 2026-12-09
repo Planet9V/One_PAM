@@ -69,9 +69,12 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
             },
         ],
         "differentiators": [
-            "100% Apache-2.0 zero-copyleft core vs. proprietary appliance or GPLv3 risk.",
-            "Purpose-built SEL RTAC & RFC 2217 serial relay bridge.",
-            "Signed offline air-gap bundles + optional FIPS 140-3 mode for BES reliability tiers.",
+            "Escape post-Feb 2026 PANW-CyberArk ($25B) ELA lock-in with 66% lower 5-yr TCO.",
+            (
+                "Right-click any substation HMI/RTAC on the Access Map to provision & prove "
+                "6 live gates in 90s."
+            ),
+            "100% Apache-2.0 zero-copyleft core, SEL RTAC serial bridge & offline air-gap bundles.",
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$62.4M ARR",
@@ -172,9 +175,12 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
             },
         ],
         "differentiators": [
-            "Eliminates shared OEM TeamViewer/AnyDesk and legacy jump boxes.",
-            "IEC 62443 SR 1.1/2.8/3.1 + EU NIS2 evidence export in one click.",
-            "Provider-agnostic AI Sentinel works offline via local Ollama/vLLM or FIPS endpoints.",
+            "Eliminates shared OEM TeamViewer/AnyDesk and $600k-$1.46M legacy PAM ELAs.",
+            (
+                "Right-click any plant HMI/PLC cell to configure 4-eyes JIT & prove 6 live "
+                "gates in 90s."
+            ),
+            "IEC 62443 + EU NIS2 evidence export in one click with offline Ollama/vLLM or FIPS.",
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$185.0M ARR",
@@ -275,9 +281,15 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
             },
         ],
         "differentiators": [
-            "Affordable public-utility economics ($10k install / $800 mo) delivered locally.",
-            "Zero cloud dependency — runs entirely inside municipal water treatment networks.",
-            "MSSP/regional water-authority Fleet console for multi-district shared operations.",
+            (
+                "Affordable public-utility economics ($10k install / $800 mo) free of "
+                "PANW/legacy uplifts."
+            ),
+            (
+                "Right-click any lift-station RTU or dosing HMI to model, provision & test "
+                "all 6 live gates."
+            ),
+            "Zero cloud dependency — runs inside municipal water treatment networks + Fleet view.",
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$58.2M ARR",

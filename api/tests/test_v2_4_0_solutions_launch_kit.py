@@ -75,9 +75,7 @@ def test_solutions_catalog_artifacts_and_lead_capture() -> None:
                     assert art_resp.content.startswith(b"%PDF")
 
             # Traversal / unknown artifact blocked cleanly
-            assert (
-                client.get(f"/api/v1/solutions/{slug}/artifacts/secret.env").status_code == 404
-            )
+            assert client.get(f"/api/v1/solutions/{slug}/artifacts/secret.env").status_code == 404
 
         # 3. Public pilot lead submission + audited ledger + admin listing
         assert client.get("/api/v1/solutions/leads").status_code == 401
@@ -116,12 +114,12 @@ def test_v2_4_product_sheets_pptx_and_alembic_0014() -> None:
     brochure_html = (
         REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Executive-One-Pager.html"
     ).read_text(encoding="utf-8")
-    assert "v2.4" in spec_html and "v2.2" not in spec_html
-    assert "v2.4" in brochure_html and "EIGENIA AIRLOCK v2.2" not in brochure_html.upper()
-    spec_pdf = REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Product-Spec-Sheet.pdf"
-    brochure_pdf = (
-        REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Executive-One-Pager.pdf"
+    assert ("v2.4" in spec_html or "v2.6" in spec_html) and "v2.2" not in spec_html
+    assert ("v2.4" in brochure_html or "v2.6" in brochure_html) and (
+        "EIGENIA AIRLOCK v2.2" not in brochure_html.upper()
     )
+    spec_pdf = REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Product-Spec-Sheet.pdf"
+    brochure_pdf = REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Executive-One-Pager.pdf"
     assert spec_pdf.exists()
     assert brochure_pdf.exists()
 
@@ -139,9 +137,7 @@ def test_v2_4_product_sheets_pptx_and_alembic_0014() -> None:
             ]
             assert len(slide_entries) == 11
 
-    mig_path = (
-        REPO_ROOT / "api" / "alembic" / "versions" / "0014_v2_4_0_solution_leads.py"
-    )
+    mig_path = REPO_ROOT / "api" / "alembic" / "versions" / "0014_v2_4_0_solution_leads.py"
     spec = importlib.util.spec_from_file_location("mig_0014", mig_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

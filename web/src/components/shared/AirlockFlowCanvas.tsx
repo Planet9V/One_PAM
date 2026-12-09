@@ -17,6 +17,8 @@ interface AirlockFlowCanvasProps {
   edges: Edge[];
   nodeTypes: NodeTypes;
   onNodeClick?: NodeMouseHandler;
+  onNodeContextMenu?: NodeMouseHandler;
+  onPaneClick?: (event: React.MouseEvent) => void;
   heightClassName?: string;
 }
 
@@ -25,6 +27,8 @@ export function AirlockFlowCanvas({
   edges,
   nodeTypes,
   onNodeClick,
+  onNodeContextMenu,
+  onPaneClick,
   heightClassName = "h-[430px]",
 }: AirlockFlowCanvasProps) {
   return (
@@ -36,6 +40,8 @@ export function AirlockFlowCanvas({
         edges={edges}
         nodeTypes={nodeTypes}
         onNodeClick={onNodeClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onPaneClick={onPaneClick}
         fitView
       >
         <Background gap={18} size={1} />

@@ -2654,3 +2654,164 @@ export function rejectConciergeAction(actionId: string): Promise<ConciergeAction
     { method: "POST" }
   );
 }
+
+export type OnboardingApprovalMode =
+  | "auto"
+  | "single_approver"
+  | "dual_4eyes"
+  | "break_glass";
+
+export interface OnboardingGapItem {
+  check: string;
+  status: "ok" | "missing" | "warning";
+  detail: string;
+}
+
+export interface AccessOnboardingDraft {
+  asset_id: string;
+  asset_name: string;
+  zone: string;
+  address: string;
+  protocols: string[];
+  criticality: number;
+  subjects: string[];
+  actions: string[];
+  allow_vendor_guest_share: boolean;
+  vault_username: string;
+  create_vault_secret?: string | null;
+  approval_mode: OnboardingApprovalMode;
+  approvers: string[];
+  require_ticket: boolean;
+  require_step_up_mfa: boolean;
+  auto_rotate_after_close: boolean;
+  ttl_minutes: number;
+  allow_cidrs: string[];
+  utc_hour_start: number;
+  utc_hour_end: number;
+  ot_soft_exit: boolean;
+  blocked_command_patterns: string[];
+  allow_copy: boolean;
+  allow_paste: boolean;
+  allow_upload: boolean;
+  allow_download: boolean;
+  read_only_sis: boolean;
+  convert_standing_to_jit: boolean;
+  blueprint_name?: string | null;
+}
+
+export interface AccessOnboardingRecommendOut {
+  node_id: string;
+  asset_id: string;
+  asset_name: string;
+  zone: string;
+  gaps: OnboardingGapItem[];
+  draft: AccessOnboardingDraft;
+  ai_used: boolean;
+  rationale: string;
+  presets: Array<{ id: string; label: string; summary: string }>;
+  existing_vault_accounts: Array<Record<string, unknown>>;
+  existing_workflows: Array<Record<string, unknown>>;
+  available_approvers: string[];
+}
+
+export interface ProvisionAccessPathOut {
+  provisioned: boolean;
+  asset_id: string;
+  zone: string;
+  workflow_id: string;
+  created_policy_ids: Record<string, unknown>;
+  vault_account_id: string | null;
+  converted_standing_edges: number;
+  blueprint_id: string | null;
+  audit_event_ids: string[];
+  steps: Array<{ step: string; detail: string }>;
+}
+
+export interface TestGateResult {
+  gate_id: string;
+  title: string;
+  passed: boolean;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface TestAccessPathOut {
+  asset_id: string;
+  asset_name: string;
+  zone: string;
+  overall_ready: boolean;
+  passed_count: number;
+  total_count: number;
+  gates: TestGateResult[];
+  audit_chain_verified: boolean;
+  certificate_id: string;
+  tested_at: string;
+}
+
+export interface OnboardingBlueprintOut {
+  id: string;
+  name: string;
+  description: string;
+  sector_pack: string;
+  draft: AccessOnboardingDraft;
+  created_at: string;
+}
+
+export function recommendAccessOnboarding(payload: {
+  node_id: string;
+  asset_id?: string | null;
+  persona?: string;
+  preset?: string | null;
+  use_ai?: boolean;
+}): Promise<AccessOnboardingRecommendOut> {
+  return fetchWithRetry<AccessOnboardingRecommendOut>(
+    "/api/backend/api/v1/graph/onboarding/recommend",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function provisionAccessPath(
+  draft: AccessOnboardingDraft
+): Promise<ProvisionAccessPathOut> {
+  return fetchWithRetry<ProvisionAccessPathOut>(
+    "/api/backend/api/v1/graph/onboarding/provision",
+    {
+      method: "POST",
+      body: JSON.stringify(draft),
+    }
+  );
+}
+
+export function testAccessPath(payload: {
+  asset_id: string;
+  zone?: string | null;
+  test_subject?: string;
+  test_source_ip?: string;
+  test_command?: string;
+  send_test_email?: boolean;
+  test_email_recipient?: string | null;
+}): Promise<TestAccessPathOut> {
+  return fetchWithRetry<TestAccessPathOut>("/api/backend/api/v1/graph/onboarding/test", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listOnboardingBlueprints(): Promise<OnboardingBlueprintOut[]> {
+  return fetchWithRetry<OnboardingBlueprintOut[]>(
+    "/api/backend/api/v1/graph/onboarding/blueprints"
+  );
+}
+
+export function deleteOnboardingBlueprint(
+  blueprintId: string
+): Promise<{ deleted: boolean; id: string }> {
+  return fetchWithRetry<{ deleted: boolean; id: string }>(
+    `/api/backend/api/v1/graph/onboarding/blueprints/${encodeURIComponent(blueprintId)}`,
+    { method: "DELETE" }
+  );
+}
