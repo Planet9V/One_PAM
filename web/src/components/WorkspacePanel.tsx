@@ -118,7 +118,7 @@ export function WorkspacePanel() {
       protocol:
         matchingAccount.protocol ||
         profile?.protocols[0] ||
-        (selectedAssetId === "ast:scada-hmi" ? "RDP (guacd)" : "SSH/SFTP"),
+        (selectedAssetId === "ast:scada-hmi" ? "Remote Desktop" : "SSH/SFTP"),
       mode,
     });
   };
@@ -126,9 +126,9 @@ export function WorkspacePanel() {
   return (
     <AirlockPanel
       icon={<Terminal className="size-4 text-dutchOrange" />}
-      title="Protected Assets & Single-Use Access"
-      description="Zone-isolated infrastructure targets protected by envelope credentials and ephemeral 1-use access passes."
-      badges={<Badge variant="success">4 Single-Use Modes · AES-256-GCM</Badge>}
+      title="Connect to Protected Systems"
+      description="Open a monitored terminal session or generate a one-time access pass without ever viewing shared passwords."
+      badges={<Badge variant="success">No Standing Passwords</Badge>}
     >
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-3 lg:col-span-6">
@@ -185,9 +185,9 @@ export function WorkspacePanel() {
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-xs font-semibold text-primary">
               <Key className="size-3.5 text-dutchOrange" />
-              Single-Use Credential &amp; Ephemeral Session Broker
+              Session Pass &amp; Web Terminal
             </span>
-            <Badge variant="default">Operator: {activeOperator}</Badge>
+            <Badge variant="default">User: {activeOperator}</Badge>
           </div>
 
           <DataState
@@ -197,7 +197,7 @@ export function WorkspacePanel() {
           >
             {accounts.length > 0 && (
               <Field>
-                <FieldLabel>Connect Account Profile</FieldLabel>
+                <FieldLabel>System Account</FieldLabel>
                 <Select
                   value={matchingAccount?.id || ""}
                   onValueChange={setSelectedAccountId}
@@ -220,26 +220,27 @@ export function WorkspacePanel() {
 
           <div className="flex flex-wrap items-end gap-2">
             <Field className="min-w-[200px] flex-1">
-              <FieldLabel>Single-Use Mechanism</FieldLabel>
+              <FieldLabel>Access Mode</FieldLabel>
               <Select value={mode} onValueChange={(val) => setMode(val as SingleUseMode)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="connection_token">1. Single-Use Access Pass</SelectItem>
-                  <SelectItem value="break_glass_rotate">2. Break-Glass Auto-Rotate</SelectItem>
-                  <SelectItem value="ephemeral_ssh_ca">3. Ephemeral SSH CA Cert</SelectItem>
-                  <SelectItem value="guest_share_link">4. Audited Vendor Share</SelectItem>
+                  <SelectItem value="connection_token">1. One-Time Connection Pass</SelectItem>
+                  <SelectItem value="break_glass_rotate">2. Emergency Break-Glass (Auto-Rotate)</SelectItem>
+                  <SelectItem value="ephemeral_ssh_ca">3. Short-Lived SSH Certificate</SelectItem>
+                  <SelectItem value="guest_share_link">4. Vendor Browser Pass</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
             <Button
               type="button"
               size="sm"
+              className="cursor-pointer"
               disabled={issueSingleUse.isPending || !matchingAccount}
               onClick={handleIssue}
             >
-              Issue 1-Use Access
+              Generate Access Pass
             </Button>
           </div>
 

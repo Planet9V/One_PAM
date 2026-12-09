@@ -195,15 +195,78 @@ export function WorkflowBuilderPanel() {
     submitJit.mutate(payload);
   };
 
+  const applyQuickTemplate = (templateKey: "four-eyes" | "break-glass" | "vendor-hmi") => {
+    const templateMap: Record<typeof templateKey, WorkflowDefinition> = {
+      "four-eyes": {
+        id: "wf-ot-4eyes",
+        name: "4-Eyes Substation Approval",
+        zone: "ot-scada",
+        ttl_minutes: 30,
+        require_dual_approval: true,
+        break_glass_auto_rotate: false,
+        chatops_channel: "#ot-approvals",
+        nodes: [
+          { id: "n1", type: "airlockWorkflow", position: { x: 40, y: 80 }, data: { label: "Work Order Ticket Required", stage: "ticket-gate" } },
+          { id: "n2", type: "airlockWorkflow", position: { x: 300, y: 80 }, data: { label: "Operations Lead Sign-Off", stage: "approver-1" } },
+          { id: "n3", type: "airlockWorkflow", position: { x: 560, y: 80 }, data: { label: "Security Approver Sign-Off", stage: "approver-2" } },
+        ],
+        edges: [
+          { id: "e-1-2", source: "n1", target: "n2", label: "Next" },
+          { id: "e-2-3", source: "n2", target: "n3", label: "4-Eyes" },
+        ],
+      },
+      "break-glass": {
+        id: "wf-emergency-breakglass",
+        name: "Emergency Break-Glass",
+        zone: "ot-scada",
+        ttl_minutes: 15,
+        require_dual_approval: false,
+        break_glass_auto_rotate: true,
+        chatops_channel: "#ot-incidents",
+        nodes: [
+          { id: "n1", type: "airlockWorkflow", position: { x: 40, y: 80 }, data: { label: "Incident Ticket Logged", stage: "ticket-gate" } },
+          { id: "n2", type: "airlockWorkflow", position: { x: 300, y: 80 }, data: { label: "Immediate Access Granted", stage: "emergency" } },
+          { id: "n3", type: "airlockWorkflow", position: { x: 560, y: 80 }, data: { label: "Auto-Rotate Password on Exit", stage: "rotate" } },
+        ],
+        edges: [
+          { id: "e-1-2", source: "n1", target: "n2", label: "Urgent" },
+          { id: "e-2-3", source: "n2", target: "n3", label: "On Exit" },
+        ],
+      },
+      "vendor-hmi": {
+        id: "wf-vendor-hmi",
+        name: "Vendor Time-Boxed HMI Pass",
+        zone: "ot-scada",
+        ttl_minutes: 60,
+        require_dual_approval: false,
+        break_glass_auto_rotate: false,
+        chatops_channel: "#vendor-access",
+        nodes: [
+          { id: "n1", type: "airlockWorkflow", position: { x: 40, y: 80 }, data: { label: "Host Sponsor Approved", stage: "sponsor" } },
+          { id: "n2", type: "airlockWorkflow", position: { x: 300, y: 80 }, data: { label: "One-Time Link + 6-Digit PIN", stage: "issue-pass" } },
+          { id: "n3", type: "airlockWorkflow", position: { x: 560, y: 80 }, data: { label: "Recorded Session Only", stage: "audit" } },
+        ],
+        edges: [
+          { id: "e-1-2", source: "n1", target: "n2", label: "Issued" },
+          { id: "e-2-3", source: "n2", target: "n3", label: "Guarded" },
+        ],
+      },
+    };
+    const nextWf = templateMap[templateKey];
+    setSelectedWfId(nextWf.id);
+    dispatch({ type: "LOAD", workflow: nextWf });
+    upsertWorkflow.mutate(nextWf);
+  };
+
   return (
     <AirlockPanel
       icon={<Workflow className="size-4 text-dutchOrange" />}
-      title="Visual JIT Approval Workflow Builder & ChatOps Queue"
-      description="Design drag-and-drop multi-stage approvals (4-Eyes, TOTP step-up, Break-Glass auto-rotate) sharing @xyflow/react with undo/redo."
+      title="Approval Workflows & Ticketing"
+      description="Define who must approve access, enforce work-order tickets, and set automatic time limits."
       badges={
         activeWf && (
           <Badge variant="accent">
-            {activeWf.ttl_minutes}m TTL · {activeWf.chatops_channel}
+            {activeWf.ttl_minutes}m Duration · {activeWf.chatops_channel}
           </Badge>
         )
       }
@@ -254,6 +317,39 @@ export function WorkflowBuilderPanel() {
         </Alert>
       )}
 
+      <div className="mb-5 grid gap-3 md:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => applyQuickTemplate("four-eyes")}
+          className="flex cursor-pointer flex-col gap-1 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors duration-150 hover:border-dutchOrange"
+        >
+          <span className="font-semibold text-primary">Template: 4-Eyes Substation Approval</span>
+          <span className="text-[11px] text-muted">
+            Work order ticket + 2 independent approvers · 30 min window
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => applyQuickTemplate("break-glass")}
+          className="flex cursor-pointer flex-col gap-1 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors duration-150 hover:border-dutchOrange"
+        >
+          <span className="font-semibold text-primary">Template: Emergency Break-Glass</span>
+          <span className="text-[11px] text-muted">
+            Incident ticket + immediate access + automatic password rotation
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => applyQuickTemplate("vendor-hmi")}
+          className="flex cursor-pointer flex-col gap-1 rounded-md border border-hairline bg-subtle p-3 text-left text-xs transition-colors duration-150 hover:border-dutchOrange"
+        >
+          <span className="font-semibold text-primary">Template: Vendor Time-Boxed HMI Pass</span>
+          <span className="text-[11px] text-muted">
+            Host sponsor approval + one-time link &amp; 6-digit PIN · 60 min
+          </span>
+        </button>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-3 lg:col-span-7">
           <div className="flex flex-wrap items-center gap-2">
@@ -281,7 +377,7 @@ export function WorkflowBuilderPanel() {
                 disabled={upsertWorkflow.isPending}
                 onClick={() => upsertWorkflow.mutate(activeWf)}
               >
-                Save Workflow DAG
+                Save Workflow
               </Button>
             )}
           </div>
@@ -302,11 +398,11 @@ export function WorkflowBuilderPanel() {
 
         <div className="flex flex-col gap-3 lg:col-span-5">
           <Field>
-            <FieldLabel>Request JIT Elevation (ChatOps Slack/Teams Trigger)</FieldLabel>
+            <FieldLabel>Test Ticketed Access Request</FieldLabel>
             <div className="grid gap-2 sm:grid-cols-2">
               <Select value={selectedAssetId} onValueChange={setSelectedAssetId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select Target Asset" />
+                  <SelectValue placeholder="Select Target System" />
                 </SelectTrigger>
                 <SelectContent>
                   {assets.map((asset) => (
@@ -319,14 +415,14 @@ export function WorkflowBuilderPanel() {
               <Input
                 value={ticketRef}
                 onChange={(e) => setTicketRef(e.target.value)}
-                placeholder="Ticket Ref (e.g. CHG-1042)"
+                placeholder="Work Order / Ticket # (e.g. CHG-1042)"
               />
             </div>
             <div className="flex gap-2">
               <Input
                 value={jitReason}
                 onChange={(e) => setJitReason(e.target.value)}
-                placeholder="Justification..."
+                placeholder="Reason for access..."
               />
               <Button
                 type="button"
@@ -335,7 +431,7 @@ export function WorkflowBuilderPanel() {
                 onClick={handleSubmitJit}
               >
                 <GitPullRequest className="size-3.5" data-icon="inline-start" />
-                Request JIT
+                Submit Test
               </Button>
             </div>
           </Field>
@@ -345,7 +441,7 @@ export function WorkflowBuilderPanel() {
             error={jitQuery.error}
             onRetry={() => jitQuery.refetch()}
             isEmpty={(jitQuery.data ?? []).length === 0}
-            emptyLabel="No JIT requests queued yet. Submit a request above to test 4-eyes approval."
+            emptyLabel="No access requests queued yet. Submit a test ticket above to preview approval stages."
           >
             <div className="flex max-h-[250px] flex-col gap-2 overflow-y-auto pr-1">
               {(jitQuery.data ?? []).map((req) => (

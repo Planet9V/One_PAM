@@ -41,6 +41,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const setupPending = setupStatusQuery.data?.setup_complete === false;
 
   const [authMode, setAuthMode] = useState<AuthMode>("local");
+  const [ssoOpen, setSsoOpen] = useState(false);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -144,6 +145,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
 
   const switchMode = (next: AuthMode) => {
     setAuthMode(next);
+    if (next !== "local") setSsoOpen(true);
     setError(null);
     setSsoNotice(null);
     setRadiusChallengeState("");
@@ -396,28 +398,51 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                 <p className="text-xs text-muted">{t("authModalDesc")}</p>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ["local", "Local & Passkey"],
-                    ["oidc", "OIDC PKCE"],
-                    ["saml", "SAML 2.0"],
-                    ["ldap", "LDAPS / AD"],
-                    ["radius", "RADIUS"],
-                    ["cas", "CAS"],
-                  ] as Array<[AuthMode, string]>
-                ).map(([mode, label]) => (
-                  <Button
-                    key={mode}
-                    type="button"
-                    size="sm"
-                    variant={authMode === mode ? "default" : "outline"}
-                    onClick={() => switchMode(mode)}
-                  >
-                    {label}
-                  </Button>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={authMode === "local" ? "default" : "outline"}
+                  className="cursor-pointer"
+                  onClick={() => switchMode("local")}
+                >
+                  Account &amp; Passkey
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={ssoOpen || authMode !== "local" ? "default" : "outline"}
+                  className="cursor-pointer"
+                  onClick={() => setSsoOpen((prev) => !prev)}
+                >
+                  Sign in with Corporate SSO
+                </Button>
               </div>
+
+              {ssoOpen && (
+                <div className="flex flex-wrap gap-1.5 rounded-md border border-hairline bg-subtle p-2">
+                  {(
+                    [
+                      ["oidc", "Single Sign-On (OIDC)"],
+                      ["saml", "SAML 2.0"],
+                      ["ldap", "Active Directory / LDAP"],
+                      ["radius", "RADIUS"],
+                      ["cas", "CAS"],
+                    ] as Array<[AuthMode, string]>
+                  ).map(([mode, label]) => (
+                    <Button
+                      key={mode}
+                      type="button"
+                      size="sm"
+                      variant={authMode === mode ? "default" : "outline"}
+                      className="cursor-pointer"
+                      onClick={() => switchMode(mode)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              )}
 
               {setupPending && (
                 <Alert variant="info">
@@ -716,8 +741,8 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-[11px] text-muted">
-                <span>Argon2id + RFC 6238 TOTP + FIDO2</span>
-                <span>OIDC PKCE · SAML 2.0 · LDAP · RADIUS · CAS</span>
+                <span>MFA Authenticator &amp; Hardware Passkeys Supported</span>
+                <span>Enterprise SSO Ready</span>
               </div>
             </CardContent>
           </Card>
@@ -726,56 +751,56 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
             <CardContent className="flex h-full flex-col justify-between gap-6 p-6">
               <div className="flex flex-col gap-3">
                 <Badge variant="accent" className="w-fit">
-                  Planet9V · Eigenia Airlock Zero-Standing-Privilege PAM
+                  Eigenia Airlock · Zero-Standing-Privilege Access
                 </Badge>
                 <h2 className="text-lg font-semibold tracking-tight text-primary">
-                  Local Sovereign Control Plane for Critical Infrastructure
+                  Safe, Ticketed Access for Critical Infrastructure
                 </h2>
                 <p className="text-xs leading-relaxed text-secondary">
-                  Every SSH, Kubernetes, PostgreSQL, and OT-SCADA operator session passes through
-                  single-use atomic tokens, envelope AES-256-GCM / OpenBao secrets, NetworkX
-                  choke-point governance, and Active 3-Tier AI Session Sentinel interception.
+                  Controls engineers connect to substations, HMIs, PLCs, and servers through a
+                  single recorded airlock — without handling shared passwords or exposing field
+                  devices directly.
                 </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1 rounded-md border border-hairline bg-subtle p-3">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                    <Activity className="size-3.5 text-dutchOrange" />
-                    3-Tier Active Sentinel
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    De-obfuscated Tier-1A rules + Tier-2 quarantined Qwen3 sequence guard.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-1 rounded-md border border-hairline bg-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
                     <Terminal className="size-3.5 text-dutchOrange" />
-                    4 Single-Use Modes
+                    Zero Standing Passwords
                   </div>
                   <p className="text-[11px] text-muted">
-                    Atomic 1-use tokens, Break-Glass auto-rotate, SSH CA certs, vendor links.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-1 rounded-md border border-hairline bg-subtle p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                    <Cpu className="size-3.5 text-dutchOrange" />
-                    Qwen3 + PG18 Hybrid Search
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    SQL CTE Reciprocal Rank Fusion over session transcripts &amp; MITRE tags.
+                    One-time access passes, automatic rotation on exit, and monitored vendor links.
                   </p>
                 </div>
 
                 <div className="flex flex-col gap-1 rounded-md border border-hairline bg-subtle p-3">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
                     <ShieldCheck className="size-3.5 text-dutchOrange" />
-                    Immutable Compliance
+                    4-Eyes Approvals &amp; Tickets
                   </div>
                   <p className="text-[11px] text-muted">
-                    SHA-256 hash-chained audit ledger with NIS2 / ISO27001 / SOC2 exports.
+                    Require work-order tickets and peer sign-off before high-risk OT work begins.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-1 rounded-md border border-hairline bg-subtle p-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                    <Activity className="size-3.5 text-dutchOrange" />
+                    Real-Time OT Safety Guard
+                  </div>
+                  <p className="text-[11px] text-muted">
+                    Detects unsafe write commands and pauses sessions smoothly before harm occurs.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-1 rounded-md border border-hairline bg-subtle p-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                    <Cpu className="size-3.5 text-dutchOrange" />
+                    Audit-Ready Session Replay
+                  </div>
+                  <p className="text-[11px] text-muted">
+                    Search full session recordings and export verified NERC CIP, NIS2 &amp; SOC 2 proof.
                   </p>
                 </div>
               </div>

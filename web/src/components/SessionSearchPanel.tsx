@@ -29,7 +29,7 @@ import { fetchSessionDetail, SearchScope, SessionDetail } from "@/lib/api";
 
 export function SessionSearchPanel() {
   const { t } = useLanguage();
-  const [query, setQuery] = useState("exfiltrate production database with curl");
+  const [query, setQuery] = useState("substation breaker write or unauthorized config change");
   const [scope, setScope] = useState<SearchScope>("all");
   const [activeTranscript, setActiveTranscript] = useState<SessionDetail | null>(null);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
@@ -65,24 +65,21 @@ export function SessionSearchPanel() {
   };
 
   const badges = status ? (
-    <Badge variant="info">
-      {status.model} · {status.dimensions}D ·{" "}
-      {status.qwen3_vectors > 0 ? "Qwen3 live" : "pgvector"}
-    </Badge>
+    <Badge variant="success">Search Index Ready</Badge>
   ) : null;
 
   const toolbarExtra = (
     <>
       {status && (
         <Badge variant="default">
-          {status.sessions_indexed} sessions · {status.events_indexed} events ·{" "}
-          {status.catalog_docs_indexed} docs
+          {status.sessions_indexed} sessions · {status.events_indexed} commands
         </Badge>
       )}
       <Button
         type="button"
         variant="outline"
         size="sm"
+        className="cursor-pointer"
         disabled={reindexMutation.isPending}
         onClick={() => reindexMutation.mutate()}
       >
@@ -188,8 +185,7 @@ export function SessionSearchPanel() {
             <div className="flex flex-col gap-2 rounded-md border border-hairline bg-subtle p-3">
               <div className="flex items-center justify-between text-[11px] text-muted">
                 <span>
-                  {searchResult.total_hits} hits · provider={searchResult.provider} (
-                  {searchResult.model})
+                  {searchResult.total_hits} matching results
                 </span>
               </div>
               <div className="flex max-h-[290px] flex-col gap-2 overflow-y-auto pr-1">

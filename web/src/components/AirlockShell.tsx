@@ -4,33 +4,20 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
-  Bot,
-  Building2,
   CheckCircle2,
   ClipboardList,
-  Database,
-  FileCheck2,
-  FlaskConical,
-  GitBranch,
-  Inbox,
-  KeyRound,
-  Kanban,
-  Layers,
-  LayoutDashboard,
+  Globe,
+  Home,
   Lock,
-  LockKeyhole,
   LogIn,
   LogOut,
   Monitor,
   Moon,
-  Network,
-  Search,
   Server,
   Settings,
   Share2,
-  Shield,
-  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Terminal,
   UserCheck,
@@ -39,6 +26,7 @@ import {
 } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
 import { AccountSecurityPanel } from "@/components/AccountSecurityPanel";
+import { AiAssistantDrawer } from "@/components/AiAssistantDrawer";
 import { AirlockLoginPage } from "@/components/AirlockLoginPage";
 import { ApprovalsLiveConsolePanel } from "@/components/ApprovalsLiveConsolePanel";
 import { AuditsExplorerPanel } from "@/components/AuditsExplorerPanel";
@@ -49,6 +37,7 @@ import { OnboardingKanbanBoard } from "@/components/OnboardingKanbanBoard";
 import { OtGatewaysPanel } from "@/components/OtGatewaysPanel";
 import { PolicyAclsPanel } from "@/components/PolicyAclsPanel";
 import { RequestsPanel } from "@/components/RequestsPanel";
+import { RoleHomeDashboard } from "@/components/RoleHomeDashboard";
 import { SectorPacksPanel } from "@/components/SectorPacksPanel";
 import { SentinelSandbox } from "@/components/SentinelSandbox";
 import { SessionSearchPanel } from "@/components/SessionSearchPanel";
@@ -62,11 +51,19 @@ import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { AdminVaultPanel } from "@/components/admin/AdminVaultPanel";
 import { AirlockRdpCanvas } from "@/components/shared/AirlockRdpCanvas";
 import { DataState } from "@/components/shared/DataState";
+import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -74,291 +71,48 @@ import {
   useBoardBlueprintQuery,
   useHealthQuery,
   useMetaQuery,
-  useSectorPacksQuery,
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
-import { AuthPrincipal, createGuestShare, GuestShareStatus } from "@/lib/api";
+import { createGuestShare, GuestShareStatus } from "@/lib/api";
+import {
+  AirlockSection,
+  getSectionHeading,
+  getSectionTabs,
+  isAdminPrincipal,
+  isPrimaryNavAllowed,
+  isSectionAllowed,
+  PRIMARY_NAV_GROUPS,
+  PrimaryNavItem,
+} from "@/lib/navigation";
 import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
-export type AirlockSection =
-  | "overview"
-  | "graph"
-  | "onboarding"
-  | "packs"
-  | "workspace"
-  | "gateways"
-  | "fleet"
-  | "identity"
-  | "workflows"
-  | "policies"
-  | "sessions"
-  | "sentinel"
-  | "requests"
-  | "approvals"
-  | "audits"
-  | "admin-assets"
-  | "admin-vault"
-  | "admin-users"
-  | "admin-identity"
-  | "admin-settings"
-  | "admin-leads"
-  | "account"
-  | "sandbox";
+export type { AirlockSection };
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 
-const ROLE_PERMISSIONS_FALLBACK: Record<string, string[]> = {
-  SystemAdmin: ["*"],
-  SecurityAuditor: [
-    "sessions:read",
-    "search:query",
-    "audits:read",
-    "audits:export",
-    "graph:read",
-    "sentinel:read",
-    "board:read",
-    "assets:read",
-    "vault:read",
-    "workflows:read",
-    "blueprint:export",
-  ],
-  Approver: [
-    "sessions:read",
-    "search:query",
-    "workflows:read",
-    "jit:decide",
-    "graph:read",
-    "board:read",
-    "assets:read",
-  ],
-  Operator: [
-    "sessions:read",
-    "sessions:connect",
-    "search:query",
-    "jit:request",
-    "sentinel:evaluate",
-    "sentinel:read",
-    "graph:read",
-    "board:read",
-    "assets:read",
-    "workflows:read",
-    "single_use:issue",
-    "single_use:consume",
-  ],
-  ReadOnly: ["sessions:read", "graph:read", "board:read", "assets:read", "workflows:read"],
-};
-
-interface NavItem {
-  id: AirlockSection;
-  href: string;
-  labelKey: string;
-  Icon: React.ComponentType<{ className?: string }>;
-  requiredPermissions?: string[];
-}
-
-interface NavGroup {
-  groupKey: string | null;
-  items: NavItem[];
-}
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    groupKey: "navGroupOperate",
-    items: [
-      { id: "overview", href: "/", labelKey: "tabOverview", Icon: LayoutDashboard },
-      {
-        id: "workspace",
-        href: "/workspace",
-        labelKey: "tabWorkspace",
-        Icon: Terminal,
-        requiredPermissions: ["sessions:connect", "assets:read"],
-      },
-      {
-        id: "requests",
-        href: "/requests",
-        labelKey: "tabRequests",
-        Icon: ClipboardList,
-        requiredPermissions: ["jit:request"],
-      },
-      {
-        id: "gateways",
-        href: "/gateways",
-        labelKey: "tabGateways",
-        Icon: Network,
-        requiredPermissions: ["sessions:connect", "assets:read"],
-      },
-      {
-        id: "fleet",
-        href: "/fleet",
-        labelKey: "tabFleet",
-        Icon: Building2,
-        requiredPermissions: ["assets:read"],
-      },
-    ],
-  },
-  {
-    groupKey: "navGroupMonitor",
-    items: [
-      {
-        id: "approvals",
-        href: "/approvals",
-        labelKey: "tabApprovals",
-        Icon: CheckCircle2,
-        requiredPermissions: ["jit:decide", "sessions:read"],
-      },
-      {
-        id: "sessions",
-        href: "/sessions",
-        labelKey: "tabSessions",
-        Icon: Search,
-        requiredPermissions: ["sessions:read"],
-      },
-      {
-        id: "audits",
-        href: "/audits",
-        labelKey: "tabAudits",
-        Icon: FileCheck2,
-        requiredPermissions: ["audits:read"],
-      },
-    ],
-  },
-  {
-    groupKey: "navGroupGovern",
-    items: [
-      {
-        id: "graph",
-        href: "/graph",
-        labelKey: "tabGraph",
-        Icon: GitBranch,
-        requiredPermissions: ["graph:read"],
-      },
-      {
-        id: "onboarding",
-        href: "/onboarding",
-        labelKey: "tabOnboarding",
-        Icon: Kanban,
-        requiredPermissions: ["board:read"],
-      },
-      {
-        id: "workflows",
-        href: "/workflows",
-        labelKey: "tabWorkflows",
-        Icon: SlidersHorizontal,
-        requiredPermissions: ["workflows:read"],
-      },
-      {
-        id: "policies",
-        href: "/policies",
-        labelKey: "tabPolicies",
-        Icon: ShieldCheck,
-        requiredPermissions: ["assets:read"],
-      },
-      {
-        id: "packs",
-        href: "/packs",
-        labelKey: "tabPacks",
-        Icon: Layers,
-        requiredPermissions: ["assets:read"],
-      },
-      {
-        id: "sentinel",
-        href: "/sentinel",
-        labelKey: "tabSentinel",
-        Icon: Bot,
-        requiredPermissions: ["sentinel:read"],
-      },
-      {
-        id: "identity",
-        href: "/identity",
-        labelKey: "tabIdentity",
-        Icon: KeyRound,
-        requiredPermissions: ["auth:manage"],
-      },
-    ],
-  },
-  {
-    groupKey: "navGroupAdmin",
-    items: [
-      {
-        id: "admin-assets",
-        href: "/admin/assets",
-        labelKey: "tabAdminAssets",
-        Icon: Server,
-        requiredPermissions: ["assets:write"],
-      },
-      {
-        id: "admin-vault",
-        href: "/admin/vault",
-        labelKey: "tabAdminVault",
-        Icon: LockKeyhole,
-        requiredPermissions: ["vault:read", "vault:write"],
-      },
-      {
-        id: "admin-users",
-        href: "/admin/users",
-        labelKey: "tabAdminUsers",
-        Icon: Users,
-        requiredPermissions: ["auth:manage"],
-      },
-      {
-        id: "admin-identity",
-        href: "/admin/identity",
-        labelKey: "tabAdminIdentity",
-        Icon: Shield,
-        requiredPermissions: ["auth:manage"],
-      },
-      {
-        id: "admin-settings",
-        href: "/admin/settings",
-        labelKey: "tabAdminSettings",
-        Icon: Settings,
-        requiredPermissions: ["auth:manage"],
-      },
-      {
-        id: "admin-leads",
-        href: "/admin/leads",
-        labelKey: "tabAdminLeads",
-        Icon: Inbox,
-        requiredPermissions: ["assets:read"],
-      },
-    ],
-  },
-  {
-    groupKey: null,
-    items: [
-      { id: "account", href: "/account", labelKey: "tabAccount", Icon: UserCog },
-      {
-        id: "sandbox",
-        href: "/sandbox",
-        labelKey: "tabSandbox",
-        Icon: FlaskConical,
-        requiredPermissions: ["sentinel:evaluate", "sentinel:read"],
-      },
-    ],
-  },
-];
-
-function isNavItemAllowed(
-  item: NavItem,
-  principal: AuthPrincipal | null,
-  productionMode: boolean
-): boolean {
-  if (item.id === "sandbox" && productionMode) {
-    return false;
+function NavItemIcon({
+  iconName,
+  className,
+}: {
+  iconName: PrimaryNavItem["iconName"];
+  className?: string;
+}) {
+  switch (iconName) {
+    case "home":
+      return <Home className={className} />;
+    case "connect":
+      return <Terminal className={className} />;
+    case "requests":
+      return <ClipboardList className={className} />;
+    case "activity":
+      return <Activity className={className} />;
+    case "workflows":
+      return <SlidersHorizontal className={className} />;
+    case "systems":
+      return <Server className={className} />;
+    case "people":
+      return <Users className={className} />;
   }
-  if (!principal?.authenticated || principal.role === "SystemAdmin") {
-    return true;
-  }
-  const perms = new Set(
-    principal.permissions ?? ROLE_PERMISSIONS_FALLBACK[principal.role] ?? []
-  );
-  if (perms.has("*")) {
-    return true;
-  }
-  if (!item.requiredPermissions || item.requiredPermissions.length === 0) {
-    return true;
-  }
-  return item.requiredPermissions.some((p) => perms.has(p));
 }
 
 export function AirlockShell({ activeSection = "overview" }: { activeSection?: AirlockSection }) {
@@ -376,7 +130,7 @@ export function AirlockShell({ activeSection = "overview" }: { activeSection?: A
   return <AirlockDashboardShell activeSection={activeSection} />;
 }
 
-function SessionsRdpAndShareToolbox() {
+function RemoteDesktopAndVendorToolbox() {
   const { t } = useLanguage();
   const [rdpOpen, setRdpOpen] = useState(false);
   const [targetSessionId, setTargetSessionId] = useState("ast:scada-hmi");
@@ -401,7 +155,7 @@ function SessionsRdpAndShareToolbox() {
       });
       setIssuedShare(share);
     } catch {
-      setShareError("Sign in as Admin/Operator to issue single-use guest share links.");
+      setShareError("Sign in to issue a temporary vendor pass.");
     }
   };
 
@@ -415,87 +169,96 @@ function SessionsRdpAndShareToolbox() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <Monitor className="size-4 text-dutchOrange" />
-                {t("rdpTitle")}
-              </CardTitle>
-              <Button type="button" size="sm" onClick={() => setRdpOpen((prev) => !prev)}>
-                {rdpOpen ? t("close") : t("rdpLaunch")}
-              </Button>
-            </div>
-            <CardDescription>
-              Zero-client Guacamole WebSocket tunnel guarded by AssetAccess &amp; Clipboard ACLs.
-            </CardDescription>
-          </CardHeader>
-          {rdpOpen && (
-            <CardContent>
-              <AirlockRdpCanvas
-                sessionId="rdp-scada-hmi"
-                zone="ot-scada"
-                assetId="ast:scada-hmi"
-                protocol="rdp"
-                onClose={() => setRdpOpen(false)}
-              />
-            </CardContent>
-          )}
-        </Card>
-
-        <Card>
-          <CardHeader>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-sm">
-              <Share2 className="size-4 text-dutchOrange" />
-              {t("guestShareTitle")}
+              <Monitor className="size-4 text-dutchOrange" />
+              {t("rdpTitle")}
             </CardTitle>
-            <CardDescription>
-              Create an audited single-use link + 6-digit verification code for external vendors.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="gap-3">
-            <form onSubmit={handleIssueShare} className="flex flex-wrap items-center gap-2">
-              <Input
-                value={targetSessionId}
-                onChange={(e) => setTargetSessionId(e.target.value)}
-                placeholder="Target Asset / Session ID"
-                className="w-40 font-mono text-xs"
-              />
-              <Input
-                value={vendorEmail}
-                onChange={(e) => setVendorEmail(e.target.value)}
-                placeholder="vendor@partner.eu"
-                className="flex-1"
-              />
-              <Button type="submit" size="sm">
-                {t("guestShareIssue")}
-              </Button>
-            </form>
-            {issuedShare && (
-              <div className="flex flex-col gap-2 rounded border border-hairline bg-canvas p-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    href={`/share/${issuedShare.share_id}`}
-                    className="font-mono font-semibold text-dutchOrange underline"
-                  >
-                    /share/{issuedShare.share_id}
-                  </Link>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="success">Code: {issuedShare.verification_code}</Badge>
-                    <Button type="button" size="sm" variant="outline" onClick={copyVendorInvite}>
-                      {copiedInvite ? "Copied" : "Copy Invite"}
-                    </Button>
-                  </div>
-                </div>
-                <span className="text-muted">Single-use · {issuedShare.vendor_email}</span>
-              </div>
-            )}
-            {shareError && <p className="text-xs text-danger">{shareError}</p>}
+            <Button
+              type="button"
+              size="sm"
+              className="cursor-pointer"
+              onClick={() => setRdpOpen((prev) => !prev)}
+            >
+              {rdpOpen ? t("close") : t("rdpLaunch")}
+            </Button>
+          </div>
+          <CardDescription>
+            Launch a browser-based remote desktop session guarded by access and clipboard controls.
+          </CardDescription>
+        </CardHeader>
+        {rdpOpen && (
+          <CardContent>
+            <AirlockRdpCanvas
+              sessionId="rdp-scada-hmi"
+              zone="ot-scada"
+              assetId="ast:scada-hmi"
+              protocol="rdp"
+              onClose={() => setRdpOpen(false)}
+            />
           </CardContent>
-        </Card>
-      </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Share2 className="size-4 text-dutchOrange" />
+            {t("guestShareTitle")}
+          </CardTitle>
+          <CardDescription>
+            Issue a monitored single-use browser link and 6-digit verification PIN for a vendor.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="gap-3">
+          <form onSubmit={handleIssueShare} className="flex flex-wrap items-center gap-2">
+            <Input
+              value={targetSessionId}
+              onChange={(e) => setTargetSessionId(e.target.value)}
+              placeholder="Target System ID"
+              className="w-40 font-mono text-xs"
+            />
+            <Input
+              value={vendorEmail}
+              onChange={(e) => setVendorEmail(e.target.value)}
+              placeholder="vendor@partner.eu"
+              className="flex-1"
+            />
+            <Button type="submit" size="sm" className="cursor-pointer">
+              {t("guestShareIssue")}
+            </Button>
+          </form>
+          {issuedShare && (
+            <div className="flex flex-col gap-2 rounded border border-hairline bg-canvas p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <Link
+                  href={`/share/${issuedShare.share_id}`}
+                  className="font-mono font-semibold text-dutchOrange underline"
+                >
+                  /share/{issuedShare.share_id}
+                </Link>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="success">PIN: {issuedShare.verification_code}</Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="cursor-pointer"
+                    onClick={copyVendorInvite}
+                  >
+                    {copiedInvite ? "Copied" : "Copy Invite"}
+                  </Button>
+                </div>
+              </div>
+              <span className="text-muted">Single-use · {issuedShare.vendor_email}</span>
+            </div>
+          )}
+          {shareError && <p className="text-xs text-danger">{shareError}</p>}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -551,21 +314,22 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   const { theme, toggleTheme } = useTheme();
   const { principal, signOut } = useAuth();
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const healthQuery = useHealthQuery();
   const metaQuery = useMetaQuery();
-  const packsQuery = useSectorPacksQuery();
 
   const health = healthQuery.data ?? null;
   const meta = metaQuery.data ?? null;
   const overallOk = health?.status === "ok";
   const productionMode = Boolean(meta?.production_mode);
+  const isAdmin = isAdminPrincipal(principal);
 
   const visibleNavGroups = useMemo(
     () =>
-      NAV_GROUPS.map((group) => ({
+      PRIMARY_NAV_GROUPS.map((group) => ({
         ...group,
-        items: group.items.filter((item) => isNavItemAllowed(item, principal, productionMode)),
+        items: group.items.filter((item) => isPrimaryNavAllowed(item, principal, productionMode)),
       })).filter((group) => group.items.length > 0),
     [principal, productionMode]
   );
@@ -575,22 +339,21 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
     [visibleNavGroups]
   );
 
-  const activeItemMeta = useMemo(
-    () => NAV_GROUPS.flatMap((g) => g.items).find((item) => item.id === activeSection),
-    [activeSection]
+  const sectionTabs = useMemo(
+    () => getSectionTabs(activeSection, principal, productionMode),
+    [activeSection, principal, productionMode]
   );
-  const canViewActiveSection = activeItemMeta
-    ? isNavItemAllowed(activeItemMeta, principal, productionMode)
-    : true;
+
+  const canViewActiveSection = isSectionAllowed(activeSection, principal, productionMode);
+  const heading = getSectionHeading(activeSection);
 
   const renderSectionContent = () => {
     if (!canViewActiveSection) {
       return (
         <Alert variant="destructive">
-          <AlertTitle>Insufficient RBAC permissions</AlertTitle>
+          <AlertTitle>Access Restricted</AlertTitle>
           <AlertDescription>
-            Role <strong>{principal?.role || "Operator"}</strong> does not have permission to access
-            this section.
+            Your role ({principal?.role || "Operator"}) does not include access to this page.
           </AlertDescription>
         </Alert>
       );
@@ -599,13 +362,10 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
     switch (activeSection) {
       case "graph":
         return (
-          <div className="flex flex-col gap-6">
-            <GraphDataSection
-              selectedNodeId={selectedGraphNodeId}
-              onSelectNode={setSelectedGraphNodeId}
-            />
-            <WorkflowBuilderPanel />
-          </div>
+          <GraphDataSection
+            selectedNodeId={selectedGraphNodeId}
+            onSelectNode={setSelectedGraphNodeId}
+          />
         );
       case "onboarding":
         return (
@@ -617,7 +377,12 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       case "packs":
         return <SectorPacksPanel />;
       case "workspace":
-        return <WorkspacePanel />;
+        return (
+          <div className="flex flex-col gap-6">
+            <WorkspacePanel />
+            <RemoteDesktopAndVendorToolbox />
+          </div>
+        );
       case "requests":
         return <RequestsPanel />;
       case "gateways":
@@ -635,12 +400,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       case "policies":
         return <PolicyAclsPanel />;
       case "sessions":
-        return (
-          <div className="flex flex-col gap-6">
-            <SessionsRdpAndShareToolbox />
-            <SessionSearchPanel />
-          </div>
-        );
+        return <SessionSearchPanel />;
       case "sentinel":
         return (
           <div className="flex flex-col gap-6">
@@ -665,59 +425,45 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       case "account":
         return <AccountSecurityPanel />;
       default:
-        return (
-          <div className="flex flex-col gap-6">
-            <GraphDataSection
-              selectedNodeId={selectedGraphNodeId}
-              onSelectNode={setSelectedGraphNodeId}
-            />
-            <BoardDataSection
-              selectedNodeId={selectedGraphNodeId}
-              onSelectNode={setSelectedGraphNodeId}
-            />
-            <SessionSearchPanel />
-          </div>
-        );
+        return <RoleHomeDashboard onOpenAssistant={() => setAssistantOpen(true)} />;
     }
   };
 
   return (
     <div className="flex min-h-screen bg-canvas text-primary">
-      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-hairline bg-surface p-4 lg:flex">
-        <div className="flex flex-col gap-5">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-md bg-action text-white">
+      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-hairline bg-surface p-4 lg:flex">
+        <div className="flex flex-col gap-6">
+          <Link href="/" className="flex cursor-pointer items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-md bg-action text-white">
               <Lock className="size-4" />
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-semibold tracking-tight">{t("brand")}</span>
               <span className="text-[11px] text-muted">
-                {meta ? `v${meta.version}` : "v2.2.0"} · {t("singleTenantBadge")}
+                {meta?.organization || "OT & Operations Access"}
               </span>
             </div>
-          </div>
+          </Link>
 
-          <nav aria-label="Primary" className="flex flex-col gap-4">
-            {visibleNavGroups.map((group, idx) => (
-              <div key={group.groupKey ?? `utility-${idx}`} className="flex flex-col gap-1">
-                {group.groupKey && (
-                  <span className="px-3 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                    {t(group.groupKey)}
-                  </span>
-                )}
-                {group.items.map(({ id, href, labelKey, Icon }) => {
-                  const active = activeSection === id;
+          <nav aria-label="Primary" className="flex flex-col gap-5">
+            {visibleNavGroups.map((group) => (
+              <div key={group.groupKey} className="flex flex-col gap-1">
+                <span className="px-3 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  {t(group.groupKey)}
+                </span>
+                {group.items.map(({ id, href, labelKey, iconName, matches }) => {
+                  const active = matches.includes(activeSection);
                   return (
                     <Link
                       key={id}
                       href={href}
-                      className={`flex items-center gap-2.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
                         active
-                          ? "bg-action text-white"
+                          ? "bg-action text-white shadow-sm"
                           : "text-secondary hover:bg-subtle hover:text-primary"
                       }`}
                     >
-                      <Icon className="size-4 shrink-0" />
+                      <NavItemIcon iconName={iconName} className="size-4 shrink-0" />
                       <span>{t(labelKey)}</span>
                     </Link>
                   );
@@ -727,62 +473,134 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
           </nav>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-hairline pt-4">
-          <div className="flex flex-wrap gap-1 rounded-md border border-hairline bg-subtle p-1">
-            {LOCALES.map((code) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setLocale(code)}
-                className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
-                  locale === code ? "bg-action text-white" : "text-secondary hover:text-primary"
-                }`}
-              >
-                {LOCALE_LABELS[code]}
-              </button>
-            ))}
+        <div className="flex flex-col gap-2.5 border-t border-hairline pt-4">
+          {isAdmin && (
+            <Link
+              href="/admin/settings"
+              className={`flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
+                activeSection === "admin-settings"
+                  ? "bg-action text-white"
+                  : "text-secondary hover:bg-subtle hover:text-primary"
+              }`}
+            >
+              <Settings className="size-4 shrink-0" />
+              <span>{t("tabAdminSettings")}</span>
+            </Link>
+          )}
+
+          <Link
+            href="/account"
+            className={`flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
+              activeSection === "account"
+                ? "bg-action text-white"
+                : "text-secondary hover:bg-subtle hover:text-primary"
+            }`}
+          >
+            <UserCog className="size-4 shrink-0" />
+            <span>{t("tabAccount")}</span>
+          </Link>
+
+          <div className="flex items-center gap-2 pt-1">
+            <Select value={locale} onValueChange={(v) => setLocale(v as SupportedLocale)}>
+              <SelectTrigger aria-label="Language" className="h-8 flex-1 text-xs">
+                <Globe className="mr-1.5 size-3.5 text-muted" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LOCALES.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {LOCALE_LABELS[code]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 cursor-pointer px-2.5"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? t("themeLight") : t("themeDark")}
+              title={theme === "dark" ? t("themeLight") : t("themeDark")}
+            >
+              {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+            </Button>
           </div>
-
-          <Button asChild type="button" variant="outline" size="sm">
-            <Link href="/solutions">Business Sites &amp; Decks</Link>
-          </Button>
-
-          <Button type="button" variant="outline" size="sm" onClick={toggleTheme}>
-            {theme === "dark" ? (
-              <Sun className="size-3.5" data-icon="inline-start" />
-            ) : (
-              <Moon className="size-3.5" data-icon="inline-start" />
-            )}
-            {theme === "dark" ? t("themeLight") : t("themeDark")}
-          </Button>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-hairline bg-surface/90 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold tracking-tight lg:hidden">{t("brand")}</span>
-              <p className="text-xs text-muted">{t("subtitle")}</p>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold tracking-tight lg:hidden">
+                  {t("brand")} ·
+                </span>
+                <h1 className="text-sm font-semibold tracking-tight text-primary">
+                  {heading.title}
+                </h1>
+              </div>
+              <p className="text-xs text-muted">{heading.description}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {isAdmin ? (
+                <Link href="/admin/settings#system-health" className="cursor-pointer">
+                  <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
+                    <CheckCircle2 className="mr-1 size-3" />
+                    {health
+                      ? overallOk
+                        ? t("systemHealthy")
+                        : t("systemAttention")
+                      : t("statusChecking")}
+                  </Badge>
+                </Link>
+              ) : (
+                <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
+                  <CheckCircle2 className="mr-1 size-3" />
+                  {health
+                    ? overallOk
+                      ? t("systemHealthy")
+                      : t("systemAttention")
+                    : t("statusChecking")}
+                </Badge>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+                onClick={() => setAssistantOpen(true)}
+              >
+                <Sparkles className="size-3.5 text-dutchOrange" data-icon="inline-start" />
+                {t("askAi")}
+              </Button>
+
               {principal?.authenticated ? (
                 <div className="flex items-center gap-1.5">
-                  <Link href="/account">
-                    <Badge variant="success">
-                      <UserCheck className="mr-1 size-3" />
-                      {principal.username} ({principal.role})
+                  <Link href="/account" className="cursor-pointer">
+                    <Badge variant="default">
+                      <UserCheck className="mr-1 size-3 text-dutchOrange" />
+                      {principal.username}
                     </Badge>
                   </Link>
-                  <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    onClick={() => void signOut()}
+                  >
                     <LogOut className="size-3.5" data-icon="inline-start" />
                     {t("signOut")}
                   </Button>
                 </div>
               ) : (
                 <Button asChild type="button" variant="outline" size="sm">
-                  <Link href="/login">
+                  <Link href="/login" className="cursor-pointer">
                     <LogIn className="size-3.5" data-icon="inline-start" />
                     {t("signIn")}
                   </Link>
@@ -795,87 +613,44 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             aria-label="Mobile Navigation"
             className="flex gap-1 overflow-x-auto border-t border-hairline px-4 py-2 lg:hidden"
           >
-            {allVisibleNavItems.map(({ id, href, labelKey }) => (
+            {allVisibleNavItems.map(({ id, href, labelKey, matches }) => {
+              const active = matches.includes(activeSection);
+              return (
+                <Link
+                  key={id}
+                  href={href}
+                  className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-xs font-medium ${
+                    active
+                      ? "bg-action text-white"
+                      : "text-secondary hover:bg-subtle hover:text-primary"
+                  }`}
+                >
+                  {t(labelKey)}
+                </Link>
+              );
+            })}
+            {isAdmin && (
               <Link
-                key={id}
-                href={href}
-                className={`shrink-0 rounded px-2.5 py-1 text-xs font-medium ${
-                  activeSection === id
+                href="/admin/settings"
+                className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-xs font-medium ${
+                  activeSection === "admin-settings"
                     ? "bg-action text-white"
                     : "text-secondary hover:bg-subtle hover:text-primary"
                 }`}
               >
-                {t(labelKey)}
+                {t("tabAdminSettings")}
               </Link>
-            ))}
+            )}
           </nav>
         </header>
 
-        <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 py-6">
-          <section className="grid gap-4 md:grid-cols-3">
-            <Card>
-              <CardContent className="gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-medium text-secondary">
-                    <Activity className="size-4 text-dutchOrange" />
-                    {meta?.organization || "Eigenia Critical Infrastructure"}
-                  </div>
-                  <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
-                    {health
-                      ? overallOk
-                        ? t("statusOnline")
-                        : t("statusDegraded")
-                      : t("statusChecking")}
-                  </Badge>
-                </div>
-                <p className="font-mono text-xs text-muted">
-                  tenant_mode={meta?.tenant_mode || "single"} · pack=
-                  {packsQuery.data?.active_pack_id || "default_ci"}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-medium text-secondary">
-                    <Database className="size-4 text-dutchOrange" />
-                    {t("pgLabel")}
-                  </div>
-                  <Badge variant={health?.postgres.healthy ? "success" : "default"}>
-                    {health?.postgres.pgvector
-                      ? `${health.postgres.ha_role ?? "primary"} · pgvector`
-                      : "pending"}
-                  </Badge>
-                </div>
-                <p className="font-mono text-xs text-muted">
-                  latency={health?.postgres.latency_ms ?? "-"} ms · wal_lag=
-                  {health?.postgres.replication_lag_bytes ?? 0}B
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-medium text-secondary">
-                    <Server className="size-4 text-dutchOrange" />
-                    {t("redisLabel")}
-                  </div>
-                  <Badge variant={health?.redis.healthy ? "success" : "default"}>
-                    {health?.redis.healthy ? t("statusOnline") : t("statusChecking")}
-                  </Badge>
-                </div>
-                <p className="font-mono text-xs text-muted">
-                  latency={health?.redis.latency_ms ?? "-"} ms
-                </p>
-              </CardContent>
-            </Card>
-          </section>
-
+        <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-6 py-6">
+          <SectionTabs tabs={sectionTabs} activeSection={activeSection} />
           {renderSectionContent()}
         </main>
       </div>
+
+      <AiAssistantDrawer open={assistantOpen} onOpenChange={setAssistantOpen} />
     </div>
   );
 }

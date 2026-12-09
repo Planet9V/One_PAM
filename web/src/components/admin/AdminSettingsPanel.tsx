@@ -18,6 +18,7 @@ import {
   useAdminSettingsQuery,
   useCaCertsQuery,
   useDeleteCaCertMutation,
+  useHealthQuery,
   useRotateSshCaMutation,
   useRotateSshHostKeyMutation,
   useUpdateAdminSettingsMutation,
@@ -33,6 +34,7 @@ export function AdminSettingsPanel() {
   const settingsQuery = useAdminSettingsQuery();
   const updateSettings = useUpdateAdminSettingsMutation();
   const caCertsQuery = useCaCertsQuery();
+  const healthQuery = useHealthQuery();
   const uploadCaCert = useUploadCaCertMutation();
   const deleteCaCert = useDeleteCaCertMutation();
   const diagnosticsQuery = useAdminDiagnosticsQuery();
@@ -56,6 +58,7 @@ export function AdminSettingsPanel() {
   const maskedSecrets = settingsQuery.data?.masked_secrets ?? [];
   const caCerts = caCertsQuery.data ?? [];
   const diag = diagnosticsQuery.data ?? null;
+  const health = healthQuery.data ?? null;
 
   useEffect(() => {
     if (!settingsQuery.data?.categories) return;
@@ -169,17 +172,17 @@ export function AdminSettingsPanel() {
   return (
     <AirlockPanel
       icon={<Settings2 className="size-4 text-dutchOrange" />}
-      title="Control-Plane Settings, TLS Trust Store & Diagnostics"
-      description="Persist and hot-reload SIEM, ITSM, OpenBao, LLM/Embedder, ChatOps, and Rate-Limit settings in PostgreSQL 18 without container restarts."
-      badges={<Badge variant="accent">PG18 Runtime Config</Badge>}
+      title="Settings, Trusted Certificates & System Health"
+      description="Configure platform integrations, AI providers, trusted certificates, and view infrastructure health."
+      badges={<Badge variant={health?.status === "ok" ? "success" : "accent"}>Runtime Settings</Badge>}
     >
       <div className="flex flex-col gap-6">
-        <Card>
+        <Card id="system-health">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Activity className="size-4 text-dutchOrange" />
-                System Diagnostics & SSH Key Custody
+                System Health &amp; Key Custody
               </CardTitle>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -233,13 +236,13 @@ export function AdminSettingsPanel() {
                     </p>
                   </div>
                   <div className="rounded border border-hairline bg-subtle p-3 text-xs">
-                    <span className="text-muted">Live Telemetry & Guards</span>
+                    <span className="text-muted">Live Telemetry &amp; Guards</span>
                     <p className="mt-1 font-mono font-semibold text-primary">
                       active={diag.active_sessions} · queue={diag.telemetry_queue_depth}
                     </p>
                     <p className="text-[11px] text-muted">
-                      ha_role={String(diag.ha?.ha_role ?? "primary")} · storage=
-                      {diag.storage_policy ?? "dev_ephemeral"}
+                      db={health?.postgres.healthy ? `${health.postgres.latency_ms}ms` : "pending"} ·
+                      cache={health?.redis.healthy ? `${health.redis.latency_ms}ms` : "pending"}
                     </p>
                   </div>
                   <div className="rounded border border-hairline bg-subtle p-3 text-xs md:col-span-2">
@@ -265,7 +268,7 @@ export function AdminSettingsPanel() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <LockKeyhole className="size-4 text-dutchOrange" />
-              Runtime Settings (AES-256-GCM Secret Masking)
+              Runtime Settings (Masked Secrets)
             </CardTitle>
           </CardHeader>
           <CardContent className="gap-4">
@@ -349,7 +352,7 @@ export function AdminSettingsPanel() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldAlert className="size-4 text-dutchOrange" />
-              TLS / PKI CA Trust Store (`pam_ca_certs`)
+              Trusted CA Certificates
             </CardTitle>
           </CardHeader>
           <CardContent className="gap-4">

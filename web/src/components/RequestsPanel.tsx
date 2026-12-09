@@ -138,19 +138,19 @@ export function RequestsPanel() {
   return (
     <AirlockPanel
       icon={<ClipboardList className="size-4 text-dutchOrange" />}
-      title="JIT Access Requests & Vendor Guest Passes"
-      description="Submit time-boxed privilege elevation requests and manage single-use external vendor session passes."
+      title="Request Access & Vendor Passes"
+      description="Submit a ticketed request for time-limited access to a protected system, or issue a one-time link for an external vendor."
       badges={<Badge variant="accent">Requester: {requesterName}</Badge>}
     >
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Request Privileged JIT Elevation</CardTitle>
+            <CardTitle className="text-sm">3-Step Access Request</CardTitle>
           </CardHeader>
           <CardContent className="gap-4">
             <form onSubmit={handleSubmitJit} className="grid gap-3 md:grid-cols-4">
               <Field>
-                <FieldLabel>Target Asset</FieldLabel>
+                <FieldLabel>1. Target System</FieldLabel>
                 <Select value={assetId} onValueChange={setAssetId}>
                   <SelectTrigger>
                     <SelectValue />
@@ -165,7 +165,7 @@ export function RequestsPanel() {
                 </Select>
               </Field>
               <Field>
-                <FieldLabel>Approval Workflow</FieldLabel>
+                <FieldLabel>2. Approval Policy</FieldLabel>
                 <Select value={workflowId} onValueChange={setWorkflowId}>
                   <SelectTrigger>
                     <SelectValue />
@@ -180,22 +180,22 @@ export function RequestsPanel() {
                 </Select>
               </Field>
               <Field>
-                <FieldLabel>ITSM Ticket Ref (optional)</FieldLabel>
+                <FieldLabel>Work Order / Ticket #</FieldLabel>
                 <Input
-                  placeholder="CHG-4821 / INC-991"
+                  placeholder="CHG-4021 / WO-1088"
                   value={ticketRef}
                   onChange={(e) => setTicketRef(e.target.value)}
                 />
               </Field>
               <Field>
-                <FieldLabel>Justification Reason</FieldLabel>
+                <FieldLabel>3. Reason for Access</FieldLabel>
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Inspect relay firmware settings"
+                    placeholder="Inspect substation relay settings"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />
-                  <Button type="submit" size="sm" disabled={submitJit.isPending}>
+                  <Button type="submit" size="sm" className="cursor-pointer" disabled={submitJit.isPending}>
                     <Send className="size-3.5" data-icon="inline-start" />
                     Submit
                   </Button>
@@ -218,7 +218,7 @@ export function RequestsPanel() {
               isLoading={jitRequestsQuery.isLoading}
               error={jitRequestsQuery.error}
               isEmpty={jitRequests.length === 0}
-              emptyLabel="No JIT requests recorded."
+              emptyLabel="No access requests submitted yet."
               onRetry={() => jitRequestsQuery.refetch()}
             >
               <div className="grid gap-2 md:grid-cols-2">

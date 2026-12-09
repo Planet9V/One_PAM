@@ -128,12 +128,12 @@ export function ApprovalsLiveConsolePanel() {
   return (
     <AirlockPanel
       icon={<ShieldAlert className="size-4 text-dutchOrange" />}
-      title="4-Eyes Approvals & Live OT Session Guard Console"
-      description="Monitor active SSH/Serial/RDP sessions, intervene on Sentinel Soft-Exit freezes, and approve or revoke JIT elevation requests."
+      title="Approvals & Active Sessions"
+      description="Review pending ticketed access requests and monitor, extend, or stop live connections in real time."
       badges={
         <Badge variant="accent">
           {sessions.length} Active Sessions ·{" "}
-          {requests.filter((r) => r.status === "pending").length} Pending JIT
+          {requests.filter((r) => r.status === "pending").length} Pending Requests
         </Badge>
       }
     >
@@ -141,7 +141,7 @@ export function ApprovalsLiveConsolePanel() {
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-sm">Live Active Sessions & OT Soft-Exit Guards</CardTitle>
+              <CardTitle className="text-sm">Live Sessions &amp; Safety Guard</CardTitle>
               <Button
                 type="button"
                 size="sm"
@@ -241,7 +241,7 @@ export function ApprovalsLiveConsolePanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">JIT Elevation Approval Queue</CardTitle>
+            <CardTitle className="text-sm">Pending Access Requests</CardTitle>
           </CardHeader>
           <CardContent className="gap-3">
             {jitError && (

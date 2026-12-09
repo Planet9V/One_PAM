@@ -119,18 +119,18 @@ export function OtGatewaysPanel() {
   return (
     <AirlockPanel
       icon={<Network className="size-4 text-dutchOrange" />}
-      title="Native OT Gateways, Read-Only Historian SQL & 2-Node HA"
-      description="Native Apache-2.0 SSH/SFTP, Serial/Telnet RFC 2217 bridge, SSRF-locked HTTPS OT portal proxy, column-masked Historian SQL proxy, and Active-Passive HA telemetry."
+      title="OT Consoles, Substation Telemetry & Historian SQL"
+      description="Direct browser consoles for Substation Linux SSH, Protection Relays, HMI web portals, and read-only historian queries."
       badges={
         <div className="flex flex-wrap gap-1.5">
           {gw && (
             <Badge variant={gw.koko_retired ? "success" : "warning"}>
-              {gw.koko_retired ? "KoKo Retired · Clean Apache-2.0" : "Legacy Gateway"}
+              {gw.koko_retired ? "All Gateways Online" : "Gateway Attention"}
             </Badge>
           )}
           {ha && (
             <Badge variant={ha.postgres_healthy ? "success" : "warning"}>
-              HA Role: {ha.ha_role} (lag={ha.replication_lag_bytes}B)
+              Cluster Role: {ha.ha_role}
             </Badge>
           )}
         </div>

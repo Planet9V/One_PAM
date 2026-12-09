@@ -37,8 +37,8 @@ export function ComplianceMcpPanel() {
   return (
     <AirlockPanel
       icon={<FileCheck2 className="size-4 text-dutchOrange" />}
-      title="Operator Copilot, MCP OAuth 2.1, Eigenia CDT Provenance & Compliance"
-      description="Runbook RAG assistant (zero raw secrets), governed AI agents under OAuth 2.1 S256 PKCE, Ed25519 Merkle CDT provenance, and signed regulatory exports."
+      title="AI Agents, Audit Provenance & Compliance Exports"
+      description="Operational runbook assistant (zero raw passwords), governed AI automation integrations, signed provenance, and compliance bundles."
       badges={
         auditVerifyQuery.data && (
           <Badge variant={auditVerifyQuery.data.valid ? "success" : "danger"}>
@@ -52,7 +52,7 @@ export function ComplianceMcpPanel() {
         <div className="flex flex-col gap-3 rounded-md border border-hairline bg-subtle p-4 lg:col-span-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-primary">
             <Sparkles className="size-3.5 text-dutchOrange" />
-            Live Operator Copilot (Read-Only RAG Runbooks)
+            Operational Runbook Assistant
           </div>
 
           <Field>
@@ -87,7 +87,7 @@ export function ComplianceMcpPanel() {
                 copilotMutation.mutate({ question: "Postgres locks blocking queries", zone: "eu-prod" });
               }}
             >
-              PG18 Locks
+              Database Lock Check
             </Button>
             <Button
               type="button"
