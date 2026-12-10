@@ -47,6 +47,7 @@ def test_grfics_seed_pack_lifecycle_graph_and_readiness() -> None:
     settings = _make_settings()
     app = create_app(settings=settings)
     admin_hdrs = _headers(settings, role="SystemAdmin", subject="admin")
+    approver_hdrs = _headers(settings, role="Approver", subject="elena")
     readonly_hdrs = _headers(settings, role="ReadOnly", subject="viewer")
 
     with TestClient(app) as client:
@@ -74,10 +75,10 @@ def test_grfics_seed_pack_lifecycle_graph_and_readiness() -> None:
             == 404
         )
 
-        # 3. Apply GRFICSv3 Chemical Plant seed pack
+        # 3. Apply GRFICSv3 Chemical Plant seed pack as Approver (elena)
         apply_resp = client.post(
             "/api/v1/graph/onboarding/seed-packs/grfics_chemical_plant",
-            headers=admin_hdrs,
+            headers=approver_hdrs,
         )
         assert apply_resp.status_code == 200
         applied = apply_resp.json()

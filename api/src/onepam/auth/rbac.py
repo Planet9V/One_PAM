@@ -41,6 +41,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
             "tickets:write",
             "tickets:manage",
             "graph:read",
+            "graph:onboard",
             "board:read",
             "assets:read",
             "copilot:ask",

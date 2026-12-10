@@ -128,6 +128,7 @@ AIRLOCK_CORS_ORIGINS=["https://demo.eigenia.nl","https://training.eigenia.nl"]
 # --- Auth & Security Enforcement (Mandatory for Public Demo) ---
 AIRLOCK_AUTH_ENFORCED=true
 AIRLOCK_HSTS_ENABLED=true
+AIRLOCK_DEMO_SANDBOX=true
 AIRLOCK_LOGIN_MAX_ATTEMPTS=5
 AIRLOCK_LOGIN_WINDOW_SECONDS=300
 

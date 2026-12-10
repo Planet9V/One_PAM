@@ -52,13 +52,18 @@ services:
       AIRLOCK_MASTER_KEY: ${AIRLOCK_MASTER_KEY:?AIRLOCK_MASTER_KEY is required}
       AIRLOCK_ALLOWED_HOSTS: ${AIRLOCK_ALLOWED_HOSTS:-["localhost","127.0.0.1","onepam-api","api","onepam-web","web"]}
       AIRLOCK_CORS_ORIGINS: ${AIRLOCK_CORS_ORIGINS:-["http://localhost:4600","http://127.0.0.1:4600"]}
+      AIRLOCK_EMBED_PROVIDER: ${AIRLOCK_EMBED_PROVIDER:-ollama}
       AIRLOCK_EMBED_BASE_URL: ${AIRLOCK_EMBED_BASE_URL:-http://host.docker.internal:11434/v1}
       AIRLOCK_EMBED_MODEL: ${AIRLOCK_EMBED_MODEL:-qwen3-embedding:0.6b}
       AIRLOCK_EMBED_API_KEY: ${AIRLOCK_EMBED_API_KEY:-}
       AIRLOCK_EMBED_DIMENSIONS: ${AIRLOCK_EMBED_DIMENSIONS:-1024}
-      AIRLOCK_LLM_BASE_URL: ${AIRLOCK_LLM_BASE_URL:-}
+      AIRLOCK_LLM_PROVIDER: ${AIRLOCK_LLM_PROVIDER:-ollama}
+      AIRLOCK_LLM_BASE_URL: ${AIRLOCK_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       AIRLOCK_LLM_MODEL: ${AIRLOCK_LLM_MODEL:-qwen3:8b}
       AIRLOCK_LLM_API_KEY: ${AIRLOCK_LLM_API_KEY:-}
+      AIRLOCK_AUTO_MIGRATE: ${AIRLOCK_AUTO_MIGRATE:-true}
+      AIRLOCK_DEMO_SANDBOX: ${AIRLOCK_DEMO_SANDBOX:-false}
+      AIRLOCK_GUACD_HOST: ${AIRLOCK_GUACD_HOST:-guacd}
       AIRLOCK_BOOTSTRAP_TOKEN: ${AIRLOCK_BOOTSTRAP_TOKEN:-airlock-bootstrap-token-dev}
       AIRLOCK_AUTH_ENFORCED: ${AIRLOCK_AUTH_ENFORCED:-false}
       AIRLOCK_HSTS_ENABLED: ${AIRLOCK_HSTS_ENABLED:-false}
@@ -264,8 +269,11 @@ services:
       AIRLOCK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-airlock}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-airlock}
       AIRLOCK_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       AIRLOCK_MASTER_KEY: ${AIRLOCK_MASTER_KEY:?AIRLOCK_MASTER_KEY is required}
+      AIRLOCK_EMBED_PROVIDER: ${AIRLOCK_EMBED_PROVIDER:-ollama}
       AIRLOCK_EMBED_BASE_URL: ${AIRLOCK_EMBED_BASE_URL:-http://host.docker.internal:11434/v1}
       AIRLOCK_EMBED_MODEL: ${AIRLOCK_EMBED_MODEL:-qwen3-embedding:0.6b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy

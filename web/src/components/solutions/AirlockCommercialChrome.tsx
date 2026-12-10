@@ -33,11 +33,11 @@ export function AirlockHeroVisual({ verticalLabel }: { verticalLabel?: string })
       aria-label={`${label} — Access Map Choke Point Architecture`}
       className="overflow-hidden rounded-lg border border-hairline bg-canvas p-3"
     >
-      <div className="mb-2 flex items-center justify-between text-[11px] font-mono text-muted">
-        <span>{label} · Live Control Architecture</span>
-        <span className="text-emerald-500">0 Standing OT Creds</span>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-muted">
+        <span className="truncate">{label} · Live Control Architecture</span>
+        <span className="shrink-0 text-emerald-500">0 Standing OT Creds</span>
       </div>
-      <svg viewBox="0 0 640 180" className="h-auto w-full">
+      <svg viewBox="0 0 680 180" className="h-auto w-full">
         <defs>
           <linearGradient id="airlockGlow" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#e05a10" stopOpacity="0.22" />
@@ -54,74 +54,82 @@ export function AirlockHeroVisual({ verticalLabel }: { verticalLabel?: string })
           stroke="#334155"
           strokeWidth="1.5"
         />
-        <text x="24" y="42" fill="#f8fafc" fontSize="12" fontWeight="700">
+        <text x="22" y="42" fill="#f8fafc" fontSize="12" fontWeight="700">
           Identity &amp; Vendor Edge
         </text>
-        <text x="24" y="64" fill="#94a3b8" fontSize="10.5">
+        <text x="22" y="64" fill="#cbd5e1" fontSize="10.5">
           • FIDO2 Passkey + TOTP
         </text>
-        <text x="24" y="84" fill="#94a3b8" fontSize="10.5">
+        <text x="22" y="84" fill="#cbd5e1" fontSize="10.5">
           • 4-Eyes / Ticket Approval
         </text>
-        <text x="24" y="104" fill="#94a3b8" fontSize="10.5">
+        <text x="22" y="104" fill="#cbd5e1" fontSize="10.5">
           • Single-Use Vendor /share
         </text>
-        <text x="24" y="138" fill="#10b981" fontSize="10.5" fontWeight="600">
+        <text x="22" y="138" fill="#34d399" fontSize="10.5" fontWeight="600">
           Zero VPN / Direct Target IP
         </text>
 
         <line
           x1="180"
           y1="90"
-          x2="220"
+          x2="218"
           y2="90"
           stroke="#e05a10"
           strokeWidth="2.5"
           strokeDasharray="5 3"
         />
-        <polygon points="220,85 229,90 220,95" fill="#e05a10" />
+        <polygon points="218,85 227,90 218,95" fill="#e05a10" />
 
         <rect
-          x="230"
+          x="228"
           y="12"
-          width="180"
+          width="224"
           height="156"
           rx="12"
-          fill="url(#airlockGlow)"
+          fill="#0f172a"
           stroke="#e05a10"
           strokeWidth="2"
         />
-        <text x="246" y="40" fill="#f8fafc" fontSize="12.5" fontWeight="700">
+        <rect
+          x="228"
+          y="12"
+          width="224"
+          height="156"
+          rx="12"
+          fill="url(#airlockGlow)"
+        />
+        <text x="244" y="40" fill="#f8fafc" fontSize="12.5" fontWeight="700">
           Eigenia Airlock DMZ
         </text>
-        <text x="246" y="62" fill="#e2e8f0" fontSize="10.5">
+        <text x="244" y="62" fill="#f1f5f9" fontSize="10.5">
           • Right-Click AI Wizard (90s)
         </text>
-        <text x="246" y="82" fill="#e2e8f0" fontSize="10.5">
+        <text x="244" y="82" fill="#f1f5f9" fontSize="10.5">
           • 6-Gate Live Readiness Test
         </text>
-        <text x="246" y="102" fill="#e2e8f0" fontSize="10.5">
+        <text x="244" y="102" fill="#f1f5f9" fontSize="10.5">
           • L7 Modbus/DNP3 + SFTP CDR
         </text>
-        <text x="246" y="122" fill="#e2e8f0" fontSize="10.5">
+        <text x="244" y="122" fill="#f1f5f9" fontSize="10.5">
           • SHA-256 Chain + Malcolm SOC
         </text>
-        <text x="246" y="148" fill="#fb923c" fontSize="10.5" fontWeight="700">
+        <text x="244" y="148" fill="#fb923c" fontSize="10.5" fontWeight="700">
           OT Soft-Exit Freeze (No Kill)
         </text>
 
         <line
-          x1="410"
+          x1="452"
           y1="90"
-          x2="450"
+          x2="490"
           y2="90"
           stroke="#10b981"
           strokeWidth="2.5"
         />
-        <polygon points="450,85 459,90 450,95" fill="#10b981" />
+        <polygon points="490,85 499,90 490,95" fill="#10b981" />
 
         <rect
-          x="460"
+          x="500"
           y="16"
           width="172"
           height="148"
@@ -130,19 +138,19 @@ export function AirlockHeroVisual({ verticalLabel }: { verticalLabel?: string })
           stroke="#10b981"
           strokeWidth="1.5"
         />
-        <text x="476" y="42" fill="#f8fafc" fontSize="12" fontWeight="700">
+        <text x="514" y="42" fill="#f8fafc" fontSize="12" fontWeight="700">
           OT &amp; Critical Assets
         </text>
-        <text x="476" y="64" fill="#94a3b8" fontSize="10.5">
+        <text x="514" y="64" fill="#cbd5e1" fontSize="10.5">
           • PLCs / RTACs / Safety SIS
         </text>
-        <text x="476" y="84" fill="#94a3b8" fontSize="10.5">
+        <text x="514" y="84" fill="#cbd5e1" fontSize="10.5">
           • SCADA HMIs &amp; EWS RDP
         </text>
-        <text x="476" y="104" fill="#94a3b8" fontSize="10.5">
+        <text x="514" y="104" fill="#cbd5e1" fontSize="10.5">
           • Postgres 18 / Historian SQL
         </text>
-        <text x="476" y="138" fill="#10b981" fontSize="10.5" fontWeight="600">
+        <text x="514" y="138" fill="#34d399" fontSize="10.5" fontWeight="600">
           Auto-Rotate After Close
         </text>
       </svg>

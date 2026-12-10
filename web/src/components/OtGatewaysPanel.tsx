@@ -47,7 +47,7 @@ export function OtGatewaysPanel() {
   const [serialLog, setSerialLog] = useState<string[]>([]);
   const serialWsRef = useRef<WebSocket | null>(null);
 
-  const [portalAssetId, setPortalAssetId] = useState("ast:derms-solar");
+  const [portalAssetId, setPortalAssetId] = useState("ast-lab-hmi");
   const [portalSubpath, setPortalSubpath] = useState("");
 
   useEffect(() => {
@@ -56,13 +56,17 @@ export function OtGatewaysPanel() {
     }
     if (assets.length > 0 && !assets.some((a) => a.id === serialAssetId)) {
       const serialCandidate =
-        assets.find((a) => a.protocols.some((p) => p.toLowerCase().includes("serial"))) ?? assets[0];
+        assets.find((a) => a.id === "ast-lab-relay") ??
+        assets.find((a) => a.protocols.some((p) => p.toLowerCase().includes("serial"))) ??
+        assets[0];
       setSerialAssetId(serialCandidate.id);
       setSerialZone(serialCandidate.zone);
     }
     if (assets.length > 0 && !assets.some((a) => a.id === portalAssetId)) {
       const httpCandidate =
-        assets.find((a) => a.protocols.some((p) => p.toLowerCase().includes("http"))) ?? assets[0];
+        assets.find((a) => a.id === "ast-lab-hmi") ??
+        assets.find((a) => a.protocols.some((p) => p.toLowerCase().includes("http"))) ??
+        assets[0];
       setPortalAssetId(httpCandidate.id);
     }
   }, [assets, selectedAssetId, serialAssetId, portalAssetId]);

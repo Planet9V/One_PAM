@@ -133,7 +133,7 @@ async def recommend_graph_onboarding(
 @router.post(
     "/onboarding/provision",
     response_model=ProvisionAccessPathOut,
-    dependencies=[Depends(require_permission("assets:write"))],
+    dependencies=[Depends(require_permission("graph:onboard"))],
 )
 async def provision_graph_onboarding(
     payload: AccessOnboardingDraft,
@@ -170,7 +170,7 @@ async def list_graph_onboarding_blueprints(state: StateDep) -> list[OnboardingBl
 
 @router.delete(
     "/onboarding/blueprints/{blueprint_id}",
-    dependencies=[Depends(require_permission("assets:write"))],
+    dependencies=[Depends(require_permission("graph:onboard"))],
 )
 async def remove_graph_onboarding_blueprint(
     blueprint_id: str,
@@ -196,7 +196,7 @@ async def get_graph_seed_packs(state: StateDep) -> list[SeedPackSummaryOut]:
 @router.post(
     "/onboarding/seed-packs/{pack_id}",
     response_model=SeedPackApplyOut,
-    dependencies=[Depends(require_permission("assets:write"))],
+    dependencies=[Depends(require_permission("graph:onboard"))],
 )
 async def install_graph_seed_pack(
     pack_id: str,
