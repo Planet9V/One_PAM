@@ -11,11 +11,9 @@ import {
   Lock,
   LogIn,
   LogOut,
-  Monitor,
   Moon,
   Server,
   Settings,
-  Share2,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -52,15 +50,12 @@ import { AdminLeadsPanel } from "@/components/admin/AdminLeadsPanel";
 import { AdminSettingsPanel } from "@/components/admin/AdminSettingsPanel";
 import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { AdminVaultPanel } from "@/components/admin/AdminVaultPanel";
-import { AirlockRdpCanvas } from "@/components/shared/AirlockRdpCanvas";
 import { DataState } from "@/components/shared/DataState";
 import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -78,7 +73,6 @@ import {
   useMetaQuery,
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
-import { createGuestShare, GuestShareStatus } from "@/lib/api";
 import {
   AirlockSection,
   getSectionHeading,
@@ -133,139 +127,6 @@ export function AirlockShell({ activeSection = "overview" }: { activeSection?: A
     return <AirlockLoginPage />;
   }
   return <AirlockDashboardShell activeSection={activeSection} />;
-}
-
-function RemoteDesktopAndVendorToolbox() {
-  const { t } = useLanguage();
-  const [rdpOpen, setRdpOpen] = useState(false);
-  const [targetSessionId, setTargetSessionId] = useState("ast:scada-hmi");
-  const [vendorEmail, setVendorEmail] = useState("");
-  const [issuedShare, setIssuedShare] = useState<GuestShareStatus | null>(null);
-  const [shareError, setShareError] = useState("");
-  const [copiedInvite, setCopiedInvite] = useState(false);
-
-  const handleIssueShare = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setShareError("");
-    setCopiedInvite(false);
-    if (!vendorEmail.trim()) {
-      setShareError("Enter the external vendor email address.");
-      return;
-    }
-    try {
-      const share = await createGuestShare({
-        session_id: targetSessionId.trim() || "ast:scada-hmi",
-        vendor_email: vendorEmail.trim(),
-        ttl_seconds: 1800,
-      });
-      setIssuedShare(share);
-    } catch {
-      setShareError("Sign in to issue a temporary vendor pass.");
-    }
-  };
-
-  const copyVendorInvite = () => {
-    if (!issuedShare) return;
-    const shareUrl = `${window.location.origin}/share/${issuedShare.share_id}`;
-    void navigator.clipboard?.writeText(
-      `Eigenia Airlock Vendor Pass\nURL: ${shareUrl}\n6-Digit Code: ${issuedShare.verification_code}`
-    );
-    setCopiedInvite(true);
-  };
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Monitor className="size-4 text-dutchOrange" />
-              {t("rdpTitle")}
-            </CardTitle>
-            <Button
-              type="button"
-              size="sm"
-              className="cursor-pointer"
-              onClick={() => setRdpOpen((prev) => !prev)}
-            >
-              {rdpOpen ? t("close") : t("rdpLaunch")}
-            </Button>
-          </div>
-          <CardDescription>
-            Launch a browser-based remote desktop session guarded by access and clipboard controls.
-          </CardDescription>
-        </CardHeader>
-        {rdpOpen && (
-          <CardContent>
-            <AirlockRdpCanvas
-              sessionId="rdp-scada-hmi"
-              zone="ot-scada"
-              assetId="ast:scada-hmi"
-              protocol="rdp"
-              onClose={() => setRdpOpen(false)}
-            />
-          </CardContent>
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Share2 className="size-4 text-dutchOrange" />
-            {t("guestShareTitle")}
-          </CardTitle>
-          <CardDescription>
-            Issue a monitored single-use browser link and 6-digit verification PIN for a vendor.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="gap-3">
-          <form onSubmit={handleIssueShare} className="flex flex-wrap items-center gap-2">
-            <Input
-              value={targetSessionId}
-              onChange={(e) => setTargetSessionId(e.target.value)}
-              placeholder="Target System ID"
-              className="w-40 font-mono text-xs"
-            />
-            <Input
-              value={vendorEmail}
-              onChange={(e) => setVendorEmail(e.target.value)}
-              placeholder="vendor@partner.eu"
-              className="flex-1"
-            />
-            <Button type="submit" size="sm" className="cursor-pointer">
-              {t("guestShareIssue")}
-            </Button>
-          </form>
-          {issuedShare && (
-            <div className="flex flex-col gap-2 rounded border border-hairline bg-canvas p-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <Link
-                  href={`/share/${issuedShare.share_id}`}
-                  className="font-mono font-semibold text-dutchOrange underline"
-                >
-                  /share/{issuedShare.share_id}
-                </Link>
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="success">PIN: {issuedShare.verification_code}</Badge>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="cursor-pointer"
-                    onClick={copyVendorInvite}
-                  >
-                    {copiedInvite ? "Copied" : "Copy Invite"}
-                  </Button>
-                </div>
-              </div>
-              <span className="text-muted">Single-use · {issuedShare.vendor_email}</span>
-            </div>
-          )}
-          {shareError && <p className="text-xs text-danger">{shareError}</p>}
-        </CardContent>
-      </Card>
-    </div>
-  );
 }
 
 function GraphDataSection({
@@ -395,12 +256,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       case "packs":
         return <SectorPacksPanel />;
       case "workspace":
-        return (
-          <div className="flex flex-col gap-6">
-            <WorkspacePanel />
-            <RemoteDesktopAndVendorToolbox />
-          </div>
-        );
+        return <WorkspacePanel />;
       case "requests":
         return <RequestsPanel />;
       case "tickets":
@@ -600,7 +456,10 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                 onClick={() => setAssistantOpen(true)}
               >
                 <Sparkles className="size-3.5 text-dutchOrange" data-icon="inline-start" />
-                {t("askAi")}
+                <span>{t("askAi")}</span>
+                <kbd className="ml-1.5 hidden rounded border border-hairline bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted sm:inline">
+                  ⌘K
+                </kbd>
               </Button>
 
               {principal?.authenticated ? (

@@ -398,24 +398,39 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                 <p className="text-xs text-muted">{t("authModalDesc")}</p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                {authMode !== "local" || ssoOpen ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-auto px-0 text-xs text-muted hover:text-primary cursor-pointer"
+                    onClick={() => {
+                      setSsoOpen(false);
+                      switchMode("local");
+                    }}
+                  >
+                    &larr; Back to Account &amp; Passkey
+                  </Button>
+                ) : (
+                  <span className="text-[11px] font-medium text-muted">
+                    Username, password, or hardware passkey
+                  </span>
+                )}
                 <Button
                   type="button"
                   size="sm"
-                  variant={authMode === "local" ? "default" : "outline"}
-                  className="cursor-pointer"
-                  onClick={() => switchMode("local")}
+                  variant="ghost"
+                  className="h-auto px-0 text-xs text-dutchOrange hover:text-dutchOrange/80 cursor-pointer"
+                  onClick={() => {
+                    setSsoOpen((prev) => {
+                      const next = !prev;
+                      if (!next) switchMode("local");
+                      return next;
+                    });
+                  }}
                 >
-                  Account &amp; Passkey
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={ssoOpen || authMode !== "local" ? "default" : "outline"}
-                  className="cursor-pointer"
-                  onClick={() => setSsoOpen((prev) => !prev)}
-                >
-                  Sign in with Corporate SSO
+                  {ssoOpen ? "Hide Enterprise SSO" : "Enterprise SSO & Directory"}
                 </Button>
               </div>
 

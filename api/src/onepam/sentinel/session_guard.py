@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -80,6 +82,15 @@ class SessionGuardStateMachine:
     extensions_used: int = 0
     frozen_reason: str = ""
     active_extra_zones: tuple[str, ...] = field(default=())
+    asset_name: str = ""
+    protocol: str = "HTTPS OT Proxy"
+    vendor_org: str = ""
+    ticket_ref: str = ""
+    read_only: bool = False
+    started_at_epoch: float = field(default_factory=time.time)
+    expires_at_epoch: float = field(default_factory=lambda: time.time() + 1800.0)
+    window_extensions: int = 0
+    activity_ticker: list[dict[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.ot_safe_mode is None:
@@ -290,10 +301,98 @@ class SessionGuardStateMachine:
             action="OBSERVE",
         )
 
+    def remaining_seconds(self) -> int:
+        """Return remaining window seconds before the active grant expires."""
+        return max(0, int(round(self.expires_at_epoch - time.time())))
+
+    def record_activity(
+        self,
+        summary: str,
+        *,
+        posture: str = "Read-only",
+        severity: str = "safe",
+    ) -> None:
+        """Append one plain-English activity ticker entry, keeping the latest 12 items."""
+        entry = {
+            "ts": datetime.now(UTC).isoformat(),
+            "summary": summary.strip(),
+            "posture": posture.strip() or "Supervised",
+            "severity": severity,
+        }
+        self.activity_ticker = [*self.activity_ticker, entry][-12:]
+
+    def authorizer_soft_freeze(
+        self,
+        reason: str = "Paused safely by facility manager",
+    ) -> GuardTransition:
+        """Pause a live OT/IT session safely without dropping the PLC/HMI link.
+
+        Args:
+            reason: Human-readable reason logged for the operator and audit binder.
+
+        Returns:
+            GuardTransition: Locked input state transition with hard kill disabled.
+        """
+        clean_reason = reason.strip() or "Paused safely by facility manager"
+        self.phase = "STEP_UP_FREEZE"
+        self.frozen_reason = clean_reason
+        self.record_activity(
+            f"Process Frozen — Output Held Safe ({clean_reason})",
+            posture="Input Locked",
+            severity="warn",
+        )
+        return GuardTransition(
+            phase="STEP_UP_FREEZE",
+            notify_user=True,
+            notify_authorizer=True,
+            countdown_sec=0,
+            input_locked=True,
+            allow_hard_kill=False,
+            reason=self.frozen_reason,
+            risk_score=80,
+            action="STEP_UP",
+        )
+
+    def authorizer_extend_window(
+        self,
+        extra_minutes: int = 15,
+        *,
+        actor: str = "approver",
+    ) -> int:
+        """Extend the active maintenance window by *extra_minutes* without interrupting work.
+
+        Args:
+            extra_minutes: Minutes to add (between 1 and 120).
+            actor: Approver username authorizing the time extension.
+
+        Returns:
+            int: Updated remaining seconds until session expiry.
+
+        Raises:
+            ValueError: If *extra_minutes* is out of range or max extensions reached.
+        """
+        if extra_minutes < 1 or extra_minutes > 120:
+            raise ValueError("Extension must be between 1 and 120 minutes")
+        if self.window_extensions >= 8:
+            raise ValueError("Maximum window extensions reached for this session")
+        self.expires_at_epoch = max(self.expires_at_epoch, time.time()) + (extra_minutes * 60)
+        self.window_extensions += 1
+        self.record_activity(
+            f"Window extended +{extra_minutes} min by {actor}",
+            posture="Supervised",
+            severity="safe",
+        )
+        return self.remaining_seconds()
+
     def authorizer_unlock(self) -> GuardTransition:
         """Unlock a frozen OT session after human 4-eyes / TOTP verification."""
         self.phase = "OBSERVE"
         self.frozen_reason = ""
+        self.record_activity(
+            "Session resumed after authorizer verification",
+            posture="Supervised",
+            severity="safe",
+        )
         return GuardTransition(
             phase="OBSERVE",
             notify_user=True,

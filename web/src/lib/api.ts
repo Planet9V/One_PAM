@@ -1622,15 +1622,35 @@ export function issueDynamicDbLease(
   );
 }
 
+export interface LiveGlassActivityEntry {
+  ts: string;
+  summary: string;
+  posture: string;
+  severity: string;
+}
+
 export interface ActiveSessionGuardItem {
   session_id: string;
   operator: string;
   asset_id: string;
+  asset_name?: string;
   zone: string;
+  protocol?: string;
+  vendor_org?: string;
+  ticket_ref?: string;
+  read_only?: boolean;
+  ot_safe_mode?: boolean;
   state: string;
   countdown_seconds: number;
+  remaining_seconds?: number;
+  expires_at?: string;
+  window_extensions?: number;
   frozen: boolean;
+  frozen_reason?: string;
+  activity_ticker?: LiveGlassActivityEntry[];
 }
+
+export type LiveGlassDemoPreset = "water_clearwell" | "substation_hmi" | "metro_rail";
 
 export function fetchActiveSessions(): Promise<ActiveSessionGuardItem[]> {
   return fetchWithRetry<ActiveSessionGuardItem[]>("/api/backend/api/v1/sessions/active");
@@ -1643,6 +1663,44 @@ export function pauseSessionExit(
   return fetchWithRetry<Record<string, unknown>>(
     `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}/pause-exit?extra_seconds=${encodeURIComponent(String(extraSeconds))}`,
     { method: "POST" }
+  );
+}
+
+export function softFreezeSession(
+  sessionId: string,
+  reason = "Paused safely by facility manager"
+): Promise<{ transition: Record<string, unknown>; session: ActiveSessionGuardItem }> {
+  return fetchWithRetry(
+    `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}/soft-freeze`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }
+  );
+}
+
+export function extendSessionWindow(
+  sessionId: string,
+  extraMinutes = 15
+): Promise<{ remaining_seconds: number; session: ActiveSessionGuardItem }> {
+  return fetchWithRetry(
+    `/api/backend/api/v1/sessions/${encodeURIComponent(sessionId)}/extend`,
+    {
+      method: "POST",
+      body: JSON.stringify({ extra_minutes: extraMinutes }),
+    }
+  );
+}
+
+export function simulateLiveGlassSession(
+  preset: LiveGlassDemoPreset = "water_clearwell"
+): Promise<ActiveSessionGuardItem> {
+  return fetchWithRetry<ActiveSessionGuardItem>(
+    "/api/backend/api/v1/sessions/live-glass/simulate",
+    {
+      method: "POST",
+      body: JSON.stringify({ preset }),
+    }
   );
 }
 

@@ -500,6 +500,73 @@ export function resolvePersonaWorkspace(
     if (byExplicit) return byExplicit;
   }
   const normalized = (role ?? "Operator").toLowerCase();
+  const aliasMap: Record<string, PersonaId> = {
+    systemadmin: "security_manager",
+    admin: "security_manager",
+    securityauditor: "auditor",
+    auditor: "auditor",
+    operator: "controls_engineer",
+    approver: "facility_manager",
+    dispatcher: "dispatcher",
+    techsupport: "tech_support",
+    executive: "executive",
+    vendorguest: "vendor_preview",
+  };
+  const mappedId = aliasMap[normalized];
+  if (mappedId) {
+    const found = PERSONA_WORKSPACES.find((p) => p.id === mappedId);
+    if (found) return found;
+  }
   const byRole = PERSONA_WORKSPACES.find((p) => p.backendRole.toLowerCase() === normalized);
   return byRole ?? PERSONA_WORKSPACES[0];
+}
+
+/**
+ * Format remaining seconds cleanly as MM:SS (or HH:MM:SS when >= 1 hour).
+ */
+export function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (hrs > 0) {
+    return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+  }
+  return `${pad(mins)}:${pad(secs)}`;
+}
+
+/**
+ * Silently route a plain-English Spotlight Command Bar prompt to the best Airlock specialist.
+ */
+export function classifySpotlightIntent(
+  prompt: string
+): "field_concierge" | "dispatch_coordinator" | "policy_architect" | "audit_investigator" {
+  const q = prompt.toLowerCase();
+  if (/\b(audit|evidence|chain|compliance|replay|session history|report|summarize)\b/.test(q)) {
+    return "audit_investigator";
+  }
+  if (/\b(workflow|guardrail|policy|acl|rule|block|protect|4-eyes|four-eyes)\b/.test(q)) {
+    return "policy_architect";
+  }
+  if (/\b(invite|vendor|pass|approve|deny|freeze|extend|dispatch|escort)\b/.test(q)) {
+    return "dispatch_coordinator";
+  }
+  return "field_concierge";
+}
+
+/**
+ * Convert technical ltree paths or zone IDs into crisp human-readable plant/site labels.
+ */
+export function friendlySiteName(zoneOrPath: string): string {
+  const z = (zoneOrPath || "").toLowerCase();
+  if (z.includes("water") || z.includes("wtp")) return "Water Treatment Plant";
+  if (z.includes("energy") || z.includes("ems")) return "Energy Substation EMS";
+  if (z.includes("transit") || z.includes("rail")) return "Metro Rail & EV Depot";
+  if (z.includes("grfics") || z.includes("chem")) return "Chemical Reactor Plant";
+  if (z.includes("substation") || z.includes("l1-sis")) return "Substation North";
+  if (z.includes("scada") || z.includes("ot")) return "Plant & OT Operations";
+  if (z.includes("dmz")) return "DMZ Airlock";
+  if (z.includes("eu") || z.includes("prod") || z.includes("corp")) return "Enterprise Systems";
+  return zoneOrPath || "Protected Site";
 }

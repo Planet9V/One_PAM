@@ -52,6 +52,7 @@ import {
   emergencyStopSession,
   enrollPhoneTotp,
   evaluateCommand,
+  extendSessionWindow,
   fetchActiveSectorPack,
   fetchActiveSessions,
   fetchAdminDiagnostics,
@@ -113,6 +114,7 @@ import {
   LabProfileLabEntry,
   listGuestShares,
   listPasskeys,
+  LiveGlassDemoPreset,
   loadAdminLabProfile,
   OTProtocolKind,
   pauseSessionExit,
@@ -143,7 +145,9 @@ import {
   SetupInitializePayload,
   SftpAvConfigItem,
   simulateWhatIfApi,
+  simulateLiveGlassSession,
   SingleUseMode,
+  softFreezeSession,
   SolutionLeadCreatePayload,
   SolutionLeadStatus,
   startOTL7Session,
@@ -953,6 +957,48 @@ export function useEmergencyStopSessionMutation() {
     }) => emergencyStopSession(sessionId, { confirm_ot_kill, reason }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions });
+    },
+  });
+}
+
+export function useSoftFreezeSessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, reason }: { sessionId: string; reason?: string }) =>
+      softFreezeSession(sessionId, reason),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.sessionAlerts }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
+    },
+  });
+}
+
+export function useExtendSessionWindowMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, extraMinutes }: { sessionId: string; extraMinutes?: number }) =>
+      extendSessionWindow(sessionId, extraMinutes),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
+    },
+  });
+}
+
+export function useSimulateLiveGlassMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (preset: LiveGlassDemoPreset) => simulateLiveGlassSession(preset),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
     },
   });
 }

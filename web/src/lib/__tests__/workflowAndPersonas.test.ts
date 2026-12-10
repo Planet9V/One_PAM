@@ -62,3 +62,10 @@ describe("workflowStudio & 8-persona helpers", () => {
     expect(resolvePersonaWorkspace("Operator", "facility_manager").id).toBe("facility_manager");
   });
 });
+
+describe("RBAC SystemAdmin & SecurityAuditor persona mapping", () => {
+  it("resolves SystemAdmin to security_manager and SecurityAuditor to auditor", () => {
+    expect(resolvePersonaWorkspace("SystemAdmin").id).toBe("security_manager");
+    expect(resolvePersonaWorkspace("SecurityAuditor").id).toBe("auditor");
+  });
+});

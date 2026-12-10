@@ -33,6 +33,13 @@ import {
 } from "@/hooks/useAirlockQueries";
 import type { ConciergeSpecialistId } from "@/lib/api";
 import { formatConciergeFields, formatConciergeToolLabel } from "@/lib/conciergeFormat";
+import { classifySpotlightIntent } from "@/lib/workflowStudio";
+
+const SPOTLIGHT_QUICK_PROMPTS = [
+  "Invite Siemens Controls (field@siemens.example) to Water HMI for 45 min",
+  "Create a work order for Substation North breaker check",
+  "Summarize active sessions and audit chain health",
+];
 
 const QUICK_PROMPTS: Record<ConciergeSpecialistId, string[]> = {
   field_concierge: [
@@ -103,8 +110,31 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
     if (!content) return;
     setActionError(null);
     try {
+      const routedSpecialist = compact
+        ? classifySpotlightIntent(content)
+        : (detail?.thread.specialist ?? selectedSpecialist);
       let targetThreadId = activeThreadId;
-      if (!targetThreadId) {
+      const matchingExisting = compact
+        ? threads.find((thr) => thr.specialist === routedSpecialist)
+        : undefined;
+
+      if (compact) {
+        if (!targetThreadId || detail?.thread.specialist !== routedSpecialist) {
+          if (matchingExisting) {
+            targetThreadId = matchingExisting.thread_id;
+            setSelectedThreadId(targetThreadId);
+            setSelectedSpecialist(routedSpecialist);
+          } else {
+            const created = await createThread.mutateAsync({
+              specialist: routedSpecialist,
+              title: content.slice(0, 48),
+            });
+            targetThreadId = created.thread_id;
+            setSelectedThreadId(targetThreadId);
+            setSelectedSpecialist(routedSpecialist);
+          }
+        }
+      } else if (!targetThreadId) {
         const created = await createThread.mutateAsync({
           specialist: selectedSpecialist,
           title: content.slice(0, 48),
@@ -112,6 +142,7 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
         targetThreadId = created.thread_id;
         setSelectedThreadId(targetThreadId);
       }
+
       if (!textOverride) setPromptInput("");
       await sendMessage.mutateAsync({ threadId: targetThreadId, content });
     } catch (err) {
@@ -125,7 +156,8 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
 
   return (
     <div className={compact ? "space-y-4" : "space-y-6"}>
-      {/* Header */}
+      {/* Header (hidden in Spotlight compact mode) */}
+      {!compact && (
       <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -156,6 +188,7 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
           </div>
         </CardHeader>
       </Card>
+      )}
 
       {!isEnabled && (
         <Alert variant="destructive">
@@ -172,7 +205,8 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
       )}
 
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* Left Thread & Specialist Rail */}
+        {/* Left Thread & Specialist Rail (hidden in Spotlight compact mode) */}
+        {!compact && (
         <Card className="lg:col-span-4 flex flex-col">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm">Specialists &amp; Threads</CardTitle>
@@ -267,22 +301,27 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
             </DataState>
           </CardContent>
         </Card>
+        )}
 
         {/* Main Conversation & Action Cards */}
-        <Card className="lg:col-span-8 flex flex-col">
+        <Card className={`${compact ? "lg:col-span-12" : "lg:col-span-8"} flex flex-col`}>
           <CardHeader className="pb-3 border-b border-hairline">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle className="text-sm flex items-center gap-2">
                   <Sparkles className="size-4 text-dutchOrange" />
-                  {detail?.thread.title || activeSpecialistMeta?.name || "Concierge Conversation"}
+                  {compact
+                    ? "Airlock Spotlight Assistant"
+                    : detail?.thread.title || activeSpecialistMeta?.name || "Concierge Conversation"}
                 </CardTitle>
                 <CardDescription>
-                  {activeSpecialistMeta?.subtitle ||
-                    "Ask a question or request an operational action below."}
+                  {compact
+                    ? "Type any operational request in plain English — Airlock handles vendor invites, work orders, approvals, and checks automatically."
+                    : activeSpecialistMeta?.subtitle ||
+                      "Ask a question or request an operational action below."}
                 </CardDescription>
               </div>
-              {detail?.thread.specialist && (
+              {!compact && detail?.thread.specialist && (
                 <Badge variant="info">{detail.thread.specialist.replace("_", " ")}</Badge>
               )}
             </div>
@@ -291,7 +330,10 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
           <CardContent className="flex flex-1 flex-col gap-4 pt-4">
             {/* Quick-start prompt chips */}
             <div className="flex flex-wrap gap-1.5">
-              {(QUICK_PROMPTS[detail?.thread.specialist ?? selectedSpecialist] ?? []).map((chip) => (
+              {(compact
+                ? SPOTLIGHT_QUICK_PROMPTS
+                : (QUICK_PROMPTS[detail?.thread.specialist ?? selectedSpecialist] ?? [])
+              ).map((chip) => (
                 <button
                   key={chip}
                   type="button"
