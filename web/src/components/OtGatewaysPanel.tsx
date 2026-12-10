@@ -196,6 +196,12 @@ export function OtGatewaysPanel() {
                     Select SEL-451 Lab Relay
                   </Button>
                 )}
+                <Button asChild size="sm" variant="secondary">
+                  <Link href="/admin/labs">
+                    <ShieldCheck className="size-3.5" data-icon="inline-start" />
+                    Manage Virtual Labs
+                  </Link>
+                </Button>
               </div>
             </CardContent>
           </Card>

@@ -45,9 +45,11 @@ from onepam.gateways.ssh_host_keys import HostKeyStore
 from onepam.gateways.ssh_server import NativeSSHGateway
 from onepam.graph.blueprint_store import OnboardingBlueprintStore
 from onepam.graph.engine import build_demo_critical_infra_graph
+from onepam.graph.seed_packs import rewire_installed_seed_packs
 from onepam.graph.sync import start_graph_invalidation_subscriber
 from onepam.importers.service import AssetImporterService
 from onepam.koko_bridge.signatures import KoKoSignatureVerifier
+from onepam.labs.store import LabEnvironmentStore
 from onepam.mcp.oauth import MCPOAuthManager
 from onepam.notifications import build_notification_service
 from onepam.packs.loader import build_sentinel_profile, load_sector_pack
@@ -68,6 +70,7 @@ from onepam.routes import (
     importers_router,
     koko_handshake_router,
     koko_router,
+    labs_router,
     mcp_router,
     packs_router,
     policies_router,
@@ -263,6 +266,7 @@ def create_app(
     )
     solution_lead_store = SolutionLeadStore(strict_persistent=strict_persistent)
     blueprint_store = OnboardingBlueprintStore(strict_persistent=strict_persistent)
+    lab_store = LabEnvironmentStore(strict_persistent=strict_persistent)
     concierge_store = ConciergeStore()
     concierge_orchestrator = ConciergeOrchestrator(concierge_store)
     native_ssh_gateway = NativeSSHGateway(
@@ -343,6 +347,7 @@ def create_app(
             fleet_store.attach_pool(pool)
             solution_lead_store.attach_pool(pool)
             blueprint_store.attach_pool(pool)
+            lab_store.attach_pool(pool)
             concierge_store.attach_pool(pool)
             if hasattr(ticket_provider, "attach_pool"):
                 ticket_provider.attach_pool(pool)  # type: ignore[attr-defined]
@@ -402,6 +407,7 @@ def create_app(
             ("fleet_store", fleet_store.ensure_schema_and_load()),
             ("solution_lead_store", solution_lead_store.ensure_schema_and_load()),
             ("blueprint_store", blueprint_store.ensure_schema_and_load()),
+            ("lab_store", lab_store.ensure_schema_and_load()),
             ("concierge_store", concierge_store.ensure_schema_and_load()),
             *(
                 (("ticket_provider", ticket_provider.ensure_schema_and_seed()),)  # type: ignore[attr-defined]
@@ -428,6 +434,7 @@ def create_app(
             policy_store=policy_store,
             workflow_store=workflow_store,
         )
+        rewire_installed_seed_packs(_app.state.airlock)
 
         def _on_graph_invalidation(_reason: str) -> None:
             graph_engine.materialize_from_stores(
@@ -436,6 +443,7 @@ def create_app(
                 policy_store=policy_store,
                 workflow_store=workflow_store,
             )
+            rewire_installed_seed_packs(_app.state.airlock)
 
         graph_sub_task = start_graph_invalidation_subscriber(cfg.redis_url, _on_graph_invalidation)
 
@@ -549,6 +557,7 @@ def create_app(
         concierge_store=concierge_store,
         concierge_orchestrator=concierge_orchestrator,
         blueprint_store=blueprint_store,
+        lab_store=lab_store,
     )
 
     app.add_middleware(SecurityHeadersMiddleware, hsts_enabled=cfg.hsts_enabled)
@@ -594,6 +603,7 @@ def create_app(
     app.include_router(fleet_router)
     app.include_router(solutions_router)
     app.include_router(concierge_router)
+    app.include_router(labs_router)
     configure_opentelemetry(app, cfg)
 
     return app

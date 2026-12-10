@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import networkx as nx
@@ -132,6 +133,22 @@ class AccessGraphEngine:
             requires_mfa=requires_mfa,
             requires_approval=requires_approval,
         )
+
+    def remove_entities(self, node_ids: Iterable[str]) -> int:
+        """Remove entities and their incident edges from the privilege graph.
+
+        Args:
+            node_ids: Node identifiers to delete if currently present.
+
+        Returns:
+            int: Count of nodes removed.
+        """
+        removed = 0
+        for node_id in node_ids:
+            if node_id in self._graph:
+                self._graph.remove_node(node_id)
+                removed += 1
+        return removed
 
     def node_ids(self) -> set[str]:
         """Return the set of all node IDs currently in the graph.

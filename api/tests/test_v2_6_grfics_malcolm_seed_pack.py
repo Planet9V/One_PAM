@@ -51,13 +51,13 @@ def test_grfics_seed_pack_lifecycle_graph_and_readiness() -> None:
     readonly_hdrs = _headers(settings, role="ReadOnly", subject="viewer")
 
     with TestClient(app) as client:
-        # 1. Seed pack starts uninstalled
+        # 1. Seed pack starts uninstalled (GRFICSv3 alongside Energy/Water/Transit packs)
         list_resp = client.get("/api/v1/graph/onboarding/seed-packs", headers=admin_hdrs)
         assert list_resp.status_code == 200
         packs = list_resp.json()
-        assert len(packs) == 1
-        assert packs[0]["id"] == "grfics_chemical_plant"
-        assert packs[0]["installed"] is False
+        assert len(packs) == 4
+        grfics_pack = next(p for p in packs if p["id"] == "grfics_chemical_plant")
+        assert grfics_pack["installed"] is False
 
         # 2. ReadOnly user cannot apply; unknown pack returns 404
         assert (
@@ -115,7 +115,8 @@ def test_grfics_seed_pack_lifecycle_graph_and_readiness() -> None:
         assert len(bps_resp.json()) == 3
 
         packs_after = client.get("/api/v1/graph/onboarding/seed-packs", headers=admin_hdrs).json()
-        assert packs_after[0]["installed"] is True
+        grfics_after = next(p for p in packs_after if p["id"] == "grfics_chemical_plant")
+        assert grfics_after["installed"] is True
 
         # 6. Run 6-Gate Live Readiness Test against ast:grfics-openplc
         test_resp = client.post(
@@ -166,10 +167,11 @@ def test_grfics_chemical_simulator_modbus_and_hmi() -> None:
     port = int(srv.server_address[1])
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ui", timeout=2) as html_resp:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://127.0.0.1:{port}/ui", timeout=2) as html_resp:
             html = html_resp.read().decode("utf-8")
             assert "GRFICSv3 Chemical Reactor" in html
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as st_resp:
+        with opener.open(f"http://127.0.0.1:{port}/api/status", timeout=2) as st_resp:
             assert st_resp.status == 200
             assert "85" in st_resp.read().decode("utf-8")
     finally:

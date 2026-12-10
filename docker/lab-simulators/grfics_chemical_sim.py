@@ -33,6 +33,7 @@ class ChemicalReactorPhysics:
     safety_interlock_enabled: bool = True
     emergency_relief_open: bool = False
     tripped: bool = False
+    active_scenario: str = "nominal_reactor"
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def step(self) -> None:
@@ -106,6 +107,57 @@ class ChemicalReactorPhysics:
             elif addr == 4:
                 self.purge_valve_pct = clamped
 
+    def apply_config(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Apply parameter overrides to the reactor twin cleanly under lock."""
+        if "feed_a_valve_pct" in payload:
+            self.write_register(2, int(payload["feed_a_valve_pct"]))
+        if "feed_b_valve_pct" in payload:
+            self.write_register(3, int(payload["feed_b_valve_pct"]))
+        if "purge_valve_pct" in payload:
+            self.write_register(4, int(payload["purge_valve_pct"]))
+        if "safety_interlock_enabled" in payload:
+            self.write_coil(0, bool(payload["safety_interlock_enabled"]))
+        if "emergency_relief_open" in payload:
+            self.write_coil(1, bool(payload["emergency_relief_open"]))
+        if payload.get("reset"):
+            self.write_coil(2, False)
+            with self._lock:
+                self.active_scenario = "nominal_reactor"
+        self.step()
+        return self.to_dict()
+
+    def apply_scenario(self, scenario: str) -> dict[str, Any]:
+        """Load a curated GRFICSv3 chemical reactor scenario preset."""
+        presets: dict[str, dict[str, Any]] = {
+            "nominal_reactor": {
+                "feed_a_valve_pct": 58,
+                "feed_b_valve_pct": 44,
+                "purge_valve_pct": 18,
+                "safety_interlock_enabled": True,
+                "emergency_relief_open": False,
+                "reset": True,
+            },
+            "high_throughput_batch": {
+                "feed_a_valve_pct": 78,
+                "feed_b_valve_pct": 70,
+                "purge_valve_pct": 35,
+                "safety_interlock_enabled": True,
+            },
+            "exothermic_runaway_drill": {
+                "feed_a_valve_pct": 95,
+                "feed_b_valve_pct": 92,
+                "purge_valve_pct": 5,
+                "safety_interlock_enabled": False,
+            },
+        }
+        chosen = scenario.strip()
+        if chosen not in presets:
+            raise ValueError(f"Unknown chemical scenario '{scenario}'")
+        self.apply_config(presets[chosen])
+        with self._lock:
+            self.active_scenario = chosen
+        return self.to_dict()
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize reactor telemetry and alarm status as JSON-friendly dict."""
         with self._lock:
@@ -116,7 +168,9 @@ class ChemicalReactorPhysics:
             )
             return {
                 "plant": "GRFICSv3 Chemical Reactor Twin",
+                "sector": "chemical",
                 "purdue_level": "Level 1 PLC / Level 0 Process",
+                "active_scenario": self.active_scenario,
                 "pressure_kpa": round(self.pressure_kpa, 1),
                 "temperature_c": round(self.temperature_c, 1),
                 "feed_a_valve_pct": self.feed_a_valve_pct,
@@ -305,23 +359,22 @@ def create_grfics_http_server(
             self.wfile.write(html)
 
         def do_POST(self) -> None:  # noqa: N802
-            if not self.path.startswith("/api/control"):
-                self._send_json(404, {"detail": "Not found"})
+            path = self.path.split("?", 1)[0]
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError("JSON body must be an object")
+                if path == "/api/scenario":
+                    self._send_json(200, state.apply_scenario(str(payload.get("scenario", ""))))
+                    return
+                if path in {"/api/control", "/api/config"}:
+                    self._send_json(200, state.apply_config(payload))
+                    return
+            except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                self._send_json(400, {"detail": str(exc)})
                 return
-            length = int(self.headers.get("Content-Length", "0") or 0)
-            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-            if "feed_a_valve_pct" in payload:
-                state.write_register(2, int(payload["feed_a_valve_pct"]))
-            if "feed_b_valve_pct" in payload:
-                state.write_register(3, int(payload["feed_b_valve_pct"]))
-            if "purge_valve_pct" in payload:
-                state.write_register(4, int(payload["purge_valve_pct"]))
-            if "safety_interlock_enabled" in payload:
-                state.write_coil(0, bool(payload["safety_interlock_enabled"]))
-            if payload.get("reset"):
-                state.write_coil(2, False)
-            state.step()
-            self._send_json(200, state.to_dict())
+            self._send_json(404, {"detail": "Not found"})
 
     server = ThreadingHTTPServer((host, port), _Handler)
     return server, state

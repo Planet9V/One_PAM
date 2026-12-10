@@ -321,6 +321,26 @@ Validate [Guacamole cellular timeouts](api/src/onepam/routes/rdp_ws.py) and bloc
 
 ---
 
+### 4.6 Golden 3-Sector Virtual OT Labs & Admin Control Center (`/admin/labs`)
+
+Run **Energy**, **Water**, and **Transportation** virtual OT/ICS digital twins alongside GRFICSv3 Chemical Plant and the Electric Co-op SCADA Lab—**100% containerized on internal Docker bridges (`airlock_net`, `purdue_l2_hmi`, `purdue_l1_plc`)** with live physics, interactive SVG HMIs, real Modbus/TCP + DNP3/IEC-61850/BACnet/OCPP telemetry, and Malcolm parsing:
+
+- **Launch Golden 3-Sector Virtual Labs (`energy`, `water`, `transportation`):**
+  ```bash
+  ./scripts/airlock-labs-suite.sh up
+  ```
+- **Or launch all 5 virtual labs + optional FUXA / XFCE EWS companions on your 192 GB WSL2 host:**
+  ```bash
+  ./scripts/airlock-labs-suite.sh up-full
+  ```
+- **Full Admin Control at `/admin/labs` (Systems & Vault -> Virtual Labs):**
+  - **Activate / Deactivate** any of the 5 labs on demand (automatically wires/cleans PG18 assets, Vault creds, 6 policy ACLs, 4-stage workflows, `/graph` Purdue DMZ choke points, and repeatable blueprints).
+  - **Inject Live Process Values:** Adjust feeder MW load, LTC tap position, WAN latency, clearwell volume, chlorine mg/L dosing, metro train speeds, turnout switch `SW-101`, ATP interlocks, and OCPP EV charger curtailment limits.
+  - **Load Scenario Presets & Multi-Lab Profiles:** One-click switch between `Golden 3-Sector Executive Demo`, `Energy Utility Briefing (Peak Load)`, `Water Utility Drill (Chlorine Overdose)`, `Transit Authority Drill (Switch Hijack)`, and `Full 5-Lab Cyber Range`, or save/export/import custom JSON snapshots.
+  - **Test & Launch:** Run the **6-Gate PAM Readiness Test** or open any lab's live SVG HMI directly through Airlock's HTTPS OT Proxy from `/admin/labs`.
+
+---
+
 ## 5. Day-2 Operations, Reset & Upgrades
 
 - **Update Home Lab to latest GitHub `main`:**

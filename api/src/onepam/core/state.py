@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from onepam.graph.blueprint_store import OnboardingBlueprintStore
     from onepam.importers.service import AssetImporterService
     from onepam.koko_bridge.signatures import KoKoSignatureVerifier
+    from onepam.labs.store import LabEnvironmentStore
     from onepam.mcp.oauth import MCPOAuthManager
     from onepam.notifications.service import NotificationService
     from onepam.packs.schema import SectorPack, SentinelPolicyProfile
@@ -111,6 +112,7 @@ class AirlockState:
     concierge_store: ConciergeStore | None = None
     concierge_orchestrator: ConciergeOrchestrator | None = None
     blueprint_store: OnboardingBlueprintStore | None = None
+    lab_store: LabEnvironmentStore | None = None
 
 
 def get_airlock_state(request: Request) -> AirlockState:

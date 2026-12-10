@@ -19,6 +19,7 @@ export type AirlockSection =
   | "audits"
   | "admin-assets"
   | "admin-vault"
+  | "admin-labs"
   | "admin-users"
   | "admin-identity"
   | "admin-settings"
@@ -54,6 +55,7 @@ export const ROLE_PERMISSIONS_FALLBACK: Record<string, string[]> = {
     "tickets:write",
     "tickets:manage",
     "graph:read",
+    "graph:onboard",
     "board:read",
     "assets:read",
     "copilot:ask",
@@ -207,8 +209,8 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/admin/assets",
         labelKey: "tabAdminAssets",
         iconName: "systems",
-        matches: ["admin-assets", "admin-vault", "packs", "fleet"],
-        requiredPermissions: ["assets:write", "vault:read", "vault:write"],
+        matches: ["admin-assets", "admin-vault", "admin-labs", "packs", "fleet"],
+        requiredPermissions: ["assets:write", "vault:read", "vault:write", "graph:onboard"],
       },
       {
         id: "admin-users",
@@ -239,6 +241,7 @@ const SECTION_PERMISSIONS: Record<AirlockSection, string[]> = {
   onboarding: ["board:read"],
   "admin-assets": ["assets:write"],
   "admin-vault": ["vault:read", "vault:write"],
+  "admin-labs": ["assets:read"],
   packs: ["assets:read"],
   fleet: ["assets:read"],
   "admin-users": ["auth:manage"],
@@ -353,10 +356,11 @@ const HUB_DEFINITIONS: Array<{
     ],
   },
   {
-    matches: ["admin-assets", "admin-vault", "packs", "fleet"],
+    matches: ["admin-assets", "admin-vault", "admin-labs", "packs", "fleet"],
     tabs: [
       { id: "admin-assets", href: "/admin/assets", label: "Protected Systems" },
       { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault" },
+      { id: "admin-labs", href: "/admin/labs", label: "Virtual Labs" },
       { id: "packs", href: "/packs", label: "Industry Templates" },
       { id: "fleet", href: "/fleet", label: "Multi-Site Fleet" },
     ],
@@ -428,6 +432,11 @@ export function getSectionHeading(activeSection: AirlockSection): {
       return {
         title: "Systems & Vault",
         description: "Manage protected servers, substation devices, rotated credentials, and site templates.",
+      };
+    case "admin-labs":
+      return {
+        title: "Virtual OT Labs & Demo Control",
+        description: "Activate, deactivate, tune live process parameters, load scenario presets, and manage PAM guardrails across Energy, Water, Transportation, and Chemical labs.",
       };
     case "admin-users":
     case "admin-identity":

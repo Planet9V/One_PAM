@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo, useMemo, useState } from "react";
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Edge, Handle, Node, NodeProps, Position } from "@xyflow/react";
 import {
@@ -312,6 +313,11 @@ export function AccessPathsPreview({
           : grficsSeeded
             ? "GRFICSv3 Plant Seeded"
             : "Load GRFICSv3 Plant"}
+      </Button>
+      <Button asChild type="button" variant="outline" size="sm">
+        <Link href="/admin/labs">
+          Manage Virtual Labs
+        </Link>
       </Button>
       {selectedNodeId && (
         <>

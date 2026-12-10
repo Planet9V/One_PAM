@@ -47,6 +47,7 @@ import { WorkflowBuilderPanel } from "@/components/WorkflowBuilderPanel";
 import { WorkspacePanel } from "@/components/WorkspacePanel";
 import { AdminAssetsPanel } from "@/components/admin/AdminAssetsPanel";
 import { AdminIdentityPanel } from "@/components/admin/AdminIdentityPanel";
+import { AdminLabsPanel } from "@/components/admin/AdminLabsPanel";
 import { AdminLeadsPanel } from "@/components/admin/AdminLeadsPanel";
 import { AdminSettingsPanel } from "@/components/admin/AdminSettingsPanel";
 import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
@@ -433,6 +434,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         return <AdminAssetsPanel />;
       case "admin-vault":
         return <AdminVaultPanel />;
+      case "admin-labs":
+        return <AdminLabsPanel />;
       case "admin-users":
         return <AdminUsersPanel />;
       case "admin-identity":

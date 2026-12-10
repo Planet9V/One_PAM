@@ -23,9 +23,11 @@ from onepam.graph.onboarding_wizard import (
 )
 from onepam.graph.seed_packs import (
     SeedPackApplyOut,
+    SeedPackRemoveOut,
     SeedPackSummaryOut,
     apply_onboarding_seed_pack,
     list_onboarding_seed_packs,
+    remove_onboarding_seed_pack,
 )
 from onepam.graph.sync import publish_graph_invalidation
 
@@ -206,5 +208,22 @@ async def install_graph_seed_pack(
     """Install a pre-wired `/graph` lab zone, Vault creds, ACLs, and repeatable blueprints."""
     try:
         return await apply_onboarding_seed_pack(state, pack_id, actor=principal.username)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Seed pack '{pack_id}' not found") from exc
+
+
+@router.delete(
+    "/onboarding/seed-packs/{pack_id}",
+    response_model=SeedPackRemoveOut,
+    dependencies=[Depends(require_permission("graph:onboard"))],
+)
+async def uninstall_graph_seed_pack(
+    pack_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> SeedPackRemoveOut:
+    """Deactivate and remove an installed `/graph` virtual lab seed pack."""
+    try:
+        return await remove_onboarding_seed_pack(state, pack_id, actor=principal.username)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=f"Seed pack '{pack_id}' not found") from exc

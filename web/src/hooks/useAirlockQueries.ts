@@ -2,8 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  activateAdminLab,
   activateSectorPack,
   AiProviderProbePayload,
+  applyAdminLabPreset,
   askOperatorCopilot,
   AssetItem,
   AssetTreeNode,
@@ -28,7 +30,9 @@ import {
   createUser,
   createVaultAccount,
   DbWireSessionCreatePayload,
+  deactivateAdminLab,
   decideJitRequestApi,
+  deleteAdminLabProfile,
   deleteAsset,
   deleteAssetNode,
   deleteBoardCardApi,
@@ -51,6 +55,7 @@ import {
   fetchActiveSectorPack,
   fetchActiveSessions,
   fetchAdminDiagnostics,
+  fetchAdminLabs,
   fetchAdminSettings,
   fetchAiPresets,
   fetchAllPolicies,
@@ -104,8 +109,11 @@ import {
   inspectOTL7Frame,
   issueDynamicDbLease,
   issueSingleUseAccess,
+  LabPamOverrides,
+  LabProfileLabEntry,
   listGuestShares,
   listPasskeys,
+  loadAdminLabProfile,
   OTProtocolKind,
   pauseSessionExit,
   PolicyAclKind,
@@ -125,6 +133,7 @@ import {
   rotateSshHostKey,
   rotateVaultAccount,
   runFipsSelfTest,
+  saveAdminLabProfile,
   ScimGroupUpsertPayload,
   searchAirlock,
   SearchScope,
@@ -147,6 +156,7 @@ import {
   testSftpAvScan,
   triggerInstantOffboard,
   unlockSessionGuard,
+  updateAdminLabConfig,
   updateAdminSettings,
   updateAsset,
   updateAssetNode,
@@ -203,6 +213,7 @@ export const AIRLOCK_QUERY_KEYS = {
   cdtPublicKey: ["airlock", "cdt-public-key"] as const,
   setupStatus: ["airlock", "setup-status"] as const,
   adminSettings: ["airlock", "admin-settings"] as const,
+  adminLabs: ["airlock", "admin-labs"] as const,
   aiPresets: ["airlock", "ai-presets"] as const,
   caCerts: ["airlock", "ca-certs"] as const,
   adminDiagnostics: ["airlock", "admin-diagnostics"] as const,
@@ -1506,6 +1517,112 @@ export function useRejectConciergeActionMutation() {
       await queryClient.invalidateQueries({
         queryKey: AIRLOCK_QUERY_KEYS.conciergeThreadDetail(variables.threadId),
       });
+    },
+  });
+}
+
+export function useAdminLabsQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.adminLabs,
+    queryFn: fetchAdminLabs,
+  });
+}
+
+async function invalidateLabControlCaches(queryClient: ReturnType<typeof useQueryClient>) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminLabs }),
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.topology }),
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assets }),
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.assetTree }),
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.accounts }),
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.workflows }),
+    queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.policies }),
+  ]);
+}
+
+export function useActivateAdminLabMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ labId, presetId }: { labId: string; presetId?: string | null }) =>
+      activateAdminLab(labId, presetId),
+    onSuccess: async () => {
+      await invalidateLabControlCaches(queryClient);
+    },
+  });
+}
+
+export function useDeactivateAdminLabMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (labId: string) => deactivateAdminLab(labId),
+    onSuccess: async () => {
+      await invalidateLabControlCaches(queryClient);
+    },
+  });
+}
+
+export function useUpdateAdminLabConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      labId,
+      parameters,
+      pam_overrides,
+      endpoint_url,
+    }: {
+      labId: string;
+      parameters?: Record<string, unknown>;
+      pam_overrides?: Partial<LabPamOverrides>;
+      endpoint_url?: string;
+    }) => updateAdminLabConfig(labId, { parameters, pam_overrides, endpoint_url }),
+    onSuccess: async () => {
+      await invalidateLabControlCaches(queryClient);
+    },
+  });
+}
+
+export function useApplyAdminLabPresetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ labId, presetId }: { labId: string; presetId: string }) =>
+      applyAdminLabPreset(labId, presetId),
+    onSuccess: async () => {
+      await invalidateLabControlCaches(queryClient);
+    },
+  });
+}
+
+export function useLoadAdminLabProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (profileId: string) => loadAdminLabProfile(profileId),
+    onSuccess: async () => {
+      await invalidateLabControlCaches(queryClient);
+    },
+  });
+}
+
+export function useSaveAdminLabProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      id?: string;
+      name: string;
+      description?: string;
+      labs?: Record<string, LabProfileLabEntry>;
+    }) => saveAdminLabProfile(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminLabs });
+    },
+  });
+}
+
+export function useDeleteAdminLabProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (profileId: string) => deleteAdminLabProfile(profileId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminLabs });
     },
   });
 }

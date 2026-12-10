@@ -2857,3 +2857,217 @@ export function applyOnboardingSeedPack(
     { method: "POST" }
   );
 }
+
+export function removeOnboardingSeedPack(
+  packId: string
+): Promise<{
+  pack_id: string;
+  zone: string;
+  node_id: string;
+  assets_removed: string[];
+  graph_nodes_removed: number;
+  audit_event_id: string;
+  was_installed: boolean;
+}> {
+  return fetchWithRetry(
+    `/api/backend/api/v1/graph/onboarding/seed-packs/${encodeURIComponent(packId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export interface LabParameterField {
+  key: string;
+  label: string;
+  field_type: "number" | "boolean" | "select";
+  unit: string;
+  min_value?: number | null;
+  max_value?: number | null;
+  step: number;
+  options: string[];
+  default: number | boolean | string;
+  description: string;
+}
+
+export interface LabScenarioPreset {
+  id: string;
+  name: string;
+  description: string;
+  severity: "nominal" | "stress" | "attack" | "audit";
+  parameters: Record<string, unknown>;
+  pam_overrides: Record<string, unknown>;
+}
+
+export interface LabPamOverrides {
+  approval_mode: "single_approver" | "dual_4eyes";
+  ttl_minutes: number;
+  require_ticket: boolean;
+  ot_soft_exit: boolean;
+  read_only_sis: boolean;
+  malcolm_forwarding_enabled: boolean;
+}
+
+export interface LabEnvironment {
+  id: string;
+  name: string;
+  sector: "energy" | "water" | "transportation" | "chemical" | "electric_coop";
+  description: string;
+  upstream_projects: string[];
+  protocols: string[];
+  malcolm_parsers: string[];
+  seed_pack_id: string | null;
+  primary_hmi_asset_id: string;
+  primary_plc_asset_id: string;
+  zone: string;
+  default_endpoint_url: string;
+  docker_service: string;
+  docker_compose_cmd: string;
+  parameter_schema: LabParameterField[];
+  presets: LabScenarioPreset[];
+  active: boolean;
+  active_preset_id: string;
+  endpoint_url: string;
+  parameters: Record<string, unknown>;
+  pam_overrides: LabPamOverrides;
+  last_sync_status: string;
+  installed_assets_count: number;
+  expected_assets_count: number;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface LabProfileLabEntry {
+  active: boolean;
+  preset_id: string;
+  parameters: Record<string, unknown>;
+  pam_overrides: Record<string, unknown>;
+}
+
+export interface LabConfigProfile {
+  id: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  labs: Record<string, LabProfileLabEntry>;
+  updated_at: string;
+}
+
+export interface LabCatalogResponse {
+  labs: LabEnvironment[];
+  profiles: LabConfigProfile[];
+}
+
+export interface LabLiveStatus {
+  lab_id: string;
+  endpoint_url: string;
+  reachable: boolean;
+  mode: string;
+  telemetry: Record<string, unknown>;
+  error: string;
+  checked_at: string;
+}
+
+export interface LabActionReceipt {
+  lab_id: string;
+  action: string;
+  active: boolean;
+  active_preset_id: string;
+  sync_status: string;
+  assets_affected: string[];
+  audit_event_id: string;
+  lab: LabEnvironment;
+  telemetry: Record<string, unknown>;
+}
+
+export interface LabProfileLoadReceipt {
+  profile_id: string;
+  profile_name: string;
+  activated_labs: string[];
+  deactivated_labs: string[];
+  audit_event_id: string;
+  labs: LabEnvironment[];
+}
+
+export function fetchAdminLabs(): Promise<LabCatalogResponse> {
+  return fetchWithRetry<LabCatalogResponse>("/api/backend/api/v1/admin/labs");
+}
+
+export function probeAdminLabStatus(labId: string): Promise<LabLiveStatus> {
+  return fetchWithRetry<LabLiveStatus>(
+    `/api/backend/api/v1/admin/labs/${encodeURIComponent(labId)}/status`
+  );
+}
+
+export function activateAdminLab(
+  labId: string,
+  presetId?: string | null
+): Promise<LabActionReceipt> {
+  return fetchWithRetry<LabActionReceipt>(
+    `/api/backend/api/v1/admin/labs/${encodeURIComponent(labId)}/activate`,
+    {
+      method: "POST",
+      body: JSON.stringify(presetId ? { preset_id: presetId } : {}),
+    }
+  );
+}
+
+export function deactivateAdminLab(labId: string): Promise<LabActionReceipt> {
+  return fetchWithRetry<LabActionReceipt>(
+    `/api/backend/api/v1/admin/labs/${encodeURIComponent(labId)}/deactivate`,
+    { method: "POST" }
+  );
+}
+
+export function updateAdminLabConfig(
+  labId: string,
+  payload: {
+    parameters?: Record<string, unknown>;
+    pam_overrides?: Partial<LabPamOverrides>;
+    endpoint_url?: string;
+  }
+): Promise<LabActionReceipt> {
+  return fetchWithRetry<LabActionReceipt>(
+    `/api/backend/api/v1/admin/labs/${encodeURIComponent(labId)}/config`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function applyAdminLabPreset(
+  labId: string,
+  presetId: string
+): Promise<LabActionReceipt> {
+  return fetchWithRetry<LabActionReceipt>(
+    `/api/backend/api/v1/admin/labs/${encodeURIComponent(labId)}/preset/${encodeURIComponent(presetId)}`,
+    { method: "POST" }
+  );
+}
+
+export function saveAdminLabProfile(payload: {
+  id?: string;
+  name: string;
+  description?: string;
+  labs?: Record<string, LabProfileLabEntry>;
+}): Promise<LabConfigProfile> {
+  return fetchWithRetry<LabConfigProfile>("/api/backend/api/v1/admin/labs/profiles", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function loadAdminLabProfile(profileId: string): Promise<LabProfileLoadReceipt> {
+  return fetchWithRetry<LabProfileLoadReceipt>(
+    `/api/backend/api/v1/admin/labs/profiles/${encodeURIComponent(profileId)}/load`,
+    { method: "POST" }
+  );
+}
+
+export function deleteAdminLabProfile(
+  profileId: string
+): Promise<{ deleted: boolean; id: string }> {
+  return fetchWithRetry<{ deleted: boolean; id: string }>(
+    `/api/backend/api/v1/admin/labs/profiles/${encodeURIComponent(profileId)}`,
+    { method: "DELETE" }
+  );
+}

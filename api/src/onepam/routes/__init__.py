@@ -15,6 +15,7 @@ from onepam.routes.fleet import router as fleet_router
 from onepam.routes.gateways import router as gateways_router
 from onepam.routes.graph import router as graph_router
 from onepam.routes.importers import router as importers_router
+from onepam.routes.labs import router as labs_router
 from onepam.routes.mcp import router as mcp_router
 from onepam.routes.packs import router as packs_router
 from onepam.routes.policies import router as policies_router
@@ -45,6 +46,7 @@ __all__ = [
     "importers_router",
     "koko_handshake_router",
     "koko_router",
+    "labs_router",
     "mcp_router",
     "packs_router",
     "policies_router",

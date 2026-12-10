@@ -1,0 +1,144 @@
+# Eigenia Airlock — Golden 3-Sector Virtual OT Labs Overlay (Zero Hardware)
+# Models Energy (JSON-SCADA + IEC 61850), Water (MITRE Aloha + OpenPLC/WWTP),
+# and Transportation (Metro_emulator + CitrineOS OCPP 2.0.1 EV Bus Depot) inside
+# private Docker networks for Airlock PAM demos + Malcolm OT forensics.
+#
+# Launch core + built-in Co-op lab + Multi-Sector Labs:
+#   docker compose \
+#     -f docker/docker-compose.yml \
+#     -f docker/docker-compose.lab.yml \
+#     -f docker/docker-compose.labs-multi-sector.yml \
+#     --env-file docker/.env up -d --build
+#
+# Optional WSL2 upstream companions (192 GB RAM workstation):
+#   --profile upstream-energy --profile upstream-water --profile upstream-transit
+
+services:
+  lab-energy-ems:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-energy-ems
+    hostname: lab-energy-ems
+    restart: unless-stopped
+    command: ["python3", "/app/energy_ems_sim.py"]
+    environment:
+      ENERGY_HMI_PORT: "8081"
+      ENERGY_MODBUS_PORT: "5021"
+      ENERGY_DNP3_PORT: "20001"
+      ENERGY_IEC61850_PORT: "10201"
+    cap_add:
+      - NET_ADMIN
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/api/status')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+      - purdue_l1_plc
+
+  lab-water-wtp:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-water-wtp
+    hostname: lab-water-wtp
+    restart: unless-stopped
+    command: ["python3", "/app/water_wtp_sim.py"]
+    environment:
+      WATER_HMI_PORT: "8082"
+      WATER_MODBUS_PORT: "5022"
+      WATER_BACNET_PORT: "47808"
+    cap_add:
+      - NET_ADMIN
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/api/status')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+      - purdue_l1_plc
+
+  lab-transit-rail:
+    build:
+      context: ./lab-simulators
+      dockerfile: lab-sim.Dockerfile
+    container_name: lab-transit-rail
+    hostname: lab-transit-rail
+    restart: unless-stopped
+    command: ["python3", "/app/transit_rail_sim.py"]
+    environment:
+      TRANSIT_HMI_PORT: "8083"
+      TRANSIT_MODBUS_PORT: "5023"
+    cap_add:
+      - NET_ADMIN
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/api/status')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 3s
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+      - purdue_l1_plc
+
+  # Optional heavyweight upstream companions for WSL2 Demo Workstation
+  energy-fuxa-companion:
+    image: frangoteam/fuxa:latest
+    container_name: energy-fuxa-companion
+    hostname: energy-fuxa-companion
+    profiles: ["upstream-energy"]
+    restart: unless-stopped
+    volumes:
+      - energy_fuxa_data:/usr/src/app/FUXA/server/_appdata
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+
+  water-scadalts-companion:
+    image: scadalts/scadalts:latest
+    container_name: water-scadalts-companion
+    hostname: water-scadalts-companion
+    profiles: ["upstream-water"]
+    restart: unless-stopped
+    networks:
+      - airlock_net
+      - purdue_l2_hmi
+
+  lab-transit-ews:
+    image: lscr.io/linuxserver/webtop:alpine-xfce
+    container_name: lab-transit-ews
+    hostname: lab-transit-ews
+    profiles: ["upstream-transit"]
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      TITLE: "Metro Rail & OCPP EV Depot EWS (Purdue Level 3)"
+    shm_size: "1gb"
+    networks:
+      - airlock_net
+      - purdue_l3_ops
+
+volumes:
+  energy_fuxa_data:
+
+networks:
+  airlock_net:
+    driver: bridge
+  purdue_l3_ops:
+    driver: bridge
+  purdue_l2_hmi:
+    driver: bridge
+    internal: true
+  purdue_l1_plc:
+    driver: bridge
+    internal: true
