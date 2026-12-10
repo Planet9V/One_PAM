@@ -894,6 +894,8 @@ export function deletePolicyAcl(
 export interface GuestShareStatus {
   share_id: string;
   session_id: string;
+  asset_name?: string;
+  zone?: string;
   host_username: string;
   vendor_email: string;
   verification_code?: string;
@@ -2506,6 +2508,7 @@ export interface VendorShareSessionInfo {
   active: boolean;
   share_id: string;
   session_id: string;
+  guard_session_id?: string;
   asset_id: string;
   asset_name: string;
   zone: string;
@@ -2513,6 +2516,13 @@ export interface VendorShareSessionInfo {
   host_username: string;
   vendor_email: string;
   expires_at: number;
+  phase?: string;
+  frozen?: boolean;
+  frozen_reason?: string;
+  read_only?: boolean;
+  remaining_seconds?: number;
+  window_extensions?: number;
+  latest_activity?: LiveGlassActivityEntry | null;
 }
 
 export function fetchTickets(status = "all", query = ""): Promise<TicketRecord[]> {

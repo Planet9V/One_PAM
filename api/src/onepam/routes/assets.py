@@ -21,6 +21,7 @@ from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.auth.tokens import TokenError, issue_token, verify_token
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
+from onepam.sentinel.session_guard import SessionGuardStateMachine
 from onepam.storage.service import StoredFileOut
 
 router = APIRouter(prefix="/api/v1", tags=["assets-vault"])
@@ -607,9 +608,12 @@ async def get_guest_share_status(
     share = state.single_use.get_guest_share(share_id)
     if share is None:
         raise HTTPException(status_code=404, detail="Guest share link not found")
+    asset = state.asset_store.get_asset(share.session_id)
     return {
         "share_id": share.share_id,
         "session_id": share.session_id,
+        "asset_name": asset.name if asset is not None else share.session_id,
+        "zone": asset.zone if asset is not None else "ot-scada",
         "host_username": share.host_username,
         "vendor_email": share.vendor_email,
         "expires_at": share.expires_at,
@@ -653,6 +657,40 @@ async def join_guest_share(
     asset = state.asset_store.get_asset(joined.session_id)
     target_zone = asset.zone if asset is not None else "ot-scada"
     remaining_ttl = max(60, joined.expires_at - int(time.time()))
+
+    # Register the live vendor session inside Airlock Live Glass so Facility Managers
+    # can watch, soft-freeze, or extend it cleanly in real time.
+    guard_sid = f"vendor-{joined.share_id}"
+    resolved_protocol = (
+        asset.protocols[0] if asset is not None and asset.protocols else "HTTPS OT Proxy"
+    )
+    guard = SessionGuardStateMachine(
+        session_id=guard_sid,
+        zone=target_zone,
+        operator=joined.vendor_email,
+        asset_id=asset.id if asset is not None else joined.session_id,
+        asset_name=asset.name if asset is not None else joined.session_id,
+        protocol=resolved_protocol,
+        vendor_org=f"{joined.vendor_email} (Vendor Invite)",
+        ticket_ref="",
+        read_only=bool(asset.read_only) if asset is not None else False,
+        ot_safe_mode=True,
+        started_at_epoch=time.time(),
+        expires_at_epoch=float(joined.expires_at),
+    )
+    guard.record_activity(
+        "Vendor verified 6-digit PIN and entered supervised Airlock",
+        posture="Read-only" if guard.read_only else "Supervised",
+        severity="safe",
+    )
+    state.active_session_guards[guard_sid] = guard
+    state.koko_active_sessions[guard_sid] = {
+        "operator": joined.vendor_email,
+        "asset_id": guard.asset_id,
+        "zone": target_zone,
+        "state": "OBSERVE",
+    }
+
     vendor_token = issue_token(
         subject=f"vendor:{joined.share_id}",
         role="VendorGuest",
@@ -691,20 +729,49 @@ async def get_vendor_share_session(
     if claims.role != "VendorGuest" or claims.sub != f"vendor:{share_id}":
         raise HTTPException(status_code=403, detail="Vendor session token does not match share")
     share = state.single_use.get_guest_share(share_id)
-    if share is None or share.revoked or share.expires_at < int(time.time()):
+    guard_sid = f"vendor-{share_id}"
+    guard = state.active_session_guards.get(guard_sid)
+    if share is None or share.revoked:
+        raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
+    effective_expires_at = (
+        max(share.expires_at, int(guard.expires_at_epoch))
+        if guard is not None
+        else share.expires_at
+    )
+    if effective_expires_at < int(time.time()):
         raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
     asset = state.asset_store.get_asset(share.session_id)
     return {
         "active": True,
         "share_id": share.share_id,
         "session_id": share.session_id,
+        "guard_session_id": guard_sid,
         "asset_id": asset.id if asset is not None else share.session_id,
         "asset_name": asset.name if asset is not None else share.session_id,
         "zone": asset.zone if asset is not None else "ot-scada",
         "protocols": asset.protocols if asset is not None else ["SSH/SFTP"],
         "host_username": share.host_username,
         "vendor_email": share.vendor_email,
-        "expires_at": share.expires_at,
+        "expires_at": effective_expires_at,
+        "phase": guard.phase if guard is not None else "OBSERVE",
+        "frozen": bool(guard is not None and guard.phase == "STEP_UP_FREEZE"),
+        "frozen_reason": guard.frozen_reason if guard is not None else "",
+        "read_only": (
+            bool(guard.read_only)
+            if guard is not None
+            else (bool(asset.read_only) if asset is not None else False)
+        ),
+        "remaining_seconds": (
+            guard.remaining_seconds()
+            if guard is not None
+            else max(0, effective_expires_at - int(time.time()))
+        ),
+        "window_extensions": guard.window_extensions if guard is not None else 0,
+        "latest_activity": (
+            guard.activity_ticker[-1]
+            if guard is not None and guard.activity_ticker
+            else None
+        ),
     }
 
 
@@ -714,11 +781,15 @@ async def get_vendor_share_session(
     dependencies=[Depends(require_permission("single_use:issue"))],
 )
 async def revoke_guest_share(share_id: str, state: StateDep) -> GuestShareOut:
-    """Immediately revoke an active guest share link."""
+    """Immediately revoke an active guest share link and close any live guard."""
     try:
-        return await state.single_use.revoke_guest_share_async(share_id)
+        revoked = await state.single_use.revoke_guest_share_async(share_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    guard_sid = f"vendor-{share_id}"
+    state.active_session_guards.pop(guard_sid, None)
+    state.koko_active_sessions.pop(guard_sid, None)
+    return revoked
 
 
 @router.post(

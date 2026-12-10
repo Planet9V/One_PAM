@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extendSessionWindow,
+  fetchGuestShare,
+  fetchVendorShareSession,
   simulateLiveGlassSession,
   softFreezeSession,
 } from "@/lib/api";
@@ -96,5 +98,59 @@ describe("Airlock Live Glass & Spotlight helpers", () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain("/sessions/live-glass/simulate");
     expect(String(fetchMock.mock.calls[1][0])).toContain("/sessions/sess-demo-water/soft-freeze");
     expect(String(fetchMock.mock.calls[2][0])).toContain("/sessions/sess-demo-water/extend");
+  });
+
+  it("synchronizes vendor Airlock share metadata and Live Glass freeze/extend state", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          share_id: "shr-42",
+          session_id: "ast-water-hmi",
+          asset_name: "Water Plant Clearwell",
+          zone: "eigenia.ot_water",
+          host_username: "elena",
+          vendor_email: "field@siemens.example",
+          expires_at: 1800000000,
+          consumed: false,
+          revoked: false,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          active: true,
+          share_id: "shr-42",
+          session_id: "ast-water-hmi",
+          guard_session_id: "vendor-shr-42",
+          asset_id: "ast-water-hmi",
+          asset_name: "Water Plant Clearwell",
+          zone: "eigenia.ot_water",
+          protocols: ["HTTPS OT Proxy"],
+          host_username: "elena",
+          vendor_email: "field@siemens.example",
+          expires_at: 1800000900,
+          phase: "STEP_UP_FREEZE",
+          frozen: true,
+          frozen_reason: "Holding during tank check",
+          remaining_seconds: 1500,
+          window_extensions: 1,
+        }),
+      });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const prePin = await fetchGuestShare("shr-42");
+    expect(prePin.asset_name).toBe("Water Plant Clearwell");
+    expect(prePin.zone).toBe("eigenia.ot_water");
+
+    const synced = await fetchVendorShareSession("shr-42");
+    expect(synced.frozen).toBe(true);
+    expect(synced.phase).toBe("STEP_UP_FREEZE");
+    expect(synced.frozen_reason).toBe("Holding during tank check");
+    expect(synced.window_extensions).toBe(1);
   });
 });

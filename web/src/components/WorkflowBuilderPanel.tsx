@@ -53,6 +53,7 @@ import {
 import {
   buildFourStageWorkflowPayload,
   type FourStageWorkflowDraft,
+  friendlySiteName,
   simulateWorkflowSteps,
   WORKFLOW_TEMPLATES,
   type WorkflowStageId,
@@ -251,7 +252,7 @@ export function WorkflowBuilderPanel() {
                   <SelectContent>
                     {workflows.map((wf) => (
                       <SelectItem key={wf.id} value={wf.id}>
-                        {wf.name} ({wf.zone})
+                        {wf.name} · {friendlySiteName(wf.zone)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -341,7 +342,7 @@ export function WorkflowBuilderPanel() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="wf-zone">Security Zone</FieldLabel>
+                <FieldLabel htmlFor="wf-zone">Facility / Scope</FieldLabel>
                 <Select
                   value={draft.zone}
                   onValueChange={(value) => setDraft((prev) => ({ ...prev, zone: value }))}
@@ -350,10 +351,10 @@ export function WorkflowBuilderPanel() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ot-scada">OT / Plant SCADA (ot-scada)</SelectItem>
-                    <SelectItem value="corp-it">Corporate IT (corp-it)</SelectItem>
-                    <SelectItem value="cloud-infra">Cloud Infrastructure (cloud-infra)</SelectItem>
-                    <SelectItem value="*">All Zones (*)</SelectItem>
+                    <SelectItem value="ot-scada">Plant &amp; OT Operations</SelectItem>
+                    <SelectItem value="corp-it">Enterprise Systems</SelectItem>
+                    <SelectItem value="cloud-infra">Cloud Infrastructure</SelectItem>
+                    <SelectItem value="*">All Protected Sites</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
@@ -608,7 +609,7 @@ export function WorkflowBuilderPanel() {
                   <SelectContent>
                     {assets.map((asset) => (
                       <SelectItem key={asset.id} value={asset.id}>
-                        {asset.name} ({asset.zone})
+                        {asset.name} · {friendlySiteName(asset.zone)}
                       </SelectItem>
                     ))}
                   </SelectContent>

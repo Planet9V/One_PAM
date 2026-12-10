@@ -265,6 +265,10 @@ async def pause_session_soft_exit(
         transition = guard.authorizer_pause_exit(extra_seconds=extra_seconds)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if session_id.startswith("vendor-"):
+        share = state.single_use.get_guest_share(session_id.removeprefix("vendor-"))
+        if share is not None:
+            share.expires_at = max(share.expires_at, int(guard.expires_at_epoch))
     await state.audit_service.record_event(
         event_category="governance",
         actor=principal.username,
@@ -354,6 +358,10 @@ async def extend_live_session_window(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if session_id.startswith("vendor-"):
+        share = state.single_use.get_guest_share(session_id.removeprefix("vendor-"))
+        if share is not None:
+            share.expires_at = max(share.expires_at, int(guard.expires_at_epoch))
     await state.audit_service.record_event(
         event_category="governance",
         actor=principal.username,
@@ -445,6 +453,11 @@ async def emergency_stop_session(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     state.koko_kill_queue.add(session_id)
+    if session_id.startswith("vendor-"):
+        try:
+            await state.single_use.revoke_guest_share_async(session_id.removeprefix("vendor-"))
+        except KeyError:
+            pass
     await state.audit_service.record_event(
         event_category="sentinel",
         actor=principal.username,

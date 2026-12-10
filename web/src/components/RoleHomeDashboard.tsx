@@ -306,7 +306,11 @@ export function RoleHomeDashboard({
       {/* 1. FACILITY MANAGER: Airlock Live Glass + Inline Sign-Off Queue */}
       {activePersona.id === "facility_manager" && (
         <div className="space-y-6">
-          <AirlockLiveGlassCard interactive allowDemoLaunch={isDemoMode} />
+          <AirlockLiveGlassCard
+            interactive
+            allowDemoLaunch={isDemoMode}
+            showDemoWalkthrough={isDemoMode}
+          />
 
           <Card className="bg-surface/85 backdrop-blur-md">
             <CardHeader className="pb-3">
@@ -645,7 +649,12 @@ export function RoleHomeDashboard({
             </Card>
           </div>
 
-          <AirlockLiveGlassCard interactive compact allowDemoLaunch={isDemoMode} />
+          <AirlockLiveGlassCard
+            interactive
+            compact
+            allowDemoLaunch={isDemoMode}
+            showDemoWalkthrough={isDemoMode}
+          />
 
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm">

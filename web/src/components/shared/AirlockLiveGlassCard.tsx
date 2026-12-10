@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  CheckCircle2,
   Clock,
   Lock,
   Pause,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   Ticket,
+  X,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +33,7 @@ interface AirlockLiveGlassCardProps {
   interactive?: boolean;
   allowDemoLaunch?: boolean;
   compact?: boolean;
+  showDemoWalkthrough?: boolean;
 }
 
 function resolveRemainingSeconds(session: ActiveSessionGuardItem, nowMs: number): number {
@@ -47,6 +50,7 @@ export function AirlockLiveGlassCard({
   interactive = true,
   allowDemoLaunch = false,
   compact = false,
+  showDemoWalkthrough = false,
 }: AirlockLiveGlassCardProps) {
   const sessionsQuery = useActiveSessionsQuery();
   const softFreeze = useSoftFreezeSessionMutation();
@@ -57,8 +61,14 @@ export function AirlockLiveGlassCard({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [walkthroughDismissed, setWalkthroughDismissed] = useState(false);
 
   const sessions = sessionsQuery.data ?? [];
+  const stepOneDone = sessions.length > 0;
+  const stepTwoDone = sessions.some(
+    (s) => s.frozen || (s.activity_ticker ?? []).some((item) => item.summary.includes("Frozen"))
+  );
+  const stepThreeDone = sessions.some((s) => (s.window_extensions ?? 0) > 0);
 
   useEffect(() => {
     if (sessions.length === 0) return;
@@ -158,6 +168,62 @@ export function AirlockLiveGlassCard({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {showDemoWalkthrough && allowDemoLaunch && !walkthroughDismissed && (
+          <div className="flex flex-col gap-3 rounded-xl border border-dutchOrange/35 bg-dutchOrange/5 px-4 py-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold text-primary">
+                <Sparkles className="size-3.5 text-dutchOrange" />
+                30-Second Live Glass Challenge
+              </div>
+              <div className="flex items-center gap-2">
+                {!stepOneDone && interactive && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void handleDemoLaunch("water_clearwell")}
+                  >
+                    Start Water Plant Demo
+                  </Button>
+                )}
+                {stepThreeDone && (
+                  <Button asChild type="button" size="sm" variant="outline">
+                    <Link href="/audits">Open Evidence Binder</Link>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Dismiss walkthrough"
+                  onClick={() => setWalkthroughDismissed(true)}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+            <div className="grid gap-2 md:grid-cols-3">
+              {[
+                { done: stepOneDone, label: "1. Open live contractor session" },
+                { done: stepTwoDone, label: "2. Click Pause Safely (Soft-Freeze)" },
+                { done: stepThreeDone, label: "3. Add +15 Min & verify Evidence" },
+              ].map((step) => (
+                <div
+                  key={step.label}
+                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
+                    step.done
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                      : "border-hairline bg-canvas/60 text-secondary"
+                  }`}
+                >
+                  <CheckCircle2 className="size-3.5 shrink-0" />
+                  <span className="truncate font-medium">{step.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {notice && (
           <Alert variant="info">
             <AlertDescription>{notice}</AlertDescription>

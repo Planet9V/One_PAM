@@ -1,20 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  CheckCircle2,
-  Pause,
-  RefreshCw,
-  ShieldAlert,
-  Unlock,
-  XCircle,
-} from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react";
+import { AirlockLiveGlassCard } from "@/components/shared/AirlockLiveGlassCard";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -28,21 +22,22 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
 import {
   useActiveSessionsQuery,
+  useAssetsQuery,
   useDecideJitMutation,
   useEmergencyStopSessionMutation,
   useJitRequestsQuery,
-  usePauseSessionExitMutation,
-  useUnlockSessionGuardMutation,
+  useMetaQuery,
 } from "@/hooks/useAirlockQueries";
 import type { ActiveSessionGuardItem } from "@/lib/api";
+import { friendlySiteName } from "@/lib/workflowStudio";
 
 export function ApprovalsLiveConsolePanel() {
   const { principal } = useAuth();
   const activeSessionsQuery = useActiveSessionsQuery();
   const jitRequestsQuery = useJitRequestsQuery();
+  const assetsQuery = useAssetsQuery();
+  const metaQuery = useMetaQuery();
 
-  const pauseExit = usePauseSessionExitMutation();
-  const unlockGuard = useUnlockSessionGuardMutation();
   const emergencyStop = useEmergencyStopSessionMutation();
   const decideJit = useDecideJitMutation();
 
@@ -57,29 +52,15 @@ export function ApprovalsLiveConsolePanel() {
 
   const sessions = activeSessionsQuery.data ?? [];
   const requests = jitRequestsQuery.data ?? [];
+  const assetNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of assetsQuery.data ?? []) {
+      map.set(a.id, a.name);
+    }
+    return map;
+  }, [assetsQuery.data]);
+
   const approverName = principal?.username || "approver";
-
-  const handlePause = async (sessionId: string) => {
-    setGuardNotice(null);
-    setGuardError(null);
-    try {
-      await pauseExit.mutateAsync({ sessionId, extraSeconds: 60 });
-      setGuardNotice(`Extended soft-exit countdown by +60s for session ${sessionId}.`);
-    } catch (err) {
-      setGuardError(err instanceof Error ? err.message : "Failed to pause soft-exit.");
-    }
-  };
-
-  const handleUnlock = async (sessionId: string) => {
-    setGuardNotice(null);
-    setGuardError(null);
-    try {
-      await unlockGuard.mutateAsync(sessionId);
-      setGuardNotice(`Unlocked frozen OT session ${sessionId}.`);
-    } catch (err) {
-      setGuardError(err instanceof Error ? err.message : "Failed to unlock session.");
-    }
-  };
 
   const handleConfirmStop = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,7 +77,9 @@ export function ApprovalsLiveConsolePanel() {
         confirm_ot_kill: confirmOtKill,
         reason: stopReason.trim(),
       });
-      setGuardNotice(`Emergency stop executed for session ${stopTarget.session_id}.`);
+      setGuardNotice(
+        `Emergency stop executed cleanly for ${stopTarget.asset_name || stopTarget.asset_id}.`
+      );
       setStopTarget(null);
       setStopReason("");
       setConfirmOtKill(false);
@@ -118,130 +101,86 @@ export function ApprovalsLiveConsolePanel() {
         decision,
       });
       setJitNotice(
-        `Applied ${decision} to ${updated.id} (status: ${updated.status}, approvers: ${updated.approvers.join(", ")}).`
+        `Recorded ${decision} decision cleanly (${updated.approvers.length}/${updated.approvals_required} sign-offs).`
       );
     } catch (err) {
-      setJitError(err instanceof Error ? err.message : "Failed to submit JIT decision.");
+      setJitError(err instanceof Error ? err.message : "Failed to submit decision.");
     }
   };
 
   return (
     <AirlockPanel
       icon={<ShieldAlert className="size-4 text-dutchOrange" />}
-      title="Approvals & Active Sessions"
-      description="Review pending ticketed access requests and monitor, extend, or stop live connections in real time."
+      title="Approvals & Live Sessions"
+      description="Supervise active contractor and operator sessions with Airlock Live Glass and decide access requests in one place."
       badges={
         <Badge variant="accent">
           {sessions.length} Active Sessions ·{" "}
-          {requests.filter((r) => r.status === "pending").length} Pending Requests
+          {requests.filter((r) => r.status === "pending").length} Waiting Sign-Off
         </Badge>
       }
     >
       <div className="flex flex-col gap-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-sm">Live Sessions &amp; Safety Guard</CardTitle>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => void activeSessionsQuery.refetch()}
-              >
-                <RefreshCw className="size-3.5" data-icon="inline-start" />
-                Refresh
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="gap-3">
-            {guardError && (
-              <Alert variant="destructive">
-                <AlertDescription>{guardError}</AlertDescription>
-              </Alert>
-            )}
-            {guardNotice && (
-              <Alert variant="info">
-                <AlertDescription>{guardNotice}</AlertDescription>
-              </Alert>
-            )}
-            <DataState
-              isLoading={activeSessionsQuery.isLoading}
-              error={activeSessionsQuery.error}
-              isEmpty={sessions.length === 0}
-              emptyLabel="No live active sessions or OT session guards right now."
-              onRetry={() => activeSessionsQuery.refetch()}
-            >
-              <div className="grid gap-3 md:grid-cols-2">
-                {sessions.map((s) => (
-                  <div
-                    key={s.session_id}
-                    className="flex flex-col gap-2 rounded-md border border-hairline bg-subtle p-4 text-xs"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono font-semibold text-primary">
-                          {s.session_id}
-                        </span>
-                        <span className="text-muted">
-                          User: {s.operator} · System: {s.asset_id}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        <Badge variant="info">{s.zone}</Badge>
-                        <Badge variant={s.frozen ? "danger" : "success"}>{s.state}</Badge>
-                      </div>
-                    </div>
+        <AirlockLiveGlassCard
+          interactive
+          allowDemoLaunch={
+            Boolean(metaQuery.data?.demo_sandbox) || metaQuery.data?.production_mode === false
+          }
+        />
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <span className="text-[11px] text-secondary">
-                        Time remaining: {s.countdown_seconds}s · {s.frozen ? "Session Paused" : "Live"}
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={pauseExit.isPending}
-                          onClick={() => void handlePause(s.session_id)}
-                        >
-                          <Pause className="size-3.5" data-icon="inline-start" />
-                          Pause +60s
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={unlockGuard.isPending}
-                          onClick={() => void handleUnlock(s.session_id)}
-                        >
-                          <Unlock className="size-3.5" data-icon="inline-start" />
-                          Unlock
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => {
-                            setStopTarget(s);
-                            setConfirmOtKill(false);
-                            setStopReason("");
-                          }}
-                        >
-                          <XCircle className="size-3.5" data-icon="inline-start" />
-                          Emergency Stop
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
+        {guardError && (
+          <Alert variant="destructive">
+            <AlertDescription>{guardError}</AlertDescription>
+          </Alert>
+        )}
+        {guardNotice && (
+          <Alert variant="info">
+            <AlertDescription>{guardNotice}</AlertDescription>
+          </Alert>
+        )}
+
+        {/* Guarded Emergency Stop Strip (intentional secondary action) */}
+        {sessions.length > 0 && (
+          <Card className="border-rose-500/25 bg-rose-500/5">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-xs">
+              <div className="space-y-0.5">
+                <span className="font-semibold text-primary">
+                  Guarded Hard Termination (Emergency Only)
+                </span>
+                <p className="text-muted">
+                  Prefer <strong>Pause Safely</strong> above for OT work. Use Emergency Stop only if
+                  you must cut an unauthorized session immediately.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {sessions.map((s) => (
+                  <Button
+                    key={s.session_id}
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      setStopTarget(s);
+                      setConfirmOtKill(false);
+                      setStopReason("");
+                    }}
+                  >
+                    <XCircle className="size-3.5" data-icon="inline-start" />
+                    Stop {s.asset_name || s.asset_id}
+                  </Button>
                 ))}
               </div>
-            </DataState>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
+        {/* Access Decision Cards */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Pending Access Requests</CardTitle>
+            <CardTitle className="text-sm">Access Decision Queue</CardTitle>
+            <CardDescription>
+              Grant time-limited access only when paired with an approved task or work order.
+            </CardDescription>
           </CardHeader>
           <CardContent className="gap-3">
             {jitError && (
@@ -258,70 +197,77 @@ export function ApprovalsLiveConsolePanel() {
               isLoading={jitRequestsQuery.isLoading}
               error={jitRequestsQuery.error}
               isEmpty={requests.length === 0}
-              emptyLabel="No JIT elevation requests found."
+              emptyLabel="All caught up — no pending access requests."
               onRetry={() => jitRequestsQuery.refetch()}
             >
               <div className="flex flex-col gap-2.5">
-                {requests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex flex-col gap-2 rounded-md border border-hairline bg-subtle p-4 text-xs"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-semibold text-primary">
-                          {req.requester} → {req.asset_id} ({req.zone})
-                        </span>
+                {requests.map((req) => {
+                  const assetDisplay = assetNameMap.get(req.asset_id) ?? req.asset_id;
+                  const siteDisplay = friendlySiteName(req.zone);
+                  return (
+                    <div
+                      key={req.id}
+                      className="flex flex-col gap-2 rounded-lg border border-hairline bg-subtle p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-primary">
+                            {req.requester} &rarr; {assetDisplay}
+                          </span>
+                          <Badge variant="info">{siteDisplay}</Badge>
+                          <Badge
+                            variant={
+                              req.status === "approved"
+                                ? "success"
+                                : req.status === "pending"
+                                  ? "warning"
+                                  : "danger"
+                            }
+                          >
+                            {req.status}
+                          </Badge>
+                        </div>
                         <span className="text-secondary">{req.reason}</span>
-                        <span className="font-mono text-[11px] text-muted">
-                          id={req.id} · ticket={req.ticket_ref || "none"} · approvers=
-                          {req.approvers.length}/{req.approvals_required}
+                        <span className="text-[11px] text-muted">
+                          {req.ticket_ref ? `Work Order: ${req.ticket_ref} · ` : ""}
+                          Sign-offs: {req.approvers.length}/{req.approvals_required}
                         </span>
                       </div>
-                      <Badge
-                        variant={
-                          req.status === "approved"
-                            ? "success"
-                            : req.status === "pending"
-                            ? "warning"
-                            : "danger"
-                        }
-                      >
-                        {req.status}
-                      </Badge>
-                    </div>
 
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={decideJit.isPending || req.status !== "pending"}
-                        onClick={() => void handleDecideJit(req.id, "approve")}
-                      >
-                        <CheckCircle2 className="size-3.5" data-icon="inline-start" />
-                        Approve
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={decideJit.isPending || req.status !== "pending"}
-                        onClick={() => void handleDecideJit(req.id, "deny")}
-                      >
-                        Deny
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={decideJit.isPending || req.status !== "approved"}
-                        onClick={() => void handleDecideJit(req.id, "revoke")}
-                      >
-                        Revoke
-                      </Button>
+                      <div className="flex flex-wrap gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={decideJit.isPending || req.status !== "pending"}
+                          onClick={() => void handleDecideJit(req.id, "approve")}
+                        >
+                          <CheckCircle2 className="size-3.5" data-icon="inline-start" />
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={decideJit.isPending || req.status !== "pending"}
+                          onClick={() => void handleDecideJit(req.id, "deny")}
+                        >
+                          Decline
+                        </Button>
+                        {req.status === "approved" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            disabled={decideJit.isPending}
+                            onClick={() => void handleDecideJit(req.id, "revoke")}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </DataState>
           </CardContent>
@@ -333,7 +279,9 @@ export function ApprovalsLiveConsolePanel() {
           <DialogHeader>
             <DialogTitle>Confirm Session Emergency Stop</DialogTitle>
             <DialogDescription>
-              Halting active session {stopTarget?.session_id} in zone {stopTarget?.zone}.
+              Halting active session on{" "}
+              {stopTarget?.asset_name || stopTarget?.asset_id || stopTarget?.session_id} in{" "}
+              {friendlySiteName(stopTarget?.zone ?? "")}.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleConfirmStop} className="flex flex-col gap-4">
@@ -346,7 +294,7 @@ export function ApprovalsLiveConsolePanel() {
               />
             </Field>
             <div className="flex items-center justify-between rounded border border-hairline bg-subtle p-3 text-xs">
-              <span>Explicit OT Kill Confirmation (`confirm_ot_kill`)</span>
+              <span>Explicit OT Kill Confirmation</span>
               <Button
                 type="button"
                 size="sm"
