@@ -32,7 +32,8 @@ Thumbs.db
 /data/
 /storage/
 
-# Large rendered marketing video binaries (stream via VideoDB or rebuild locally)
+# Large rendered marketing video binaries & generated Gemini media assets
 docs/sales-enablement/videos/*.mp4
 docs/sales-enablement/videos/build/
+docs/sales-enablement/videos/gemini-assets/
 

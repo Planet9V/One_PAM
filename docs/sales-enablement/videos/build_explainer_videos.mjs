@@ -8,19 +8,21 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { buildSceneCanvasHtml, buildOverlayHtml } from "./storyboard.mjs";
 
 const require = createRequire("/Users/jim/One_PAM/web/package.json");
 const { chromium } = require("@playwright/test");
 
 const VIDEOS_DIR = path.dirname(new URL(import.meta.url).pathname);
+export const GEMINI_ASSETS_DIR = path.join(VIDEOS_DIR, "gemini-assets");
 const WORK_DIR = "/tmp/airlock-video-build";
 const XFADE_SEC = 0.45;
 const FPS = 30;
 const SAY_VOICE = process.env.AIRLOCK_VOICE || "Daniel";
 const SAY_RATE = process.env.AIRLOCK_RATE || "168";
 
-const VIDEOS = [
+export const VIDEOS = [
   {
     id: "airlock-core-explainer",
     productBadge: "Core Platform · v2.6",
@@ -41,6 +43,7 @@ const VIDEOS = [
         ],
         image: "site-airlock-hero.png",
         bgImage: "airlock-core-hero.png",
+        motionBg: "airlock-core-bg.mp4",
         imageLabel: "airlock.eigenia.nl",
         imageBadge: "SOVEREIGN OT PAM",
         caption: "Privileged access shouldn't risk a plant outage—or cost a fortune.",
@@ -141,6 +144,7 @@ const VIDEOS = [
         layout: "cta_finale",
         eyebrow: "SOVEREIGN BY DESIGN",
         bgImage: "airlock-core-hero.png",
+        motionBg: "airlock-core-bg.mp4",
         headlineHtml: `Own your access plane. <span class="accent">Escape the renewal tax.</span>`,
         subhead: "Apache-2.0 core transparency with full on-premise or private-cloud sovereignty.",
         priceMain: "$10,000 Setup  +  $800 / mo",
@@ -172,6 +176,7 @@ const VIDEOS = [
         ],
         image: "site-grid-hero.png",
         bgImage: "airlock-grid-hero.png",
+        motionBg: "airlock-grid-bg.mp4",
         imageLabel: "grid.eigenia.nl",
         imageBadge: "AIRLOCK GRID",
         caption: "Zero-inbound-port remote substation access for co-ops, munis, and G&T fleets.",
@@ -258,6 +263,7 @@ const VIDEOS = [
         layout: "cta_finale",
         eyebrow: "EIGENIA AIRLOCK GRID",
         bgImage: "airlock-grid-hero.png",
+        motionBg: "airlock-grid-bg.mp4",
         headlineHtml: `Substation security ready in <span class="accent">30 days.</span>`,
         subhead: "Built for rural electric co-ops, municipal utilities, and G&T federations.",
         priceMain: "$10,000 Setup  +  $800 / mo",
@@ -289,6 +295,7 @@ const VIDEOS = [
         ],
         image: "site-factory-hero.png",
         bgImage: "airlock-factory-hero.png",
+        motionBg: "airlock-factory-bg.mp4",
         imageLabel: "factory.eigenia.nl",
         imageBadge: "AIRLOCK FACTORY",
         caption: "Zero-trust OEM machine-builder access without stopping production lines.",
@@ -368,6 +375,7 @@ const VIDEOS = [
         layout: "cta_finale",
         eyebrow: "EIGENIA AIRLOCK FACTORY",
         bgImage: "airlock-factory-hero.png",
+        motionBg: "airlock-factory-bg.mp4",
         headlineHtml: `Protect every <span class="accent">plant cell</span> without slowing OEMs.`,
         subhead: "Turnkey zero-trust vendor governance built for modern manufacturing teams.",
         priceMain: "$10,000 Setup  +  $800 / mo",
@@ -399,6 +407,7 @@ const VIDEOS = [
         ],
         image: "site-water-hero.png",
         bgImage: "airlock-water-hero.png",
+        motionBg: "airlock-water-bg.mp4",
         imageLabel: "water.eigenia.nl",
         imageBadge: "AIRLOCK WATER",
         caption: "Life-safety chemical dosing guardrails built for municipal utility budgets.",
@@ -478,6 +487,7 @@ const VIDEOS = [
         layout: "cta_finale",
         eyebrow: "EIGENIA AIRLOCK WATER",
         bgImage: "airlock-water-hero.png",
+        motionBg: "airlock-water-bg.mp4",
         headlineHtml: `Safeguard every <span class="accent">treatment plant</span> today.`,
         subhead: "Purpose-built for municipal water districts, wastewater plants, and regional authorities.",
         priceMain: "$10,000 Setup  +  $800 / mo",
@@ -571,20 +581,66 @@ function getZoompanExpr(idx, frames) {
   return `zoompan=z='1.04':x='(iw-iw/zoom)*(0.2+0.6*on/${f})':y='ih/2-(ih/zoom/2)':d=${f}:s=1920x1080:fps=${FPS}`;
 }
 
-async function renderSceneAssets(browser, video, sceneIdx, scene, outDir) {
+/**
+ * Locate pre-generated Gemini 3.8 Flash TTS WAV for a video scene if present.
+ */
+function findGeminiTtsWav(videoId, sceneIdx) {
+  const p = path.join(GEMINI_ASSETS_DIR, "tts", `${videoId}_scene_${sceneIdx}.wav`);
+  return fs.existsSync(p) && fs.statSync(p).size > 0 ? p : null;
+}
+
+/**
+ * Locate pre-generated Gemini Omni 1.2 Flash motion loop MP4 for a scene if present.
+ */
+function findGeminiMotionBg(scene) {
+  if (!scene.motionBg) return null;
+  const p = path.join(GEMINI_ASSETS_DIR, "motion", scene.motionBg);
+  return fs.existsSync(p) && fs.statSync(p).size > 0 ? p : null;
+}
+
+/**
+ * Locate pre-generated Lyria 3.5 background score track if present.
+ */
+function findGeminiMusicTrack() {
+  for (const ext of ["wav", "mp3", "m4a", "flac"]) {
+    const p = path.join(GEMINI_ASSETS_DIR, "music", `airlock-underscore.${ext}`);
+    if (fs.existsSync(p) && fs.statSync(p).size > 0) {
+      return p;
+    }
+  }
+  return null;
+}
+
+async function renderSceneAssets(browser, video, sceneIdx, scene, outDir, useMotionBg = false) {
   const canvasPath = path.join(outDir, `scene_${sceneIdx}_canvas.png`);
   const overlayPath = path.join(outDir, `scene_${sceneIdx}_overlay.png`);
 
-  // 1. Render 2x (3840x2160) Keynote canvas for razor-sharp zoompan downsampling
-  const ctx2x = await browser.newContext({
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-  });
-  const pageCanvas = await ctx2x.newPage();
-  await pageCanvas.setContent(buildSceneCanvasHtml(video, scene), { waitUntil: "load" });
-  await pageCanvas.waitForTimeout(120);
-  await pageCanvas.screenshot({ path: canvasPath });
-  await ctx2x.close();
+  if (useMotionBg) {
+    // Render 1x (1920x1080) transparent Keynote canvas with dark scrim overlay for motion video
+    const ctxTransparent = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+    });
+    const pageCanvas = await ctxTransparent.newPage();
+    await pageCanvas.setContent(
+      buildSceneCanvasHtml(video, scene, { transparentBg: true }),
+      { waitUntil: "load" }
+    );
+    await pageCanvas.waitForTimeout(120);
+    await pageCanvas.screenshot({ path: canvasPath, omitBackground: true });
+    await ctxTransparent.close();
+  } else {
+    // 1. Render 2x (3840x2160) Keynote canvas for razor-sharp zoompan downsampling
+    const ctx2x = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+    });
+    const pageCanvas = await ctx2x.newPage();
+    await pageCanvas.setContent(buildSceneCanvasHtml(video, scene), { waitUntil: "load" });
+    await pageCanvas.waitForTimeout(120);
+    await pageCanvas.screenshot({ path: canvasPath });
+    await ctx2x.close();
+  }
 
   // 2. Render 1x (1920x1080) transparent HUD + lower-third caption overlay
   const ctx1x = await browser.newContext({
@@ -616,10 +672,16 @@ async function buildSingleVideo(browser, video) {
     const aiffPath = path.join(vDir, `voice_${i}.aiff`);
     const wavPath = path.join(vDir, `voice_${i}.wav`);
 
-    // Synthesize expressive speech via macOS say
-    const rate = video.sayRate || SAY_RATE;
-    run("/usr/bin/say", ["-v", SAY_VOICE, "-r", rate, "-o", aiffPath, scene.narration]);
-    run("ffmpeg", ["-y", "-i", aiffPath, "-ar", "48000", "-ac", "2", wavPath]);
+    const geminiTtsPath = findGeminiTtsWav(video.id, i);
+    if (geminiTtsPath) {
+      console.log(`  [Gemini TTS] Scene ${i + 1}: using ${path.basename(geminiTtsPath)}`);
+      run("ffmpeg", ["-y", "-i", geminiTtsPath, "-ar", "48000", "-ac", "2", wavPath]);
+    } else {
+      // Fallback: synthesize expressive speech via macOS say
+      const rate = video.sayRate || SAY_RATE;
+      run("/usr/bin/say", ["-v", SAY_VOICE, "-r", rate, "-o", aiffPath, scene.narration]);
+      run("ffmpeg", ["-y", "-i", aiffPath, "-ar", "48000", "-ac", "2", wavPath]);
+    }
     const rawDur = getAudioDuration(wavPath);
 
     const pad = video.padSec ?? 0.65;
@@ -628,23 +690,51 @@ async function buildSingleVideo(browser, video) {
     const sceneDur = Number((leadIn + rawDur + tailOut).toFixed(2));
     const frames = Math.round(sceneDur * FPS);
 
-    const { canvasPath, overlayPath } = await renderSceneAssets(browser, video, i, scene, vDir);
+    const motionPath = findGeminiMotionBg(scene);
+    const { canvasPath, overlayPath } = await renderSceneAssets(
+      browser,
+      video,
+      i,
+      scene,
+      vDir,
+      Boolean(motionPath)
+    );
     const clipPath = path.join(vDir, `clip_${i}.mp4`);
-    const zpExpr = getZoompanExpr(i, frames);
 
-    run("ffmpeg", [
-      "-y",
-      "-i", canvasPath,
-      "-loop", "1", "-i", overlayPath,
-      "-filter_complex", `[0:v]${zpExpr}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[v]`,
-      "-map", "[v]",
-      "-t", sceneDur.toFixed(3),
-      "-r", String(FPS),
-      "-c:v", "libx264",
-      "-preset", "fast",
-      "-crf", "16",
-      clipPath,
-    ]);
+    if (motionPath) {
+      console.log(`  [Gemini Motion] Scene ${i + 1}: compositing ${path.basename(motionPath)}`);
+      run("ffmpeg", [
+        "-y",
+        "-stream_loop", "-1", "-i", motionPath,
+        "-loop", "1", "-i", canvasPath,
+        "-loop", "1", "-i", overlayPath,
+        "-filter_complex",
+        `[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=${FPS},eq=brightness=-0.03:saturation=1.06[mbg];[mbg][1:v]overlay=0:0:shortest=0[fg];[fg][2:v]overlay=0:0:shortest=0,format=yuv420p[v]`,
+        "-map", "[v]",
+        "-an",
+        "-t", sceneDur.toFixed(3),
+        "-r", String(FPS),
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-crf", "16",
+        clipPath,
+      ]);
+    } else {
+      const zpExpr = getZoompanExpr(i, frames);
+      run("ffmpeg", [
+        "-y",
+        "-i", canvasPath,
+        "-loop", "1", "-i", overlayPath,
+        "-filter_complex", `[0:v]${zpExpr}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[v]`,
+        "-map", "[v]",
+        "-t", sceneDur.toFixed(3),
+        "-r", String(FPS),
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-crf", "16",
+        clipPath,
+      ]);
+    }
 
     sceneMeta.push({
       i,
@@ -723,29 +813,51 @@ async function buildSingleVideo(browser, video) {
     voiceMasterPath,
   ]);
 
-  // Synthesize warm subtle ambient pad (~-28dB with fade in/out) & mix with mastered voice
+  // Mix mastered voice with Lyria 3.5 background score (or synthetic ambient pad fallback)
   const finalAudioPath = path.join(vDir, "final_mix.m4a");
   const dStr = totalDur.toFixed(3);
   const fadeOutStart = Math.max(0.5, totalDur - 2.2).toFixed(3);
-  const padAndMixFilter = [
-    `sine=frequency=130.81:sample_rate=48000:duration=${dStr}[p1]`,
-    `sine=frequency=196.00:sample_rate=48000:duration=${dStr}[p2]`,
-    `sine=frequency=220.00:sample_rate=48000:duration=${dStr}[p3]`,
-    `sine=frequency=293.66:sample_rate=48000:duration=${dStr}[p4]`,
-    `[p1][p2][p3][p4]amix=inputs=4:normalize=1,lowpass=f=480,aformat=channel_layouts=stereo,volume=-28dB,afade=t=in:st=0:d=1.8,afade=t=out:st=${fadeOutStart}:d=2.2[pad]`,
-    `[0:a][pad]amix=inputs=2:duration=first:normalize=0[mix]`,
-  ].join(";");
+  const musicPath = findGeminiMusicTrack();
 
-  run("ffmpeg", [
-    "-y",
-    "-i", voiceMasterPath,
-    "-filter_complex", padAndMixFilter,
-    "-map", "[mix]",
-    "-c:a", "aac",
-    "-b:a", "192k",
-    "-ar", "48000",
-    finalAudioPath,
-  ]);
+  if (musicPath) {
+    console.log(`  [Lyria Score] Mixing background underscore: ${path.basename(musicPath)}`);
+    const musicMixFilter =
+      `[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=-22dB,` +
+      `afade=t=in:st=0:d=1.8,afade=t=out:st=${fadeOutStart}:d=2.2[pad];` +
+      `[0:a][pad]amix=inputs=2:duration=first:normalize=0[mix]`;
+    run("ffmpeg", [
+      "-y",
+      "-i", voiceMasterPath,
+      "-stream_loop", "-1", "-i", musicPath,
+      "-filter_complex", musicMixFilter,
+      "-map", "[mix]",
+      "-t", dStr,
+      "-c:a", "aac",
+      "-b:a", "192k",
+      "-ar", "48000",
+      finalAudioPath,
+    ]);
+  } else {
+    const padAndMixFilter = [
+      `sine=frequency=130.81:sample_rate=48000:duration=${dStr}[p1]`,
+      `sine=frequency=196.00:sample_rate=48000:duration=${dStr}[p2]`,
+      `sine=frequency=220.00:sample_rate=48000:duration=${dStr}[p3]`,
+      `sine=frequency=293.66:sample_rate=48000:duration=${dStr}[p4]`,
+      `[p1][p2][p3][p4]amix=inputs=4:normalize=1,lowpass=f=480,aformat=channel_layouts=stereo,volume=-28dB,afade=t=in:st=0:d=1.8,afade=t=out:st=${fadeOutStart}:d=2.2[pad]`,
+      `[0:a][pad]amix=inputs=2:duration=first:normalize=0[mix]`,
+    ].join(";");
+
+    run("ffmpeg", [
+      "-y",
+      "-i", voiceMasterPath,
+      "-filter_complex", padAndMixFilter,
+      "-map", "[mix]",
+      "-c:a", "aac",
+      "-b:a", "192k",
+      "-ar", "48000",
+      finalAudioPath,
+    ]);
+  }
 
   // Mux final 1920x1080 H.264 + AAC MP4
   const outMp4 = path.join(VIDEOS_DIR, `${video.id}.mp4`);
@@ -828,7 +940,9 @@ async function main() {
   console.log(JSON.stringify(results, null, 2));
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

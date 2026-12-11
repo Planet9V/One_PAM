@@ -220,11 +220,24 @@ function renderSceneBody(scene) {
 }
 
 /**
- * Generates full 1920x1080 HTML for the Keynote visual canvas (scaled cleanly at 2x in Playwright).
+ * Generates full 1920x1080 HTML for the Keynote visual canvas.
+ * When `options.transparentBg` is true, renders a transparent stage + obsidian scrim
+ * so a looping 1080p Gemini Omni Flash motion clip can play seamlessly underneath.
  */
-export function buildSceneCanvasHtml(videoMeta, scene) {
-  const bgUri = scene.bgImage ? loadAssetDataUri(scene.bgImage) : null;
+export function buildSceneCanvasHtml(videoMeta, scene, options = {}) {
+  const { transparentBg = false } = options;
+  const bgUri = !transparentBg && scene.bgImage ? loadAssetDataUri(scene.bgImage) : null;
   const scrimClass = scene.layout === "cta_finale" ? "scrim-finale" : "scrim-hero";
+  const heroScrimCss = transparentBg
+    ? `background:
+      linear-gradient(102deg, rgba(7, 11, 20, 0.88) 0%, rgba(7, 11, 20, 0.68) 50%, rgba(7, 11, 20, 0.46) 100%),
+      radial-gradient(960px 640px at 85% 20%, rgba(255, 79, 0, 0.12), transparent 65%);`
+    : `background:
+      linear-gradient(102deg, rgba(7, 11, 20, 0.92) 0%, rgba(7, 11, 20, 0.74) 48%, rgba(7, 11, 20, 0.52) 100%),
+      radial-gradient(960px 640px at 85% 20%, rgba(255, 79, 0, 0.12), transparent 65%);`;
+  const finaleScrimCss = transparentBg
+    ? `background: radial-gradient(ellipse at center, rgba(7, 11, 20, 0.68) 0%, rgba(7, 11, 20, 0.86) 85%);`
+    : `background: radial-gradient(ellipse at center, rgba(7, 11, 20, 0.72) 0%, rgba(7, 11, 20, 0.90) 82%);`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -235,7 +248,7 @@ export function buildSceneCanvasHtml(videoMeta, scene) {
     width: 1920px;
     height: 1080px;
     overflow: hidden;
-    background: #070b14;
+    background: ${transparentBg ? "transparent" : "#070b14"};
     color: #f8fafc;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -248,11 +261,12 @@ export function buildSceneCanvasHtml(videoMeta, scene) {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    background:
-      radial-gradient(1100px 680px at 14% 12%, rgba(255, 79, 0, 0.16), transparent 60%),
+    background: ${transparentBg
+      ? "transparent"
+      : `radial-gradient(1100px 680px at 14% 12%, rgba(255, 79, 0, 0.16), transparent 60%),
       radial-gradient(960px 640px at 88% 82%, rgba(16, 185, 129, 0.14), transparent 62%),
       radial-gradient(800px 520px at 58% 18%, rgba(56, 189, 248, 0.10), transparent 60%),
-      linear-gradient(160deg, #070b14 0%, #0b1120 55%, #070b14 100%);
+      linear-gradient(160deg, #070b14 0%, #0b1120 55%, #070b14 100%)`};
   }
   .cinema-bg {
     position: absolute;
@@ -271,12 +285,10 @@ export function buildSceneCanvasHtml(videoMeta, scene) {
     pointer-events: none;
   }
   .cinema-scrim.scrim-hero {
-    background:
-      linear-gradient(102deg, rgba(7, 11, 20, 0.92) 0%, rgba(7, 11, 20, 0.74) 48%, rgba(7, 11, 20, 0.52) 100%),
-      radial-gradient(960px 640px at 85% 20%, rgba(255, 79, 0, 0.12), transparent 65%);
+    ${heroScrimCss}
   }
   .cinema-scrim.scrim-finale {
-    background: radial-gradient(ellipse at center, rgba(7, 11, 20, 0.72) 0%, rgba(7, 11, 20, 0.90) 82%);
+    ${finaleScrimCss}
   }
   .grid-overlay {
     position: absolute;
@@ -620,7 +632,8 @@ export function buildSceneCanvasHtml(videoMeta, scene) {
 </head>
 <body>
   <div class="stage">
-    ${bgUri ? `<div class="cinema-bg" style="background-image: url('${bgUri}');"></div><div class="cinema-scrim ${scrimClass}"></div>` : ""}
+    ${bgUri ? `<div class="cinema-bg" style="background-image: url('${bgUri}');"></div>` : ""}
+    ${bgUri || transparentBg ? `<div class="cinema-scrim ${scrimClass}"></div>` : ""}
     <div class="grid-overlay"></div>
     <div class="content">
       ${renderSceneBody(scene)}
