@@ -1,4 +1,4 @@
-"""Tests for Native Apache-2.0 asyncssh Gateway, Serial RFC 2217 Bridge, and HTTPS OT Proxy."""
+"""Tests for Native MPL-2.0 asyncssh Gateway, Serial RFC 2217 Bridge, and HTTPS OT Proxy."""
 
 from __future__ import annotations
 

@@ -4,11 +4,11 @@ import { SolutionsHubView } from "@/components/solutions/SolutionsHubView";
 export const metadata: Metadata = {
   title: "Eigenia Airlock v2.6 — Sovereign OT & IT Privileged Access Management",
   description:
-    "MPL-2.0 Zero-Standing-Privilege OT/IT Privileged Access Management for Electric Cooperatives (Grid), Critical Manufacturing (Factory), and Water & Wastewater Utilities (Water).",
+    "100% Open-Source MPL-2.0 OT/IT Privileged Access Management + Eigenia OneWay data diode bundle for Utilities (Grid), Manufacturing (Factory), Water & Transit packs.",
   openGraph: {
-    title: "Eigenia Airlock v2.6 — Sovereign OT/IT PAM Solutions",
+    title: "Eigenia Airlock v2.6 + Eigenia OneWay — Sovereign OT/IT PAM",
     description:
-      "Explore Airlock Grid, Airlock Factory, and Airlock Water vertical deployments, 5-year PAM escape savings, technical specifications, and live /graph sandbox.",
+      "Explore Airlock Grid, Factory, Water & Transit industry packs, 24/7 Eigenia OneWay outbound telemetry without 24/7 inbound access, 5 deployment topologies, and open-source service benchmarks.",
     type: "website",
   },
 };

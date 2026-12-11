@@ -16,6 +16,11 @@ import {
   AirlockHeroVisual,
   CommercialThemeToggle,
 } from "@/components/solutions/AirlockCommercialChrome";
+import {
+  OneWayDiodeBundleSection,
+  SectorSizingBenchmarksSection,
+  SovereignDeploymentAndPacksSection,
+} from "@/components/solutions/AirlockSovereigntyShowcase";
 import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
 import { DataState } from "@/components/shared/DataState";
 import { Badge } from "@/components/ui/badge";
@@ -91,15 +96,17 @@ export function SolutionsHubView() {
         <Card className="border-hairline bg-surface">
           <CardContent className="grid items-center gap-6 pt-6 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-6">
-              <Badge variant="accent">APACHE-2.0 SOVEREIGN OT/IT PAM · v2.6</Badge>
+              <Badge variant="accent">MPL-2.0 100% OPEN-SOURCE OT/IT PAM · v2.6</Badge>
               <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
                 Shed $600k–$1.46M Legacy PAM Rent &amp; Consulting Bloat in 30 Days.
               </h2>
               <p className="text-sm text-secondary">
-                Legacy PAM vendors thrived on hidden multi-tier pricing, heavy Windows/SQL fleets,
-                and 6-month consulting rollouts. Eigenia Airlock deploys in under 15 minutes on
-                commodity Linux or 2-node Raspberry Pi 5 HA and protects live OT operations with
-                Step-Up Freeze instead of blind connection kills.
+                100% transparent MPL-2.0 software ($0 license—we only sell installation,
+                configuration &amp; support). Purpose-built packs for Utilities, Manufacturing,
+                Transit &amp; Water deploy in under 15 minutes across Docker, ~$1K dual Raspberry Pi 5
+                rack HA, redundant hardware, or dedicated single-tenant cloud, and pair with{" "}
+                <strong className="text-primary">Eigenia OneWay</strong> for 24/7 outbound telemetry
+                without 24/7 inbound access.
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button asChild size="sm">
@@ -183,6 +190,12 @@ export function SolutionsHubView() {
             ))}
           </div>
         </DataState>
+
+        <OneWayDiodeBundleSection />
+
+        <SectorSizingBenchmarksSection />
+
+        <SovereignDeploymentAndPacksSection />
 
         <PamEscapeCalculator />
 

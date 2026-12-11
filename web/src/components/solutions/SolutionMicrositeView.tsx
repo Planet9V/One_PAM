@@ -18,6 +18,10 @@ import {
   AirlockHeroVisual,
   CommercialThemeToggle,
 } from "@/components/solutions/AirlockCommercialChrome";
+import {
+  OneWayDiodeBundleSection,
+  SovereignDeploymentAndPacksSection,
+} from "@/components/solutions/AirlockSovereigntyShowcase";
 import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -326,6 +330,23 @@ export function SolutionMicrositeView({
                 </CardContent>
               </Card>
 
+              <Card className="border-dutchOrange/30 bg-subtle">
+                <CardContent className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
+                  <div>
+                    <span className="font-bold text-primary">
+                      $0 MPL-2.0 Open-Source Software — Commissioning, Integration &amp; Support Only:
+                    </span>{" "}
+                    <span className="text-secondary">
+                      100% transparent codebase (zero hidden proprietary modules), scoped to your
+                      OT &amp; operations-supporting apps. Indicative benchmarks (Water ~$6K /
+                      10 staff, Co-op ~$10K / 20 staff, Plant ~$12K / 30 staff + from $800/mo
+                      support)—never locked into one fixed price.
+                    </span>
+                  </div>
+                  <Badge variant="success">Zero Hidden Code · CycloneDX SBOM</Badge>
+                </CardContent>
+              </Card>
+
               <div className="grid gap-4 md:grid-cols-3">
                 {detail.pricing_tiers.map((tier) => (
                   <Card key={tier.name} className="flex flex-col justify-between border-hairline bg-surface">
@@ -399,6 +420,10 @@ export function SolutionMicrositeView({
                     ))}
                 </CardContent>
               </Card>
+
+              <OneWayDiodeBundleSection />
+
+              <SovereignDeploymentAndPacksSection />
 
               <PamEscapeCalculator
                 onAttachToPilot={(summaryText, calc) => {

@@ -74,7 +74,10 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "Right-click any substation HMI/RTAC on the Access Map to provision & prove "
                 "6 live gates in 90s."
             ),
-            "100% MPL-2.0 transparent open-source core, SEL RTAC serial bridge & offline air-gap bundles.",
+            (
+                "100% MPL-2.0 open source (zero hidden proprietary code), CycloneDX SBOM, "
+                "proactive AI updates & Eigenia OneWay data diode bundle."
+            ),
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$62.4M ARR",
@@ -92,13 +95,13 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
         "pricing_tiers": [
             SolutionPricingTier(
                 name="Distribution Co-op Starter",
-                setup_fee_usd="$10,000 one-time",
-                monthly_fee_usd="$800 / month",
-                scope="Single sovereign site · avg 8 remote connections · Partner-delivered",
+                setup_fee_usd="~$10,000 install & config",
+                monthly_fee_usd="From $800 / month",
+                scope="Typical co-op (~20 employees · 10 vendors) · OT & ops apps · $0 MPL-2.0 software",
                 highlights=[
-                    "Electric Co-op Sector Pack + FIDO2/TOTP + 4-eyes JIT",
-                    "SSH/SFTP AV/CDR, HTML5 RDP, Serial & HTTPS OT Proxy",
-                    "Regional partner commissioning, updates & support calls",
+                    "Electric Co-op Sector Pack (focused UI, minimal attack surface) + 4-eyes JIT",
+                    "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+), Your Cloud, or Dedicated Cloud",
+                    "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM + AI dependency updates",
                 ],
             ),
             SolutionPricingTier(
@@ -180,7 +183,10 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "Right-click any plant HMI/PLC cell to configure 4-eyes JIT & prove 6 live "
                 "gates in 90s."
             ),
-            "IEC 62443 + EU NIS2 evidence export in one click with offline Ollama/vLLM or FIPS.",
+            (
+                "100% MPL-2.0 open code (zero hidden code), CycloneDX SBOM, AI updates & "
+                "Eigenia OneWay 24/7 outbound diode bundle."
+            ),
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$185.0M ARR",
@@ -198,13 +204,13 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
         "pricing_tiers": [
             SolutionPricingTier(
                 name="Single Plant IDMZ",
-                setup_fee_usd="$10,000 one-time",
-                monthly_fee_usd="$800 / month",
-                scope="Single manufacturing facility · avg 8 remote OEM links",
+                setup_fee_usd="~$12,000 install & config",
+                monthly_fee_usd="From $800 / month",
+                scope="Typical plant (~30 employees · 10 vendors) · OT & ops apps · $0 MPL-2.0 software",
                 highlights=[
-                    "Manufacturing Sector Pack (Purdue L1-L4 + SIS read-only)",
-                    "HTML5 RDP/VNC + SFTP AV/CDR staging + Vendor Passes",
-                    "IEC 62443 / NIS2 hash-chained compliance bundles",
+                    "Manufacturing Pack (Purdue L1-L4 + SIS read-only, minimal attack surface)",
+                    "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+), Your Cloud, or Dedicated Cloud",
+                    "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM + AI dependency updates",
                 ],
             ),
             SolutionPricingTier(
@@ -282,14 +288,17 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
         ],
         "differentiators": [
             (
-                "Affordable public-utility economics ($10k install / $800 mo) free of "
-                "PANW/legacy uplifts."
+                "Public-utility open-source economics (~$6,000 install for ~10 staff & 5 vendors, "
+                "support from $800/mo, $0 MPL-2.0 software)."
             ),
             (
                 "Right-click any lift-station RTU or dosing HMI to model, provision & test "
                 "all 6 live gates."
             ),
-            "Zero cloud dependency — runs inside municipal water treatment networks + Fleet view.",
+            (
+                "100% MPL-2.0 open code, CycloneDX SBOM, AI updates & Eigenia OneWay "
+                "unidirectional telemetry diode bundle."
+            ),
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$58.2M ARR",
@@ -309,13 +318,13 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
         "pricing_tiers": [
             SolutionPricingTier(
                 name="Municipal Plant Core",
-                setup_fee_usd="$10,000 one-time",
-                monthly_fee_usd="$800 / month",
-                scope="Single water or wastewater district · avg 8 remote vendor connections",
+                setup_fee_usd="~$6,000 install & config",
+                monthly_fee_usd="From $800 / month",
+                scope="Typical water utility (~10 employees · 5 vendors) · OT & ops apps · $0 MPL-2.0 software",
                 highlights=[
-                    "Water Utility Sector Pack + chemical dosing 4-eyes gate",
-                    "VTScada/Wonderware browser RDP + cellular RTU serial bridge",
-                    "AWIA §1433 & EPA Sanitary Survey audit evidence exports",
+                    "Water Utility Sector Pack (focused UI, chemical dosing 4-eyes, minimal bloat)",
+                    "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+), Your Cloud, or Dedicated Cloud",
+                    "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM + AI dependency updates",
                 ],
             ),
             SolutionPricingTier(

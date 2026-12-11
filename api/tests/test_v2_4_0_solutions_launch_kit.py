@@ -58,6 +58,11 @@ def test_solutions_catalog_artifacts_and_lead_capture() -> None:
             "product-spec.pdf",
             "brochure.pdf",
         )
+        expected_starter = {
+            "electric-coop": ("~$10,000 install & config", "20 employees · 10 vendors"),
+            "critical-manufacturing": ("~$12,000 install & config", "30 employees · 10 vendors"),
+            "water-utility": ("~$6,000 install & config", "10 employees · 5 vendors"),
+        }
         for slug in slugs:
             det_resp = client.get(f"/api/v1/solutions/{slug}")
             assert det_resp.status_code == 200
@@ -66,6 +71,13 @@ def test_solutions_catalog_artifacts_and_lead_capture() -> None:
             assert len(det["pack_assets"]) >= 4
             assert len(det["compliance_controls"]) >= 3
             assert all(a["available"] is True and a["size_bytes"] > 0 for a in det["artifacts"])
+            tier0 = det["pricing_tiers"][0]
+            exp_fee, exp_size = expected_starter[slug]
+            assert tier0["setup_fee_usd"] == exp_fee
+            assert tier0["monthly_fee_usd"] == "From $800 / month"
+            assert exp_size in tier0["scope"]
+            assert any("Eigenia OneWay" in d for d in det["differentiators"])
+            assert any("MPL-2.0" in d for d in det["differentiators"])
 
             for key in artifact_keys:
                 art_resp = client.get(f"/api/v1/solutions/{slug}/artifacts/{key}")
@@ -118,6 +130,10 @@ def test_v2_4_product_sheets_pptx_and_alembic_0014() -> None:
     assert ("v2.4" in brochure_html or "v2.6" in brochure_html) and (
         "EIGENIA AIRLOCK v2.2" not in brochure_html.upper()
     )
+    assert "apache-2.0" not in spec_html.lower()
+    assert "apache-2.0" not in brochure_html.lower()
+    assert "MPL-2.0" in spec_html
+    assert "MPL-2.0" in brochure_html
     spec_pdf = REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Product-Spec-Sheet.pdf"
     brochure_pdf = REPO_ROOT / "docs" / "product-sheet" / "Eigenia-Airlock-Executive-One-Pager.pdf"
     assert spec_pdf.exists()

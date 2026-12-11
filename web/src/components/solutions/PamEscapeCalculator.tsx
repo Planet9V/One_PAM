@@ -55,7 +55,7 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
       <CardHeader className="border-b border-hairline pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Badge variant="danger">FEB 11, 2026 MARKET SHIFT · PANW + CYBERARK ($25B)</Badge>
-          <Badge variant="accent">APACHE-2.0 ZERO LOCK-IN</Badge>
+          <Badge variant="accent">MPL-2.0 · 100% OPEN CODE</Badge>
         </div>
         <CardTitle className="flex items-center gap-2 pt-1 text-lg">
           <Calculator className="size-5 text-dutchOrange" />
