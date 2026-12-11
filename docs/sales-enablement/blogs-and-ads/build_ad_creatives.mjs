@@ -46,11 +46,11 @@ const CAMPAIGNS = [
     badge: "POST-$25B CYBERARK ELA ESCAPE",
     headline: "Escape the $1.46M Legacy PAM Tax.",
     subhead:
-      "Own your OT & IT access plane on one Linux host. Live Glass oversight, Soft-Freeze protection, zero seat fees.",
+      "Free Apache-2.0 software ($0 license). Focused Utilities, Manufacturing, Transit & Water packs—zero bloat.",
     stats: [
-      { label: "5-YR TCO", value: "$214K vs $1.46M" },
-      { label: "SAVINGS", value: "85% Freed" },
-      { label: "STARTER", value: "$10K + $800/mo" },
+      { label: "SOFTWARE", value: "Free Apache-2.0" },
+      { label: "CO-OP SETUP", value: "From ~$10K" },
+      { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "Try Live Glass · demo.eigenia.nl",
     domain: "airlock.eigenia.nl",
@@ -70,11 +70,11 @@ const CAMPAIGNS = [
     badge: "NERC CIP-003 / 005 / 010 / 015",
     headline: "Zero-Standing Substation Access. Zero Bricked Relays.",
     subhead:
-      "Outbound-only substation tunnels, 4-eyes approval, and Soft-Freeze that pauses unsafe input without dropping live relays.",
+      "Focused Utilities pack shrinks substation attack surface. Outbound tunnels, 4-eyes, and Soft-Freeze.",
     stats: [
+      { label: "SOFTWARE", value: "Free Apache-2.0" },
       { label: "INBOUND PORTS", value: "0 Open" },
-      { label: "AUDIT EXPORT", value: "1-Click CIP" },
-      { label: "CO-OP TIER", value: "$800/mo" },
+      { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "Launch Grid Demo · grid.eigenia.nl",
     domain: "grid.eigenia.nl",
@@ -94,11 +94,11 @@ const CAMPAIGNS = [
     badge: "IEC 62443 · NIS2 · ZERO VPN",
     headline: "Kill Flat Vendor VPNs. Guard Every Line PLC.",
     subhead:
-      "Give machine builders one browser machine with a ticking timer, inline firmware malware scanning, and 10-min Claroty/Dragos sync.",
+      "Focused Manufacturing pack—zero IT bloat. Give machine builders one browser machine & inline malware scan.",
     stats: [
+      { label: "SOFTWARE", value: "Free Apache-2.0" },
       { label: "VENDOR VIEW", value: "1 Machine Only" },
-      { label: "SAFETY SIS", value: "Read-Only Lock" },
-      { label: "PLANT DMZ", value: "$800/mo" },
+      { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "See Factory Airlock · factory.eigenia.nl",
     domain: "factory.eigenia.nl",
@@ -118,11 +118,11 @@ const CAMPAIGNS = [
     badge: "AWIA §1433 · EPA CYB-4 READY",
     headline: "Clearwell & Lift-Station Safety on a Municipal Budget.",
     subhead:
-      "4-eyes chemical dosing gates, zero-inbound cellular RTU tunnels, and Live Glass Soft-Freeze for treatment plant HMIs.",
+      "Focused Water pack keeps attack surface minimal. 4-eyes chemical dosing gates & cellular RTU Soft-Freeze.",
     stats: [
+      { label: "SOFTWARE", value: "Free Apache-2.0" },
       { label: "DOSING GATE", value: "4-Eyes + Hold" },
-      { label: "CELLULAR RTU", value: "0 Exposed IPs" },
-      { label: "MUNICIPAL", value: "$800/mo" },
+      { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "Test Clearwell Demo · water.eigenia.nl",
     domain: "water.eigenia.nl",

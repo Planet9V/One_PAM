@@ -1,7 +1,10 @@
 /**
  * @file build_explainer_videos.mjs
- * Builds 4 broadcast-grade 1920x1080 30fps H.264/AAC explainer videos + .srt subtitles
- * for Eigenia Airlock (Core, Grid, Factory, Water) using Playwright Chromium, macOS say, and ffmpeg.
+ * Builds 4 Apple-keynote 1920x1080 30fps H.264/AAC explainer films + .srt subtitles
+ * for Eigenia Airlock (Core, Grid, Factory, Water) combining:
+ *   - Gemini Omni 1.2 Flash 1080p looping cinema backgrounds
+ *   - Real live Playwright demo recordings of demo.eigenia.nl inside obsidian glass frames
+ *   - Gemini 3.8 Flash TTS neural voiceover (default: Alnilam) + Lyria 3.5 underscore
  */
 
 import { createRequire } from "node:module";
@@ -9,13 +12,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildSceneCanvasHtml, buildOverlayHtml } from "./storyboard.mjs";
+import { buildSceneCanvasHtml, buildOverlayHtml, DEMO_SLOTS } from "./storyboard.mjs";
 
 const require = createRequire("/Users/jim/One_PAM/web/package.json");
 const { chromium } = require("@playwright/test");
 
 const VIDEOS_DIR = path.dirname(new URL(import.meta.url).pathname);
 export const GEMINI_ASSETS_DIR = path.join(VIDEOS_DIR, "gemini-assets");
+const DEMO_CLIPS_DIR = path.join(VIDEOS_DIR, "demo-clips");
 const WORK_DIR = "/tmp/airlock-video-build";
 const XFADE_SEC = 0.45;
 const FPS = 30;
@@ -25,478 +29,544 @@ const SAY_RATE = process.env.AIRLOCK_RATE || "168";
 export const VIDEOS = [
   {
     id: "airlock-core-explainer",
-    productBadge: "Core Platform · v2.6",
-    targetRangeSec: [65, 85],
+    productBadge: "Core · Apache-2.0",
+    targetRangeSec: [65, 92],
     sayRate: "174",
     padSec: 0.42,
     scenes: [
       {
         kicker: "THE STAKES",
         layout: "hero_split",
-        eyebrow: "EIGENIA AIRLOCK CORE",
-        headlineHtml: `Control every privileged session. <span class="accent">Protect OT</span> without risking downtime.`,
-        subhead: "Plain-language approvals, live supervision, and physical-safe session protection for critical infrastructure.",
+        eyebrow: "EIGENIA AIRLOCK · APACHE-2.0",
+        headlineHtml: `Privileged access built for <span class="accent">physical safety.</span>`,
+        subhead: "Zero vendor VPNs. Live supervision. Open-source control without software lock-in.",
         metrics: [
-          { value: "Live Glass", label: "Real-Time Supervision" },
+          { value: "Live Glass", label: "Real-Time Oversight" },
           { value: "Soft-Freeze", label: "Zero OT Bricking" },
-          { value: "< 10 Min", label: "Deploy Anywhere" },
+          { value: "Apache-2.0", label: "$0 Software License" },
         ],
         image: "site-airlock-hero.png",
         bgImage: "airlock-core-hero.png",
         motionBg: "airlock-core-bg.mp4",
         imageLabel: "airlock.eigenia.nl",
-        imageBadge: "SOVEREIGN OT PAM",
-        caption: "Privileged access shouldn't risk a plant outage—or cost a fortune.",
-        narration: "Every critical facility runs on trusted engineers and outside vendors. Yet legacy privileged access tools either leave flat VPNs wide open, or risk bricking live equipment mid-change.",
+        imageBadge: "OPEN SOURCE",
+        badgeTone: "orange",
+        caption: "Open-source OT privileged access built for physical plant safety.",
+        narration: "Every critical facility runs on outside engineers and trusted vendors. Yet legacy IT access tools charge six figures in licenses—and risk bricking live plant equipment mid-change.",
       },
       {
-        kicker: "THE SHIFT",
+        kicker: "OPEN ECONOMICS",
         layout: "contrast_chart",
-        eyebrow: "POST-$25B ELA ESCAPE",
-        headlineHtml: `Escape enterprise <span class="accent">renewal bloat</span> built for corporate IT.`,
-        oldTitle: "LEGACY IT PAM ($120K–$250K/YR)",
+        eyebrow: "ZERO SOFTWARE LOCK-IN",
+        headlineHtml: `Free <span class="accent">open-source software.</span> Pay only for setup & support.`,
+        oldTitle: "PROPRIETARY IT PAM",
         oldPoints: [
-          "Post-acquisition license hikes & lock-in",
-          "Six-month professional services rollouts",
-          "Hard session kills brick live controllers",
+          "Annual license uplifts & seat taxes",
+          "Six-month bloated IT rollouts",
+          "Hard disconnects drop live controllers",
         ],
-        newTitle: "EIGENIA AIRLOCK ($10K + $800/MO)",
+        newTitle: "EIGENIA AIRLOCK (APACHE-2.0)",
         newPoints: [
-          "Flat transparent pricing, zero seat tax",
-          "Deployed on-prem in under 10 minutes",
-          "Built around physical OT safety from day one",
+          "$0 open-source software, forever",
+          "20-staff / 10-vendor co-op setup from ~$10K",
+          "Ongoing support starting at $800/mo",
         ],
         image: "chart-5yr-tco-escape.png",
-        imageLabel: "5-Year Cumulative TCO Comparison",
-        imageBadge: "85%+ TCO SAVINGS",
-        caption: "Legacy IT PAM: $120k–$250k/yr, 6-month installs, and blind session kills.",
-        narration: "After Palo Alto Networks acquired CyberArk for twenty-five billion dollars, operators face steeper enterprise license renewals, six-month rollouts, and IT tools never built for industrial floors.",
+        motionBg: "broll-shift-grid.mp4",
+        imageLabel: "5-Year Economic Benchmark",
+        imageBadge: "ZERO LICENSE TAX",
+        caption: "Apache-2.0 software is free; setup for a 20-staff co-op starts around $10K + $800/mo support.",
+        narration: "Eigenia Airlock is Apache-two-dot-zero open source—you never pay for software licenses. For example, installation and configuration for a twenty-employee, ten-vendor cooperative starts around ten thousand dollars, with monthly support from eight hundred.",
       },
       {
-        kicker: "FIVE-ROOM HOME",
-        layout: "bezel_showcase",
-        eyebrow: "STEVE JOBS SIMPLICITY",
-        headlineHtml: `Five plain-language rooms. <span class="cyan">Zero console chaos.</span>`,
+        kicker: "FOCUSED WORKSPACE",
+        layout: "live_demo_showcase",
+        eyebrow: "MINIMAL ATTACK SURFACE · ZERO BLOAT",
+        headlineHtml: `Five rooms. <span class="cyan">Focused industry packs.</span>`,
+        demoClip: "demo-five-rooms.mp4",
         image: "airlock-5-room-home.png",
-        imageLabel: "demo.eigenia.nl · Five-Room Workspace",
-        imageBadge: "PLAIN SPEECH UI",
+        motionBg: "broll-outbound-edge.mp4",
+        imageLabel: "Five-Room Operator Workspace",
+        imageBadge: "LIVE WALKTHROUGH",
         badgeTone: "cyan",
         callouts: [
-          { title: "Visual Access Map", desc: "Inspect blast radius across zones before granting a session." },
-          { title: "Built-In Ticket Desk", desc: "Tie every remote access request to work orders & Passkey MFA." },
-          { title: "Dual-Control Approvals", desc: "Require second-operator sign-off on high-consequence targets." },
+          { title: "Purpose-Built Industry Packs", desc: "Dedicated Utilities, Manufacturing, Transit, and Water packs strip out unneeded bloat." },
+          { title: "Smaller Attack Surface", desc: "Install only the protocols and safety rules your facility operators actually use." },
+          { title: "Command Bar (⌘K)", desc: "Operators find machines, approvals, and pause controls in plain language." },
         ],
-        caption: "Five plain-language rooms: Connect, Watch, Approve, Audit, Govern.",
-        narration: "Meet Eigenia Airlock. Five crystal-clear rooms replace tangled consoles with plain-language approvals, built-in ticketing, and an interactive blast-radius map before anyone touches a target.",
+        caption: "Focused industry packs for Utilities, Manufacturing, Transit, and Water keep the attack surface minimal.",
+        narration: "Focused packs for utilities, manufacturing, transit, and water keep the interface clean and the attack surface small—giving operators only what their site needs, without bloated features getting in the way.",
       },
       {
-        kicker: "LIVE GLASS",
-        layout: "bezel_showcase",
-        eyebrow: "REAL-TIME SUPERVISION",
-        headlineHtml: `Watch every remote session <span class="emerald">in Live Glass.</span>`,
-        image: "airlock-live-glass-active.png",
-        imageLabel: "Live Glass · Active Session Monitor",
-        imageBadge: "LIVE GLASS ACTIVE",
-        badgeTone: "emerald",
+        kicker: "CHOKE-POINT MAP",
+        layout: "live_demo_showcase",
+        eyebrow: "BLAST-RADIUS GOVERNANCE",
+        headlineHtml: `Right-click any OT asset to <span class="cyan">wire access safely.</span>`,
+        demoClip: "demo-access-map.mp4",
+        image: "airlock-access-map.png",
+        motionBg: "broll-live-glass.mp4",
+        imageLabel: "Access Map & Choke Points",
+        imageBadge: "STANDING ACCESS: 0",
+        badgeTone: "cyan",
         callouts: [
-          { title: "Zero Blind Spots", desc: "Supervisors view live terminal, desktop, and serial screens as work happens." },
-          { title: "Protocol Intelligence", desc: "Flags dangerous commands across shell, serial, and OT protocols in flight." },
-          { title: "Zero Latency Friction", desc: "Engineers work naturally while Airlock records every keystroke." },
+          { title: "Zero Standing Access", desc: "Every substation, HMI, and PLC sits behind a single audited airlock path." },
+          { title: "AI Access Onboarding", desc: "Right-click any target to model four-eyes approvers and command guardrails." },
+          { title: "Six-Gate Readiness Check", desc: "Validate end-to-end session routing and freeze safety before cutover." },
         ],
-        caption: "Live Glass lets supervisors watch every remote session in real time.",
-        narration: "With Live Glass, plant leaders watch every vendor session as it happens. Every terminal command, serial bridge, and remote desktop frame is inspected live without slowing down the engineer.",
+        caption: "Inspect blast radius and wire four-eyes access paths with a single right-click.",
+        narration: "On the interactive access map, supervisors see zero standing privileges across every zone—and right-click any substation or controller to model approvals and test readiness before going live.",
       },
       {
         kicker: "SOFT-FREEZE",
-        layout: "dual_bezel",
-        eyebrow: "PHYSICAL-SAFE GUARDRAILS",
-        headlineHtml: `Never yank the plug mid-flash. <span class="accent">Soft-Freeze</span> keeps OT safe.`,
-        leftImage: "airlock-live-glass-active.png",
-        leftLabel: "Active Engineer Session",
-        leftBadge: "NORMAL FLOW",
-        leftTone: "emerald",
-        leftCaption: "Routine diagnostics proceed uninterrupted",
-        rightImage: "airlock-live-glass-frozen.png",
-        rightLabel: "Soft-Freeze Engaged",
-        rightBadge: "PAUSE SAFELY",
-        rightTone: "orange",
-        rightCaption: "Dangerous writes freeze cleanly pending step-up",
-        caption: "Soft-Freeze halts dangerous writes safely—never yanking the plug mid-flash.",
-        narration: "When a risky command appears, Airlock never drops the connection blindly. Soft-Freeze pauses write actions in place and holds the screen safe until a supervisor steps up to approve.",
+        layout: "live_demo_showcase",
+        eyebrow: "LIVE GLASS SUPERVISION",
+        headlineHtml: `Watch live. <span class="accent">Soft-Freeze</span> dangerous writes safely.`,
+        demoClip: "demo-live-glass-freeze.mp4",
+        image: "airlock-live-glass-frozen.png",
+        motionBg: "broll-soft-freeze.mp4",
+        imageLabel: "Airlock Live Glass · Water Plant Clearwell",
+        imageBadge: "SOFT-FREEZE ARMED",
+        badgeTone: "orange",
+        callouts: [
+          { title: "Live Plant Ticker", desc: "See who is connected, the ticking window, and every command in plain English." },
+          { title: "Output Held Safe", desc: "One tap freezes unsafe input without yanking the wire or bricking a controller." },
+          { title: "Instant +15 Min Extend", desc: "Grant clean overtime or step up to resume once an operator verifies the change." },
+        ],
+        caption: "Watch Live Glass tick and flip safely to Soft-Freeze without dropping controllers.",
+        narration: "Inside Live Glass, a plant manager watches every remote session tick in real time. One click triggers Soft-Freeze—holding unsafe writes safely in place without ever dropping a live controller.",
       },
       {
-        kicker: "PROOF & SPEED",
-        layout: "compliance_velocity",
-        eyebrow: "AUDIT EVIDENCE & VELOCITY",
-        headlineHtml: `One-click compliance binders. <span class="emerald">Deployed in minutes.</span>`,
-        badges: ["NERC CIP", "IEC 62443", "NIS2", "AWIA §1433", "SIGNED REPLAYS"],
-        leftImage: "airlock-evidence-binder.png",
-        leftLabel: "Audit Evidence Binder (/audits)",
-        leftBadge: "TAMPER-EVIDENT",
-        rightImage: "chart-deployment-velocity.png",
-        rightLabel: "Deployment Timeline vs Legacy PAM",
-        rightBadge: "DAYS NOT MONTHS",
-        caption: "Signed compliance bundles for NERC CIP, IEC 62443, NIS2, and AWIA in minutes.",
-        narration: "When auditors arrive, export tamper-evident session replays and signed evidence bundles in one click. Deploy on your own servers, air-gapped networks, or Raspberry Pi clusters in minutes.",
+        kicker: "SIGNED PROOF",
+        layout: "live_demo_showcase",
+        eyebrow: "ONE-CLICK AUDIT BINDER",
+        headlineHtml: `Export <span class="emerald">tamper-evident</span> evidence in one click.`,
+        demoClip: "demo-evidence-binder.mp4",
+        image: "airlock-evidence-binder.png",
+        motionBg: "broll-evidence-vault.mp4",
+        imageLabel: "Compliance Evidence Binder",
+        imageBadge: "NERC CIP · IEC 62443 · NIS2",
+        badgeTone: "emerald",
+        callouts: [
+          { title: "Ticket-Linked Every Step", desc: "Ties work orders, four-eyes approvals, and Passkey MFA to every session." },
+          { title: "Cryptographic Sealing", desc: "Verify hash-chained terminal, desktop, and OT command logs automatically." },
+          { title: "Inspector-Ready Bundles", desc: "Export signed binders for NERC CIP, IEC 62443, NIS2, or AWIA in seconds." },
+        ],
+        caption: "Export signed NERC CIP, IEC 62443, NIS2, and AWIA audit bundles in one click.",
+        narration: "Every approval, passkey verification, and session freeze seals automatically into a cryptographic evidence binder—ready for NERC CIP, IEC sixty-two-four-forty-three, NIS2, or AWIA inspections.",
       },
       {
-        kicker: "GET STARTED",
+        kicker: "SOVEREIGN DEPLOY",
         layout: "cta_finale",
-        eyebrow: "SOVEREIGN BY DESIGN",
+        eyebrow: "RUN ANYWHERE ON YOUR TERMS",
         bgImage: "airlock-core-hero.png",
         motionBg: "airlock-core-bg.mp4",
-        headlineHtml: `Own your access plane. <span class="accent">Escape the renewal tax.</span>`,
-        subhead: "Apache-2.0 core transparency with full on-premise or private-cloud sovereignty.",
-        priceMain: "$10,000 Setup  +  $800 / mo",
-        priceSub: "Predictable flat tiers · Core, Grid, Factory, and Water packs included",
-        pillars: ["Container / Helm", "Raspberry Pi 5 Edge", "Workstation", "Signed Air-Gap"],
+        headlineHtml: `Your software. <span class="accent">Your hardware or private cloud.</span>`,
+        subhead: "Run on Docker, redundant dual Raspberry Pi 5 rack nodes (~$1,000), redundant servers ($7,000+), your own cloud tenant ($0 hardware), or dedicated single-tenant cloud.",
+        ossTag: "100% FREE OPEN-SOURCE SOFTWARE · APACHE-2.0 · ZERO SOFTWARE LICENSES",
+        priceMain: "20-Staff Co-op Setup from ~$10,000  ·  Support from $800 / mo",
+        priceSub: "Focused Utilities, Manufacturing, Transit & Water packs · Minimum attack surface",
+        pillars: [
+          "Docker Host",
+          "2× Pi 5 Rack (~$1K HA)",
+          "Redundant Server ($7K+)",
+          "Your Cloud ($0 HW)",
+          "Dedicated Single-Tenant Cloud",
+        ],
         ctaPrimary: "demo.eigenia.nl",
-        ctaSecondary: "sales@eigenia.nl",
-        caption: "Start at $10k setup + $800/mo · Try live at demo.eigenia.nl",
-        narration: "Sovereign security, Apache-two-dot-zero transparency, starting at ten thousand dollars setup and eight hundred a month. Experience Live Glass today at demo dot eigenia dot nl.",
+        ctaSecondary: "airlock.eigenia.nl",
+        caption: "Free Apache-2.0 software · Run on Docker, dual Pi 5 HA (~$1K), HA servers ($7K+), or private cloud.",
+        narration: "Deploy Airlock in Docker, on two rack-mounted Raspberry Pi fives for around a thousand dollars redundant, traditional high-availability servers from seven thousand, your own cloud tenant with zero hardware cost, or a dedicated single-tenant cloud. Try it live at demo dot eigenia dot nl.",
       },
     ],
   },
 
   {
     id: "airlock-grid-explainer",
-    productBadge: "Airlock Grid · Substations",
-    targetRangeSec: [55, 75],
+    productBadge: "Utilities Pack · NERC CIP",
+    targetRangeSec: [55, 82],
+    padSec: 0.45,
     scenes: [
       {
         kicker: "SUBSTATION RISK",
         layout: "hero_split",
-        eyebrow: "ELECTRIC CO-OPS · MUNIS · G&T FLEETS",
+        eyebrow: "FOCUSED UTILITIES PACK",
         headlineHtml: `Zero-inbound <span class="accent">substation access</span> with NERC CIP proof.`,
-        subhead: "Replace flat vendor VPNs and fragile jump boxes across every relay, RTU, and DERMS feeder.",
+        subhead: "Lean utilities-only feature set built to keep relay engineers productive and substation attack surface minimal.",
         metrics: [
           { value: "0 Inbound", label: "Firewall Ports Opened" },
-          { value: "CIP-003/15", label: "One-Click Evidence" },
-          { value: "10–50 Co-ops", label: "G&T Fleet Console" },
+          { value: "Soft-Freeze", label: "Protects Live Relays" },
+          { value: "Apache-2.0", label: "$0 Software License" },
         ],
         image: "site-grid-hero.png",
         bgImage: "airlock-grid-hero.png",
         motionBg: "airlock-grid-bg.mp4",
         imageLabel: "grid.eigenia.nl",
-        imageBadge: "AIRLOCK GRID",
-        caption: "Zero-inbound-port remote substation access for co-ops, munis, and G&T fleets.",
-        narration: "Electric cooperatives rely on remote relay engineers and battery integrators across dozens of substations. Yet flat vendor VPNs fail NERC CIP audits, and blind disconnects risk bricking protective relays.",
+        imageBadge: "UTILITIES PACK",
+        badgeTone: "orange",
+        caption: "Zero-inbound substation tunnels purpose-built for electric co-ops, munis, and G&T fleets.",
+        narration: "Electric cooperatives need relay engineers inside substations without flat vendor VPNs—or bloated IT software that expands the attack surface. Airlock Utilities delivers only what grid operators actually need.",
       },
       {
-        kicker: "OUTBOUND EDGE",
-        layout: "dual_bezel",
-        eyebrow: "ZERO INBOUND FIREWALL RULES",
-        headlineHtml: `Outbound substation tunnels for <span class="cyan">relays, HMIs & serial.</span>`,
-        leftImage: "airlock-access-map.png",
-        leftLabel: "Substation Blast-Radius Map",
-        leftBadge: "ZONE ISOLATED",
-        leftTone: "cyan",
-        leftCaption: "Interactive zone governance across feeders",
-        rightImage: "airlock-machines.png",
-        rightLabel: "Managed Substation Targets",
-        rightBadge: "SSH · RDP · SERIAL",
-        rightTone: "emerald",
-        rightCaption: "Outbound-only tunnels—never expose a substation IP",
-        caption: "Outbound-only substation tunnels bridge SSH, RDP, and serial ports safely.",
-        narration: "Eigenia Airlock Grid replaces inbound firewall rules with outbound-only substation tunnels. Engineers reach protective relays, HMIs, and serial consoles cleanly without ever exposing a substation IP.",
+        kicker: "CHOKE-POINT MAP",
+        layout: "live_demo_showcase",
+        eyebrow: "OUTBOUND SUBSTATION EDGE",
+        headlineHtml: `Wire relays, HMIs & serial <span class="cyan">with zero open ports.</span>`,
+        demoClip: "demo-access-map.mp4",
+        image: "airlock-access-map.png",
+        motionBg: "broll-outbound-edge.mp4",
+        imageLabel: "Substation Zone & Choke-Point Map",
+        imageBadge: "OUTBOUND ONLY",
+        badgeTone: "cyan",
+        callouts: [
+          { title: "Zero Exposed Substation IPs", desc: "Field gateways dial outbound so substation firewalls stay completely closed." },
+          { title: "Focused Grid Templates", desc: "Pre-wired patterns for protective relays, RTACs, DERMS, and serial ports." },
+          { title: "Right-Click Onboarding", desc: "Model four-eyes dispatcher sign-off per feeder or bay in under two minutes." },
+        ],
+        caption: "Outbound-only substation tunnels bridge relays, HMIs, and serial ports safely.",
+        narration: "Substation edge nodes connect strictly outbound, keeping every firewall port closed while supervisors map blast radius and four-eyes dispatcher rules with a simple right-click.",
       },
       {
         kicker: "RELAY SAFETY",
-        layout: "dual_bezel",
-        eyebrow: "PHYSICAL-SAFE OT SOFT-EXIT",
-        headlineHtml: `Dual warning & <span class="accent">Soft-Freeze</span> protect live SEL relays.`,
-        leftImage: "airlock-live-glass-active.png",
-        leftLabel: "Live Glass Substation Watch",
-        leftBadge: "MONITORING",
-        leftTone: "emerald",
-        leftCaption: "Watch every relay & SCADA engineering step live",
-        rightImage: "airlock-live-glass-frozen.png",
-        rightLabel: "Soft-Freeze Guard Engaged",
-        rightBadge: "WRITE PAUSED",
-        rightTone: "orange",
-        rightCaption: "Halt breaker trips or relay wipes without bricking",
-        caption: "Dual warnings and Soft-Freeze prevent accidental breaker trips or relay wipes.",
-        narration: "While vendors work, Live Glass watches every command. If someone attempts a dangerous breaker trip or relay wipe, Soft-Freeze pauses the write cleanly so your operator stays in full control.",
+        layout: "live_demo_showcase",
+        eyebrow: "PHYSICAL-SAFE PROTECTION",
+        headlineHtml: `Pause unsafe commands safely. <span class="accent">Zero bricked relays.</span>`,
+        demoClip: "demo-live-glass-freeze.mp4",
+        image: "airlock-live-glass-frozen.png",
+        motionBg: "broll-soft-freeze.mp4",
+        imageLabel: "Live Glass Substation Control",
+        imageBadge: "SOFT-FREEZE",
+        badgeTone: "orange",
+        callouts: [
+          { title: "Never Kill Mid-Flash", desc: "Freezes dangerous breaker trips or settings pushes cleanly instead of cutting power." },
+          { title: "Live Ticking Window", desc: "Control center sees contractor identity, remaining time, and active commands." },
+          { title: "One-Tap Overtime", desc: "Extend emergency restoration windows safely without breaking a live relay session." },
+        ],
+        caption: "Live Glass Soft-Freeze protects live protective relays without blind hard kills.",
+        narration: "When a vendor works on a live relay, Live Glass watches every command. If anything looks risky, Soft-Freeze holds the session safe without yanking the connection mid-flash.",
       },
       {
         kicker: "CIP EVIDENCE",
-        layout: "bezel_showcase",
-        eyebrow: "NERC CIP-010 & NIS2",
-        headlineHtml: `Malware-scanned transfers. <span class="emerald">Signed CIP binders.</span>`,
+        layout: "live_demo_showcase",
+        eyebrow: "NERC CIP-003 / 005 / 010 / 015",
+        headlineHtml: `Malware-scanned settings. <span class="emerald">One-click CIP binders.</span>`,
+        demoClip: "demo-evidence-binder.mp4",
         image: "airlock-evidence-binder.png",
-        imageLabel: "Signed Audit & Replay Binder",
+        motionBg: "broll-evidence-vault.mp4",
+        imageLabel: "Signed Substation Evidence Binder",
         imageBadge: "CIP READY",
         badgeTone: "emerald",
         callouts: [
-          { title: "Inline File Hygiene", desc: "Scans every relay setting file before it enters the substation." },
-          { title: "Cryptographic Hashing", desc: "Proves exact file integrity for CIP-010 configuration audits." },
-          { title: "1-Click Audit Export", desc: "Packages approvals, MFA proofs, and video replays instantly." },
+          { title: "Inline File Hygiene", desc: "Scans and SHA-256 hashes every relay setting file before entry." },
+          { title: "Dual-Control Traceability", desc: "Bundles ticket approvals, Passkey proofs, and replays per BES asset." },
+          { title: "G&T Fleet Visibility", desc: "Optional read-only G&T oversight while keys stay isolated per co-op." },
         ],
-        caption: "Built-in malware scanning and signed SHA-256 relay file hashes for CIP-010.",
-        narration: "Every relay setting transfer is scanned for malware and cryptographically hashed before it touches substation hardware, producing signed NERC CIP and NIS2 audit binders in one click.",
+        caption: "Signed SHA-256 relay setting hashes and CIP-005/010 evidence exported in one click.",
+        narration: "Every relay file transfer is malware-scanned and hashed, producing signed NERC CIP compliance binders linked straight to work tickets and operator approvals.",
       },
       {
-        kicker: "G&T FLEET TCO",
+        kicker: "CO-OP ECONOMICS",
         layout: "contrast_chart",
-        eyebrow: "MULTI-CO-OP FLEET ECONOMICS",
-        headlineHtml: `Govern <span class="emerald">10–50 member co-ops</span> at 85% lower TCO.`,
-        oldTitle: "LEGACY UTILITY PAM ($95K–$180K/YR)",
+        eyebrow: "APACHE-2.0 · ZERO SOFTWARE FEES",
+        headlineHtml: `Enterprise substation safety sized for <span class="emerald">co-op budgets.</span>`,
+        oldTitle: "LEGACY UTILITY PAM",
         oldPoints: [
-          "Multi-tenant cloud control plane risk",
-          "Heavy IT staff required per cooperative",
-          "No physical relay Soft-Freeze protection",
+          "Six-figure annual enterprise renewals",
+          "Heavy multi-server Windows sprawl",
+          "Zero physical relay freeze guard",
         ],
-        newTitle: "AIRLOCK GRID FLEET ($10K + $800/MO)",
+        newTitle: "AIRLOCK UTILITIES PACK",
         newPoints: [
-          "Single read-only G&T /fleet glass pane",
-          "Keys & ledgers strictly isolated per co-op",
-          "Out-of-box serial, RDP, and edge tunnels",
+          "$0 open-source software license",
+          "20-staff / 10-vendor co-op: ~$10K install",
+          "Ongoing engineering support from $800/mo",
         ],
         image: "chart-5yr-tco-escape.png",
-        imageLabel: "5-Year Utility TCO Comparison",
-        imageBadge: "CO-OP BUDGET FIT",
-        caption: "Monitor 10–50 member co-ops from one Fleet glass pane—at 85% lower TCO.",
-        narration: "Generation and Transmission teams monitor up to fifty member co-ops from one read-only Fleet console—keeping keys isolated per co-op while escaping hundred-thousand-dollar IT PAM renewals.",
+        motionBg: "broll-shift-grid.mp4",
+        imageLabel: "5-Year Co-op Economics",
+        imageBadge: "OPEN SOURCE",
+        caption: "A 20-staff, 10-vendor co-op installs around $10K with support from $800/mo.",
+        narration: "Because the software is free Apache-two-dot-zero open source, budgets go to deployment and engineering—starting around ten thousand dollars setup and eight hundred a month for a typical twenty-person cooperative.",
       },
       {
-        kicker: "BOOK PILOT",
+        kicker: "RUN ANYWHERE",
         layout: "cta_finale",
-        eyebrow: "EIGENIA AIRLOCK GRID",
+        eyebrow: "EIGENIA AIRLOCK GRID · UTILITIES PACK",
         bgImage: "airlock-grid-hero.png",
         motionBg: "airlock-grid-bg.mp4",
-        headlineHtml: `Substation security ready in <span class="accent">30 days.</span>`,
-        subhead: "Built for rural electric co-ops, municipal utilities, and G&T federations.",
-        priceMain: "$10,000 Setup  +  $800 / mo",
-        priceSub: "Signed offline bundle, Helm chart, or rugged substation edge node",
-        pillars: ["Outbound Edge", "Serial & RDP", "NERC CIP Binders", "G&T Fleet Ops"],
+        headlineHtml: `Harden every substation <span class="accent">without software lock-in.</span>`,
+        subhead: "Deploy in Docker, redundant dual Raspberry Pi 5 rack nodes (~$1,000), redundant servers ($7,000+), your cloud tenant ($0 hardware), or dedicated private cloud.",
+        ossTag: "FREE APACHE-2.0 OPEN-SOURCE SOFTWARE · MINIMAL UTILITIES ATTACK SURFACE",
+        priceMain: "Co-op Install & Config from ~$10,000  ·  Support from $800 / mo",
+        priceSub: "Tailored Utilities Pack · Redundant hardware or isolated cloud options",
+        pillars: [
+          "Docker Host",
+          "2× Pi 5 Rack (~$1K HA)",
+          "Redundant Server ($7K+)",
+          "Your Cloud ($0 HW)",
+          "Dedicated Private Cloud",
+        ],
         ctaPrimary: "demo.eigenia.nl",
         ctaSecondary: "grid.eigenia.nl",
-        caption: "Airlock Grid: $10k setup + $800/mo · Book a 30-day pilot at demo.eigenia.nl",
-        narration: "Deploy as a signed offline bundle, container, or rugged edge node starting at eight hundred dollars a month. Test Airlock Grid live today at demo dot eigenia dot nl.",
+        caption: "Run Airlock Grid on dual Pi 5 HA (~$1K), HA servers ($7K+), Docker, or dedicated cloud.",
+        narration: "Run Airlock Grid in Docker, on a thousand-dollar redundant dual Raspberry Pi five rack pair, traditional high-availability servers from seven thousand, your own cloud tenant, or dedicated single-tenant cloud. Explore live at demo dot eigenia dot nl.",
       },
     ],
   },
 
   {
     id: "airlock-factory-explainer",
-    productBadge: "Airlock Factory · Purdue L0–L4",
-    targetRangeSec: [55, 75],
+    productBadge: "Manufacturing Pack · IEC 62443",
+    targetRangeSec: [55, 82],
+    padSec: 0.45,
     scenes: [
       {
         kicker: "PLANT UPTIME",
         layout: "hero_split",
-        eyebrow: "CRITICAL & PRECISION MANUFACTURING",
+        eyebrow: "FOCUSED MANUFACTURING PACK",
         headlineHtml: `Zero-trust <span class="accent">OEM vendor access</span> without stopping lines.`,
-        subhead: "Replace flat contractor VPNs and shared screen tools across HMIs, robotics cells, and safety PLCs.",
+        subhead: "Purpose-built for robotics cells, HMIs, and safety PLCs—without bloated IT modules expanding your plant risk.",
         metrics: [
           { value: "SIS Lock", label: "Read-Only Safety Guard" },
-          { value: "10 Min", label: "Claroty/Dragos Sync" },
-          { value: "1 Second", label: "SCIM Offboarding" },
+          { value: "Zero Bloat", label: "Line-Focused UI" },
+          { value: "Apache-2.0", label: "$0 Software License" },
         ],
         image: "site-factory-hero.png",
         bgImage: "airlock-factory-hero.png",
         motionBg: "airlock-factory-bg.mp4",
         imageLabel: "factory.eigenia.nl",
-        imageBadge: "AIRLOCK FACTORY",
+        imageBadge: "MANUFACTURING PACK",
+        badgeTone: "orange",
         caption: "Zero-trust OEM machine-builder access without stopping production lines.",
-        narration: "Machine builders and robotics vendors need constant access to plant HMIs and PLC workstations. Yet flat vendor VPNs and shared screen tools expose production lines to costly downtime.",
+        narration: "Machine builders and robotics integrators keep lines running—but flat contractor VPNs expose your entire plant floor. Airlock Manufacturing gives OEMs isolated browser access with zero extra bloat.",
       },
       {
-        kicker: "PASSIVE SYNC",
-        layout: "dual_bezel",
-        eyebrow: "ZERO ACTIVE NETWORK SCANNING",
-        headlineHtml: `Onboard <span class="cyan">Claroty, Dragos & Nozomi</span> assets in 10 minutes.`,
-        leftImage: "airlock-access-map.png",
-        leftLabel: "Purdue Zone Access Map",
-        leftBadge: "PASSIVE IMPORT",
-        leftTone: "cyan",
-        leftCaption: "Zero active probing on sensitive L1/L2 lines",
-        rightImage: "airlock-machines.png",
-        rightLabel: "Segmented Plant Cells",
-        rightBadge: "READY IN 10 MIN",
-        rightTone: "emerald",
-        rightCaption: "Instant cell isolation per OEM machine builder",
-        caption: "Import Claroty, Dragos, or Nozomi assets in 10 minutes—zero active scanning.",
-        narration: "Eigenia Airlock Factory connects alongside your existing Claroty, Dragos, or Nozomi sensors. Import plant cells into structured zones in ten minutes with zero active network scanning.",
+        kicker: "PURDUE ZONES",
+        layout: "live_demo_showcase",
+        eyebrow: "PURDUE L0–L4 ISOLATION",
+        headlineHtml: `Contain every OEM to <span class="cyan">one approved cell.</span>`,
+        demoClip: "demo-access-map.mp4",
+        image: "airlock-access-map.png",
+        motionBg: "broll-outbound-edge.mp4",
+        imageLabel: "Plant Cell Choke-Point Map",
+        imageBadge: "PASSIVE SYNC",
+        badgeTone: "cyan",
+        callouts: [
+          { title: "Claroty & Dragos Import", desc: "Sync existing passive asset inventories into isolated zones in minutes." },
+          { title: "Zero Active Scanning", desc: "Never risk crashing delicate Level-1 PLC backplanes with noisy discovery." },
+          { title: "Minimal Attack Surface", desc: "Only manufacturing protocols enabled—no unnecessary services exposed." },
+        ],
+        caption: "Isolate each OEM contractor strictly to their authorized line or robotics cell.",
+        narration: "Import cells passively from Claroty or Dragos with zero network probing, isolating each OEM vendor strictly to the exact line and workstation listed on their maintenance ticket.",
       },
       {
-        kicker: "SAFETY SIS LOCK",
-        layout: "dual_bezel",
+        kicker: "SAFETY SIS GUARD",
+        layout: "live_demo_showcase",
         eyebrow: "PURDUE LEVEL-1 PROTECTION",
-        headlineHtml: `Enforced <span class="accent">read-only Safety SIS</span> + Soft-Freeze protection.`,
-        leftImage: "airlock-live-glass-active.png",
-        leftLabel: "Live Glass OEM Supervision",
-        leftBadge: "LIVE REPLAY",
-        leftTone: "emerald",
-        leftCaption: "Watch PLC & HMI engineering sessions live",
-        rightImage: "airlock-live-glass-frozen.png",
-        rightLabel: "Soft-Freeze Write Pause",
-        rightBadge: "LINE PROTECTED",
-        rightTone: "orange",
-        rightCaption: "Stop unauthorized writes before a line halts",
-        caption: "Enforced read-only locks on Safety Instrumented Systems + Live Glass replay.",
-        narration: "Inside every session, Airlock enforces a hard read-only lock on Safety Instrumented Systems, watches live screen activity, and pauses risky PLC writes with Soft-Freeze before a line halts.",
+        headlineHtml: `Watch line changes live. <span class="accent">Freeze</span> unsafe PLC writes.`,
+        demoClip: "demo-live-glass-freeze.mp4",
+        image: "airlock-live-glass-frozen.png",
+        motionBg: "broll-soft-freeze.mp4",
+        imageLabel: "Live Glass · Line Cell Watch",
+        imageBadge: "SIS LOCK + FREEZE",
+        badgeTone: "orange",
+        callouts: [
+          { title: "Enforced Safety SIS Lock", desc: "Keep Safety Instrumented Systems strictly read-only during routine service." },
+          { title: "Safe Output Hold", desc: "Soft-Freeze halts unauthorized PLC downloads before a production line trips." },
+          { title: "Inline Malware Scanning", desc: "Sanitizes project files and firmware images before transfer to engineering PCs." },
+        ],
+        caption: "Enforced Safety SIS read-only locks paired with Live Glass Soft-Freeze.",
+        narration: "Safety Instrumented Systems stay locked read-only while engineering leads watch live on screen. If a risky write occurs, Soft-Freeze pauses input safely without halting a running line.",
       },
       {
-        kicker: "FILE & ID HYGIENE",
-        layout: "dual_bezel",
-        eyebrow: "MALWARE CDR + SCIM 2.0",
-        headlineHtml: `Scan every <span class="emerald">PLC project file</span>. Revoke OEMs in 1 second.`,
-        leftImage: "airlock-5-room-home.png",
-        leftLabel: "Okta / Entra ID Vendor Offboarding",
-        leftBadge: "1-SEC REVOKE",
-        leftTone: "cyan",
-        leftCaption: "Ended vendor rotations terminate sessions instantly",
-        rightImage: "airlock-evidence-binder.png",
-        rightLabel: "Firmware Hygiene & Audit Ledger",
-        rightBadge: "AV / CDR CLEAN",
-        rightTone: "emerald",
-        rightCaption: "Sanitize firmware & verify historian queries",
-        caption: "Inline firmware scanning + 1-second vendor offboarding via Okta or Entra ID.",
-        narration: "Every PLC project file is scanned for hidden malware before reaching the plant floor, and when a contractor rotation ends, identity sync revokes active sessions within one second.",
+        kicker: "SIMPLE FOR TEAMS",
+        layout: "live_demo_showcase",
+        eyebrow: "OPERATOR-FIRST INTERFACE",
+        headlineHtml: `Five rooms built for <span class="cyan">plant managers</span>—not IT clerks.`,
+        demoClip: "demo-five-rooms.mp4",
+        image: "airlock-5-room-home.png",
+        motionBg: "broll-live-glass.mp4",
+        imageLabel: "Plant Manager Workspace",
+        imageBadge: "ZERO CLUTTER",
+        badgeTone: "cyan",
+        callouts: [
+          { title: "Only What Plants Need", desc: "Focused manufacturing pack hides unrelated utility or transit clutter." },
+          { title: "Ticket-Gated Windows", desc: "Vendors enter on a clear work order and expire automatically on close." },
+          { title: "1-Second SCIM Revoke", desc: "Ended vendor rotations terminate active sessions immediately via Okta or Entra ID." },
+        ],
+        caption: "An operator-focused workspace tailored exclusively for plant teams and OEM schedules.",
+        narration: "Plant supervisors never wade through generic IT menus. Five clean rooms tie contractor windows to work orders and revoke ended OEM rotations within one second.",
       },
       {
-        kicker: "SOVEREIGN SPEED",
+        kicker: "AUDIT & SPEED",
         layout: "compliance_velocity",
-        eyebrow: "IEC 62443 · NIS2 · CMMC",
-        headlineHtml: `100% <span class="emerald">on-prem sovereignty</span> at a fraction of legacy cost.`,
-        badges: ["IEC 62443-3-3", "EU NIS2", "TISAX / CMMC", "LOCAL AI SENTINEL"],
-        leftImage: "chart-deployment-velocity.png",
-        leftLabel: "Plant Deployment Velocity",
-        leftBadge: "DAYS NOT QUARTERS",
-        rightImage: "chart-5yr-tco-escape.png",
-        rightLabel: "5-Year Plant TCO Escape",
-        rightBadge: "85% SAVINGS",
-        caption: "100% sovereign on-prem deployment for IEC 62443, NIS2, and CMMC audits.",
-        narration: "Keep every session log and AI inspection model one hundred percent on-premise—meeting IEC sixty-two-four-forty-three and NIS2 mandates in days at a fraction of legacy PAM cost.",
+        eyebrow: "IEC 62443 · EU NIS2 · APACHE-2.0",
+        headlineHtml: `One-click <span class="emerald">compliance proof</span> without proprietary rent.`,
+        badges: ["IEC 62443-3-3", "EU NIS2", "$0 APACHE-2.0", "~$10K CO-OP INSTALL", "$800/MO+ SUPPORT"],
+        leftImage: "airlock-evidence-binder.png",
+        leftLabel: "Signed Factory Evidence Binder",
+        leftBadge: "INSPECTOR READY",
+        rightImage: "chart-deployment-velocity.png",
+        rightLabel: "Deployment Timeline vs Legacy PAM",
+        rightBadge: "DAYS NOT QUARTERS",
+        motionBg: "broll-evidence-vault.mp4",
+        caption: "IEC 62443 and NIS2 evidence binders with Apache-2.0 freedom from license lock-in.",
+        narration: "Generate signed IEC sixty-two-four-forty-three and NIS2 evidence in one click. The software is free open source—installation and configuration for a twenty-staff facility starts around ten thousand, with monthly support from eight hundred.",
       },
       {
-        kicker: "START PILOT",
+        kicker: "DEPLOY YOUR WAY",
         layout: "cta_finale",
         eyebrow: "EIGENIA AIRLOCK FACTORY",
         bgImage: "airlock-factory-hero.png",
         motionBg: "airlock-factory-bg.mp4",
-        headlineHtml: `Protect every <span class="accent">plant cell</span> without slowing OEMs.`,
-        subhead: "Turnkey zero-trust vendor governance built for modern manufacturing teams.",
-        priceMain: "$10,000 Setup  +  $800 / mo",
-        priceSub: "Includes Claroty/Dragos/Nozomi import, AV/CDR hygiene & local AI guardrails",
-        pillars: ["Safety SIS Lock", "SFTP Malware CDR", "SCIM Offboarding", "Air-Gap Ready"],
+        headlineHtml: `Guard every <span class="accent">plant cell</span> on your own infrastructure.`,
+        subhead: "Run in Docker, dual rack-mounted Raspberry Pi 5 HA (~$1,000), redundant servers ($7,000+), your cloud tenant ($0 hardware), or dedicated single-tenant cloud.",
+        ossTag: "FREE APACHE-2.0 SOFTWARE · PURPOSE-BUILT MANUFACTURING PACK",
+        priceMain: "Install & Config from ~$10,000  ·  Support from $800 / mo",
+        priceSub: "Pay only for installation & support · Zero bloat · Minimal attack surface",
+        pillars: [
+          "Docker Host",
+          "2× Pi 5 Rack (~$1K HA)",
+          "Redundant Server ($7K+)",
+          "Your Cloud ($0 HW)",
+          "Dedicated Private Cloud",
+        ],
         ctaPrimary: "demo.eigenia.nl",
         ctaSecondary: "factory.eigenia.nl",
-        caption: "Airlock Factory: $10k setup + $800/mo · Start at demo.eigenia.nl",
-        narration: "Start protecting a plant floor from ten thousand dollars setup and eight hundred a month. Launch an interactive Live Glass walkthrough today at demo dot eigenia dot nl.",
+        caption: "Free Apache-2.0 Factory Pack · Docker, dual Pi 5 HA (~$1K), HA servers ($7K+), or private cloud.",
+        narration: "Deploy Airlock Factory in Docker, redundant dual Raspberry Pi fives around a thousand dollars, high-availability servers from seven thousand, your own cloud tenant, or dedicated isolated cloud. See it live at demo dot eigenia dot nl.",
       },
     ],
   },
 
   {
     id: "airlock-water-explainer",
-    productBadge: "Airlock Water · Utilities",
-    targetRangeSec: [55, 75],
+    productBadge: "Water Pack · AWIA §1433",
+    targetRangeSec: [55, 82],
+    padSec: 0.45,
     scenes: [
       {
         kicker: "LIFE SAFETY",
         layout: "hero_split",
-        eyebrow: "WATER & WASTEWATER UTILITIES",
-        headlineHtml: `Guard <span class="accent">chemical dosing</span> on a municipal budget.`,
-        subhead: "Dual-operator dosing gates, zero-inbound cellular lift stations, and turnkey AWIA & EPA evidence.",
+        eyebrow: "FOCUSED WATER & WASTEWATER PACK",
+        headlineHtml: `Guard <span class="accent">chemical dosing</span> without bloated IT costs.`,
+        subhead: "Purpose-built for clearwell HMIs and remote lift stations—lean, operator-first, and free of enterprise license lock-in.",
         metrics: [
           { value: "4-Eyes", label: "Dosing Setpoint Gate" },
           { value: "0 Exposed", label: "Cellular RTU Ports" },
-          { value: "AWIA §1433", label: "1-Click Audit Export" },
+          { value: "Apache-2.0", label: "$0 Software License" },
         ],
         image: "site-water-hero.png",
         bgImage: "airlock-water-hero.png",
         motionBg: "airlock-water-bg.mp4",
         imageLabel: "water.eigenia.nl",
-        imageBadge: "AIRLOCK WATER",
-        caption: "Life-safety chemical dosing guardrails built for municipal utility budgets.",
-        narration: "Municipal water utilities guard chemical dosing controls and remote lift stations with lean teams. Exposed remote desktop links invite real danger, yet hundred-thousand-dollar IT PAM tools break public budgets.",
+        imageBadge: "WATER PACK",
+        badgeTone: "emerald",
+        caption: "Life-safety chemical dosing guardrails built for municipal utilities on Apache-2.0.",
+        narration: "Municipal water plants guard chlorine dosing controls and remote lift stations with lean teams. Exposed remote desktop links invite danger, yet hundred-thousand-dollar IT software breaks public budgets.",
       },
       {
-        kicker: "DOSING GATE",
-        layout: "dual_bezel",
-        eyebrow: "CLEARWELL CHEMICAL SAFETY",
-        headlineHtml: `Four-eyes approval & <span class="accent">coil guard</span> on dosing HMIs.`,
-        leftImage: "airlock-live-glass-active.png",
-        leftLabel: "Clearwell Dosing Live Glass",
-        leftBadge: "4-EYES ACTIVE",
-        leftTone: "emerald",
-        leftCaption: "Watch SCADA integrator sessions in real time",
-        rightImage: "airlock-live-glass-frozen.png",
-        rightLabel: "Setpoint Tamper Frozen",
-        rightBadge: "SOFT-FREEZE",
-        rightTone: "orange",
-        rightCaption: "Block unauthorized chlorine/fluoride changes safely",
-        caption: "Dual-operator 4-Eyes approval + real-time coil guard on dosing setpoints.",
-        narration: "Eigenia Airlock Water puts a four-eyes approval gate in front of chlorine and fluoride dosing HMIs, blocking unauthorized setpoint tampering in real time while keeping operators in full view.",
+        kicker: "CLEARWELL GLASS",
+        layout: "live_demo_showcase",
+        eyebrow: "DOSING SETPOINT PROTECTION",
+        headlineHtml: `Watch every dosing HMI live. <span class="accent">Soft-Freeze</span> tampering.`,
+        demoClip: "demo-live-glass-freeze.mp4",
+        image: "airlock-live-glass-frozen.png",
+        motionBg: "broll-soft-freeze.mp4",
+        imageLabel: "Live Glass · Water Plant Clearwell",
+        imageBadge: "4-EYES + FREEZE",
+        badgeTone: "orange",
+        callouts: [
+          { title: "Four-Eyes Dosing Gate", desc: "Requires second-operator sign-off before any chemical setpoint can change." },
+          { title: "Safe Output Hold", desc: "Freezes risky write attempts cleanly while plant treatment keeps flowing." },
+          { title: "Zero Feature Bloat", desc: "Water-only workspace shows plant assets—nothing irrelevant to distract staff." },
+        ],
+        caption: "Watch SCADA integrators live on Clearwell HMIs and freeze unsafe dosing writes safely.",
+        narration: "Inside Live Glass, treatment supervisors watch SCADA integrators in plain English and pause unsafe chemical dosing writes in place without interrupting plant operations.",
       },
       {
         kicker: "LIFT STATIONS",
-        layout: "dual_bezel",
-        eyebrow: "OUTBOUND CELLULAR RTU EDGE",
-        headlineHtml: `Eliminate exposed <span class="cyan">cellular modems</span> at every lift station.`,
-        leftImage: "airlock-access-map.png",
-        leftLabel: "District & Lift-Station Zone Map",
-        leftBadge: "ZERO INBOUND",
-        leftTone: "cyan",
-        leftCaption: "Outbound-only encrypted edge tunnels",
-        rightImage: "airlock-machines.png",
-        rightLabel: "SCADAPack, RTUs & Serial Bridges",
-        rightBadge: "SERIAL + HMI",
-        rightTone: "emerald",
-        rightCaption: "No public cellular IPs or open firewall ports",
-        caption: "Outbound-only tunnels bridge cellular lift stations and serial RTUs safely.",
-        narration: "Outbound edge tunnels connect distant cellular lift stations and serial RTUs back to your treatment plant over encrypted links—closing every exposed cellular modem port permanently.",
+        layout: "live_demo_showcase",
+        eyebrow: "CELLULAR RTU & TRANSIT EDGE",
+        headlineHtml: `Close exposed <span class="cyan">cellular modems</span> at every lift station.`,
+        demoClip: "demo-access-map.mp4",
+        image: "airlock-access-map.png",
+        motionBg: "broll-outbound-edge.mp4",
+        imageLabel: "District & Lift-Station Zone Map",
+        imageBadge: "ZERO INBOUND",
+        badgeTone: "cyan",
+        callouts: [
+          { title: "Outbound Encrypted Links", desc: "Remote SCADAPack RTUs dial out over Airlock—zero public cellular IPs." },
+          { title: "Minimal Attack Surface", desc: "Only water-sector serial and HMI protocols run at each remote station." },
+          { title: "Transit-Ready Edge Proven", desc: "Same resilient edge design powers remote transit signals and pump corridors." },
+        ],
+        caption: "Outbound-only edge tunnels eliminate open cellular modem ports permanently.",
+        narration: "Outbound edge tunnels bring distant lift stations back to your treatment plant over encrypted links—closing exposed cellular ports while keeping the edge footprint minimal.",
       },
       {
-        kicker: "LIMS & AWIA",
-        layout: "dual_bezel",
-        eyebrow: "EPA CYB-4 & AWIA §1433",
-        headlineHtml: `Masked <span class="emerald">water-quality LIMS</span> & one-click EPA audits.`,
-        leftImage: "airlock-5-room-home.png",
-        leftLabel: "Read-Only LIMS & Ticket Desk",
-        leftBadge: "COLUMN MASKING",
-        leftTone: "cyan",
-        leftCaption: "Sensitive lab & telemetry columns stay masked",
-        rightImage: "airlock-evidence-binder.png",
-        rightLabel: "AWIA & Sanitary Survey Bundle",
-        rightBadge: "SIGNED AUDIT",
-        rightTone: "emerald",
-        rightCaption: "Export MFA, ticket & replay proofs in one click",
-        caption: "Sensitive LIMS column masking + one-click AWIA §1433 & EPA CYB-4 evidence.",
-        narration: "Laboratory water-quality queries run through read-only masking, while every session generates signed replay and MFA logs ready for AWIA recertification and EPA sanitary surveys.",
+        kicker: "AWIA SANITARY PROOF",
+        layout: "live_demo_showcase",
+        eyebrow: "AWIA §1433 & EPA CYB-4",
+        headlineHtml: `Masked water-quality logs & <span class="emerald">one-click EPA proof.</span>`,
+        demoClip: "demo-evidence-binder.mp4",
+        image: "airlock-evidence-binder.png",
+        motionBg: "broll-evidence-vault.mp4",
+        imageLabel: "AWIA Compliance Evidence Binder",
+        imageBadge: "EPA CYB-4 READY",
+        badgeTone: "emerald",
+        callouts: [
+          { title: "Sensitive Column Masking", desc: "Protects water-quality lab queries behind read-only proxy rules." },
+          { title: "Signed Sanitary Binders", desc: "Packages tickets, Passkey logins, and session replays for AWIA audits." },
+          { title: "District Fleet Oversight", desc: "Regional water authorities oversee districts without mixing private credentials." },
+        ],
+        caption: "Export signed AWIA §1433 and EPA CYB-4 sanitary survey bundles in one click.",
+        narration: "Laboratory queries stay read-only masked, while every contractor window seals into signed evidence ready for AWIA recertification and EPA sanitary surveys.",
       },
       {
-        kicker: "MUNICIPAL TCO",
-        layout: "compliance_velocity",
-        eyebrow: "MUNICIPAL & REGIONAL AUTHORITY SCALE",
-        headlineHtml: `Deploy in <span class="emerald">under an hour.</span> Cut 5-year cost by 80%+.`,
-        badges: ["$10K + $800/MO", "REGIONAL /FLEET", "AWIA READY", "EPA CYB-4"],
-        leftImage: "chart-deployment-velocity.png",
-        leftLabel: "Rapid Treatment Plant Rollout",
-        leftBadge: "UNDER 1 HOUR",
-        rightImage: "chart-5yr-tco-escape.png",
-        rightLabel: "Municipal 5-Year TCO Escape",
-        rightBadge: "80%+ SAVINGS",
-        caption: "Deploy across treatment plants and regional authorities in under an hour.",
-        narration: "Utilities deploy Airlock Water in under an hour, and regional authorities can oversee multiple districts from one glass pane—cutting five-year access costs by over eighty percent.",
+        kicker: "PUBLIC-BUDGET FIT",
+        layout: "contrast_chart",
+        eyebrow: "FREE APACHE-2.0 SOFTWARE",
+        headlineHtml: `Open-source control. <span class="emerald">Predictable public installation.</span>`,
+        oldTitle: "PROPRIETARY ENTERPRISE PAM",
+        oldPoints: [
+          "Perpetual six-figure software renewals",
+          "Bloated IT modules unused by plants",
+          "Months of outside IT consultants",
+        ],
+        newTitle: "AIRLOCK WATER PACK",
+        newPoints: [
+          "$0 Apache-2.0 open-source software",
+          "20-staff / 10-vendor utility: ~$10K install",
+          "Ongoing engineering support from $800/mo",
+        ],
+        image: "chart-5yr-tco-escape.png",
+        motionBg: "broll-shift-grid.mp4",
+        imageLabel: "Municipal 5-Year Economics",
+        imageBadge: "NO LICENSE TAX",
+        caption: "Free Apache-2.0 software; installation for a 20-staff utility starts around $10K + $800/mo support.",
+        narration: "With zero software licensing fees, municipal water utilities invest only in installation and support—around ten thousand dollars setup and eight hundred a month for a twenty-person district with ten vendors.",
       },
       {
-        kicker: "TRY CLEARWELL",
+        kicker: "DEPLOY YOUR WAY",
         layout: "cta_finale",
-        eyebrow: "EIGENIA AIRLOCK WATER",
+        eyebrow: "EIGENIA AIRLOCK WATER · PLUS TRANSIT, GRID & FACTORY",
         bgImage: "airlock-water-hero.png",
         motionBg: "airlock-water-bg.mp4",
-        headlineHtml: `Safeguard every <span class="accent">treatment plant</span> today.`,
-        subhead: "Purpose-built for municipal water districts, wastewater plants, and regional authorities.",
-        priceMain: "$10,000 Setup  +  $800 / mo",
-        priceSub: "Includes 4-Eyes Dosing Gate, Lift-Station Edge & AWIA Compliance Binders",
-        pillars: ["4-Eyes Dosing", "Lift-Station Edge", "LIMS Masking", "AWIA §1433 Pack"],
+        headlineHtml: `Safeguard every <span class="accent">treatment plant</span> on your terms.`,
+        subhead: "Run in Docker, two rack-mounted Raspberry Pi 5s (~$1,000 redundant), traditional HA servers ($7,000+), your cloud tenant ($0 hardware), or dedicated isolated cloud.",
+        ossTag: "100% FREE APACHE-2.0 SOFTWARE · FOCUSED INDUSTRY PACKS (ZERO BLOAT)",
+        priceMain: "Install & Config from ~$10,000  ·  Support from $800 / mo",
+        priceSub: "Example: 20-employee, 10-vendor utility · Utilities, Manufacturing, Transit & Water packs",
+        pillars: [
+          "Docker Host",
+          "2× Pi 5 Rack (~$1K HA)",
+          "Redundant Server ($7K+)",
+          "Your Cloud ($0 HW)",
+          "Dedicated Private Cloud",
+        ],
         ctaPrimary: "demo.eigenia.nl",
         ctaSecondary: "water.eigenia.nl",
-        caption: "Airlock Water: $10k setup + $800/mo · Try the Clearwell demo at demo.eigenia.nl",
-        narration: "Protect your treatment plants starting at ten thousand dollars setup and eight hundred a month. Try the live Clearwell dosing simulation today at demo dot eigenia dot nl.",
+        caption: "Try Clearwell Live Glass at demo.eigenia.nl · Docker, Pi 5 HA (~$1K), HA servers ($7K+), or private cloud.",
+        narration: "Run Airlock Water in Docker, on redundant dual Raspberry Pi fives around a thousand dollars, redundant traditional servers from seven thousand, your own cloud tenant, or dedicated single-tenant cloud. Try the Clearwell demo at demo dot eigenia dot nl.",
       },
     ],
   },
@@ -533,14 +603,12 @@ function formatSrtTime(sec) {
 }
 
 function buildSrtContent(cues) {
-  return (
-    cues
-      .map(
-        (c, idx) =>
-          `${idx + 1}\n${formatSrtTime(c.start)} --> ${formatSrtTime(c.end)}\n${c.text}\n`
-      )
-      .join("\n")
-  );
+  return cues
+    .map(
+      (c, idx) =>
+        `${idx + 1}\n${formatSrtTime(c.start)} --> ${formatSrtTime(c.end)}\n${c.text}\n`
+    )
+    .join("\n");
 }
 
 function splitIntoSubtitleChunks(text, startSec, endSec) {
@@ -570,14 +638,11 @@ function getZoompanExpr(idx, frames) {
   const f = Math.max(frames, 1);
   const mode = idx % 3;
   if (mode === 0) {
-    // Gentle zoom-in from 1.00 to 1.045
     return `zoompan=z='1.0+0.045*on/${f}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${f}:s=1920x1080:fps=${FPS}`;
   }
   if (mode === 1) {
-    // Gentle zoom-out from 1.045 to 1.00
     return `zoompan=z='1.045-0.045*on/${f}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${f}:s=1920x1080:fps=${FPS}`;
   }
-  // Subtle pan left-to-right at 1.04x
   return `zoompan=z='1.04':x='(iw-iw/zoom)*(0.2+0.6*on/${f})':y='ih/2-(ih/zoom/2)':d=${f}:s=1920x1080:fps=${FPS}`;
 }
 
@@ -599,6 +664,15 @@ function findGeminiMotionBg(scene) {
 }
 
 /**
+ * Locate live recorded Playwright UI demo clip for a `live_demo_showcase` scene if present.
+ */
+function findDemoClip(scene) {
+  if (!scene.demoClip) return null;
+  const p = path.join(DEMO_CLIPS_DIR, scene.demoClip);
+  return fs.existsSync(p) && fs.statSync(p).size > 0 ? p : null;
+}
+
+/**
  * Locate pre-generated Lyria 3.5 background score track if present.
  */
 function findGeminiMusicTrack() {
@@ -611,38 +685,36 @@ function findGeminiMusicTrack() {
   return null;
 }
 
-async function renderSceneAssets(browser, video, sceneIdx, scene, outDir, useMotionBg = false) {
+/**
+ * Render Keynote canvas PNG + whisper-thin top hairline HUD PNG.
+ * Exported for visual frame QA verification.
+ */
+export async function renderSceneAssets(
+  browser,
+  video,
+  sceneIdx,
+  scene,
+  outDir,
+  { useMotionBg = false, hasDemoClip = false } = {}
+) {
   const canvasPath = path.join(outDir, `scene_${sceneIdx}_canvas.png`);
   const overlayPath = path.join(outDir, `scene_${sceneIdx}_overlay.png`);
 
-  if (useMotionBg) {
-    // Render 1x (1920x1080) transparent Keynote canvas with dark scrim overlay for motion video
-    const ctxTransparent = await browser.newContext({
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 1,
-    });
-    const pageCanvas = await ctxTransparent.newPage();
-    await pageCanvas.setContent(
-      buildSceneCanvasHtml(video, scene, { transparentBg: true }),
-      { waitUntil: "load" }
-    );
-    await pageCanvas.waitForTimeout(120);
-    await pageCanvas.screenshot({ path: canvasPath, omitBackground: true });
-    await ctxTransparent.close();
-  } else {
-    // 1. Render 2x (3840x2160) Keynote canvas for razor-sharp zoompan downsampling
-    const ctx2x = await browser.newContext({
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 2,
-    });
-    const pageCanvas = await ctx2x.newPage();
-    await pageCanvas.setContent(buildSceneCanvasHtml(video, scene), { waitUntil: "load" });
-    await pageCanvas.waitForTimeout(120);
-    await pageCanvas.screenshot({ path: canvasPath });
-    await ctx2x.close();
-  }
+  // Use 1x (1920x1080) exact pixel coordinates whenever compositing motion or live video overlays
+  const useExact1x = useMotionBg || hasDemoClip;
+  const ctxCanvas = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: useExact1x ? 1 : 2,
+  });
+  const pageCanvas = await ctxCanvas.newPage();
+  await pageCanvas.setContent(
+    buildSceneCanvasHtml(video, scene, { transparentBg: useMotionBg }),
+    { waitUntil: "load" }
+  );
+  await pageCanvas.waitForTimeout(100);
+  await pageCanvas.screenshot({ path: canvasPath, omitBackground: useMotionBg });
+  await ctxCanvas.close();
 
-  // 2. Render 1x (1920x1080) transparent HUD + lower-third caption overlay
   const ctx1x = await browser.newContext({
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 1,
@@ -652,11 +724,113 @@ async function renderSceneAssets(browser, video, sceneIdx, scene, outDir, useMot
     buildOverlayHtml(video, scene, sceneIdx, video.scenes.length),
     { waitUntil: "load" }
   );
-  await pageOverlay.waitForTimeout(60);
+  await pageOverlay.waitForTimeout(50);
   await pageOverlay.screenshot({ path: overlayPath, omitBackground: true });
   await ctx1x.close();
 
   return { canvasPath, overlayPath };
+}
+
+/**
+ * Composite a single scene clip with optional Gemini motion backdrop + live Playwright demo clip.
+ * Exported for rapid frame QA checks without running full builds.
+ */
+export function compositeSceneClip({
+  canvasPath,
+  overlayPath,
+  clipPath,
+  sceneDur,
+  sceneIdx,
+  motionPath = null,
+  demoClipPath = null,
+}) {
+  const slot = DEMO_SLOTS.showcase;
+  const durStr = sceneDur.toFixed(3);
+
+  if (motionPath && demoClipPath) {
+    run("ffmpeg", [
+      "-y",
+      "-stream_loop", "-1", "-i", motionPath,
+      "-loop", "1", "-i", canvasPath,
+      "-stream_loop", "-1", "-i", demoClipPath,
+      "-loop", "1", "-i", overlayPath,
+      "-filter_complex",
+      `[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=${FPS},eq=brightness=-0.03:saturation=1.06[mbg];` +
+        `[mbg][1:v]overlay=0:0:shortest=0[scrim];` +
+        `[2:v]scale=${slot.w}:${slot.h}:force_original_aspect_ratio=increase,crop=${slot.w}:${slot.h},fps=${FPS}[demo];` +
+        `[scrim][demo]overlay=${slot.x}:${slot.y}:shortest=0[fg];` +
+        `[fg][3:v]overlay=0:0:shortest=0,format=yuv420p[v]`,
+      "-map", "[v]",
+      "-an",
+      "-t", durStr,
+      "-r", String(FPS),
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "16",
+      clipPath,
+    ]);
+    return;
+  }
+
+  if (motionPath) {
+    run("ffmpeg", [
+      "-y",
+      "-stream_loop", "-1", "-i", motionPath,
+      "-loop", "1", "-i", canvasPath,
+      "-loop", "1", "-i", overlayPath,
+      "-filter_complex",
+      `[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=${FPS},eq=brightness=-0.03:saturation=1.06[mbg];` +
+        `[mbg][1:v]overlay=0:0:shortest=0[fg];` +
+        `[fg][2:v]overlay=0:0:shortest=0,format=yuv420p[v]`,
+      "-map", "[v]",
+      "-an",
+      "-t", durStr,
+      "-r", String(FPS),
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "16",
+      clipPath,
+    ]);
+    return;
+  }
+
+  if (demoClipPath) {
+    run("ffmpeg", [
+      "-y",
+      "-loop", "1", "-i", canvasPath,
+      "-stream_loop", "-1", "-i", demoClipPath,
+      "-loop", "1", "-i", overlayPath,
+      "-filter_complex",
+      `[1:v]scale=${slot.w}:${slot.h}:force_original_aspect_ratio=increase,crop=${slot.w}:${slot.h},fps=${FPS}[demo];` +
+        `[0:v][demo]overlay=${slot.x}:${slot.y}:shortest=0[fg];` +
+        `[fg][2:v]overlay=0:0:shortest=0,format=yuv420p[v]`,
+      "-map", "[v]",
+      "-an",
+      "-t", durStr,
+      "-r", String(FPS),
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "16",
+      clipPath,
+    ]);
+    return;
+  }
+
+  const frames = Math.round(sceneDur * FPS);
+  const zpExpr = getZoompanExpr(sceneIdx, frames);
+  run("ffmpeg", [
+    "-y",
+    "-i", canvasPath,
+    "-loop", "1", "-i", overlayPath,
+    "-filter_complex", `[0:v]${zpExpr}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[v]`,
+    "-map", "[v]",
+    "-t", durStr,
+    "-r", String(FPS),
+    "-c:v", "libx264",
+    "-preset", "fast",
+    "-crf", "16",
+    clipPath,
+  ]);
 }
 
 async function buildSingleVideo(browser, video) {
@@ -677,7 +851,6 @@ async function buildSingleVideo(browser, video) {
       console.log(`  [Gemini TTS] Scene ${i + 1}: using ${path.basename(geminiTtsPath)}`);
       run("ffmpeg", ["-y", "-i", geminiTtsPath, "-ar", "48000", "-ac", "2", wavPath]);
     } else {
-      // Fallback: synthesize expressive speech via macOS say
       const rate = video.sayRate || SAY_RATE;
       run("/usr/bin/say", ["-v", SAY_VOICE, "-r", rate, "-o", aiffPath, scene.narration]);
       run("ffmpeg", ["-y", "-i", aiffPath, "-ar", "48000", "-ac", "2", wavPath]);
@@ -688,53 +861,30 @@ async function buildSingleVideo(browser, video) {
     const leadIn = i === 0 ? 0.35 : pad;
     const tailOut = i === video.scenes.length - 1 ? 0.65 : pad;
     const sceneDur = Number((leadIn + rawDur + tailOut).toFixed(2));
-    const frames = Math.round(sceneDur * FPS);
 
     const motionPath = findGeminiMotionBg(scene);
-    const { canvasPath, overlayPath } = await renderSceneAssets(
-      browser,
-      video,
-      i,
-      scene,
-      vDir,
-      Boolean(motionPath)
-    );
+    const demoClipPath = findDemoClip(scene);
+    const { canvasPath, overlayPath } = await renderSceneAssets(browser, video, i, scene, vDir, {
+      useMotionBg: Boolean(motionPath),
+      hasDemoClip: Boolean(demoClipPath),
+    });
     const clipPath = path.join(vDir, `clip_${i}.mp4`);
 
     if (motionPath) {
-      console.log(`  [Gemini Motion] Scene ${i + 1}: compositing ${path.basename(motionPath)}`);
-      run("ffmpeg", [
-        "-y",
-        "-stream_loop", "-1", "-i", motionPath,
-        "-loop", "1", "-i", canvasPath,
-        "-loop", "1", "-i", overlayPath,
-        "-filter_complex",
-        `[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=${FPS},eq=brightness=-0.03:saturation=1.06[mbg];[mbg][1:v]overlay=0:0:shortest=0[fg];[fg][2:v]overlay=0:0:shortest=0,format=yuv420p[v]`,
-        "-map", "[v]",
-        "-an",
-        "-t", sceneDur.toFixed(3),
-        "-r", String(FPS),
-        "-c:v", "libx264",
-        "-preset", "fast",
-        "-crf", "16",
-        clipPath,
-      ]);
-    } else {
-      const zpExpr = getZoompanExpr(i, frames);
-      run("ffmpeg", [
-        "-y",
-        "-i", canvasPath,
-        "-loop", "1", "-i", overlayPath,
-        "-filter_complex", `[0:v]${zpExpr}[bg];[bg][1:v]overlay=0:0:shortest=1,format=yuv420p[v]`,
-        "-map", "[v]",
-        "-t", sceneDur.toFixed(3),
-        "-r", String(FPS),
-        "-c:v", "libx264",
-        "-preset", "fast",
-        "-crf", "16",
-        clipPath,
-      ]);
+      console.log(`  [Gemini Motion] Scene ${i + 1}: backdrop=${path.basename(motionPath)}`);
     }
+    if (demoClipPath) {
+      console.log(`  [Live Demo PiP] Scene ${i + 1}: clip=${path.basename(demoClipPath)}`);
+    }
+    compositeSceneClip({
+      canvasPath,
+      overlayPath,
+      clipPath,
+      sceneDur,
+      sceneIdx: i,
+      motionPath,
+      demoClipPath,
+    });
 
     sceneMeta.push({
       i,
@@ -749,7 +899,6 @@ async function buildSingleVideo(browser, video) {
     console.log(`  Scene ${i + 1}/${video.scenes.length}: speech=${rawDur.toFixed(2)}s, clip=${sceneDur.toFixed(2)}s`);
   }
 
-  // Compute xfade timeline offsets & SRT cues
   let sceneStart = 0;
   const srtCues = [];
   for (let i = 0; i < sceneMeta.length; i++) {
@@ -764,7 +913,6 @@ async function buildSingleVideo(browser, video) {
     sceneMeta.reduce((acc, m) => acc + m.sceneDur, 0) -
     (sceneMeta.length - 1) * XFADE_SEC;
 
-  // Concatenate video clips with smooth xfade crossfades
   const videoMergedPath = path.join(vDir, "video_merged.mp4");
   const vidInputs = sceneMeta.flatMap((m) => ["-i", m.clipPath]);
   const xfadeFilters = [];
@@ -791,7 +939,6 @@ async function buildSingleVideo(browser, video) {
     videoMergedPath,
   ]);
 
-  // Master voice track at -16 LUFS
   const voiceMasterPath = path.join(vDir, "voice_master.wav");
   const audInputs = sceneMeta.flatMap((m) => ["-i", m.wavPath]);
   const delayFilters = sceneMeta.map((m, idx) => {
@@ -813,7 +960,6 @@ async function buildSingleVideo(browser, video) {
     voiceMasterPath,
   ]);
 
-  // Mix mastered voice with Lyria 3.5 background score (or synthetic ambient pad fallback)
   const finalAudioPath = path.join(vDir, "final_mix.m4a");
   const dStr = totalDur.toFixed(3);
   const fadeOutStart = Math.max(0.5, totalDur - 2.2).toFixed(3);
@@ -859,7 +1005,6 @@ async function buildSingleVideo(browser, video) {
     ]);
   }
 
-  // Mux final 1920x1080 H.264 + AAC MP4
   const outMp4 = path.join(VIDEOS_DIR, `${video.id}.mp4`);
   const outSrt = path.join(VIDEOS_DIR, `${video.id}.srt`);
   run("ffmpeg", [
@@ -875,7 +1020,6 @@ async function buildSingleVideo(browser, video) {
 
   fs.writeFileSync(outSrt, buildSrtContent(srtCues), "utf8");
 
-  // Verify final MP4 with ffprobe
   const probeJson = JSON.parse(
     run("ffprobe", [
       "-v", "error",
