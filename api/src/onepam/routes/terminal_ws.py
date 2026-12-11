@@ -253,14 +253,33 @@ async def interactive_terminal_ws(
     extra_high_zones = profile.high_criticality_zones if profile is not None else ()
     extra_rules = profile.extra_rules if profile is not None else ()
 
-    guard = SessionGuardStateMachine(
-        session_id=session_id,
-        zone=zone,
-        operator=effective_operator,
-        asset_id=asset_id,
-        active_extra_zones=extra_ot_zones,
+    existing_guard = state.active_session_guards.get(session_id)
+    reused_vendor_guard = existing_guard is not None and session_id.startswith("vendor-")
+    if existing_guard is not None:
+        guard = existing_guard
+    else:
+        asset_obj = state.asset_store.get_asset(asset_id)
+        guard = SessionGuardStateMachine(
+            session_id=session_id,
+            zone=zone,
+            operator=effective_operator,
+            asset_id=asset_id,
+            asset_name=asset_obj.name if asset_obj is not None else asset_id,
+            protocol=(
+                asset_obj.protocols[0]
+                if asset_obj is not None and asset_obj.protocols
+                else "SSH / Terminal"
+            ),
+            vendor_org=effective_operator,
+            read_only=bool(asset_obj.read_only) if asset_obj is not None else False,
+            active_extra_zones=extra_ot_zones,
+        )
+        state.active_session_guards[session_id] = guard
+    guard.record_activity(
+        "Opened interactive terminal session",
+        posture="Read-only" if guard.read_only else "Supervised",
+        severity="safe",
     )
-    state.active_session_guards[session_id] = guard
     closers = getattr(state, "active_session_closers", None)
 
     async def _close_terminal_session() -> None:
@@ -353,8 +372,40 @@ async def interactive_terminal_ws(
                 await websocket.close(code=4003)
                 break
 
+            if guard.phase == "STEP_UP_FREEZE":
+                hold_reason = guard.frozen_reason or "Paused safely by Facility Manager"
+                guard.record_activity(
+                    f"Held input while paused: {cmd[:60]}",
+                    posture="Input Locked",
+                    severity="warn",
+                )
+                hold_msg = (
+                    f"\r\n$ {cmd}\r\n"
+                    f"\x1b[1;33m[AIRLOCK PAUSED SAFELY] Input held: {hold_reason}. "
+                    "Controller connection kept alive.\x1b[0m\r\nairlock$ "
+                )
+                cast_frames.append((time.time() - start_ts, hold_msg))
+                await websocket.send_json(
+                    {
+                        "type": "frozen",
+                        "ansi": hold_msg,
+                        "risk_score": 0,
+                        "action": "STEP_UP",
+                        "guard_phase": guard.phase,
+                        "input_locked": True,
+                        "mitre_tactics": [],
+                        "reasons": [hold_reason],
+                    }
+                )
+                continue
+
             cmd_decision, cmd_rule = state.policy_store.evaluate_command_filters(cmd, zone=zone)
             if cmd_decision in {"deny", "require_approval"}:
+                guard.record_activity(
+                    f"Blocked by rule ({cmd_rule}): {cmd[:60]}",
+                    posture="Blocked",
+                    severity="warn",
+                )
                 label = "Blocked" if cmd_decision == "deny" else "Requires approval"
                 deny_msg = (
                     f"\r\n$ {cmd}\r\n\x1b[1;31m[COMMAND SAFETY] {label} by policy '{cmd_rule}'."
@@ -604,6 +655,11 @@ async def interactive_terminal_ws(
                     sentinel_action=action,
                 )
             )
+            guard.record_activity(
+                f"Ran command: {cmd[:64]}",
+                posture="Read-only" if guard.read_only else "Supervised",
+                severity="warn" if risk_score >= 40 else "safe",
+            )
             await websocket.send_json(
                 {
                     "type": "output",
@@ -618,7 +674,8 @@ async def interactive_terminal_ws(
     except WebSocketDisconnect:
         pass
     finally:
-        state.active_session_guards.pop(session_id, None)
+        if not reused_vendor_guard:
+            state.active_session_guards.pop(session_id, None)
         if isinstance(closers, dict):
             closers.pop(session_id, None)
         if ssh_proxy is not None:

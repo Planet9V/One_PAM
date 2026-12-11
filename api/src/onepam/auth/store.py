@@ -369,11 +369,29 @@ class AuthStore:
                     """
                 )
             if demo_seeds:
-                marker = await conn.fetchval(
-                    "SELECT 1 FROM pam_runtime_state WHERE key = $1", _DEMO_SEED_STATE_KEY
+                marker_raw = await conn.fetchval(
+                    "SELECT value_json FROM pam_runtime_state WHERE key = $1",
+                    _DEMO_SEED_STATE_KEY,
                 )
-                if marker is None:
-                    to_insert.extend(demo_seeds)
+                recorded_usernames: set[str] = set()
+                if marker_raw is not None:
+                    parsed_marker: dict[str, Any] = {}
+                    if isinstance(marker_raw, str):
+                        try:
+                            loaded = json.loads(marker_raw)
+                            if isinstance(loaded, dict):
+                                parsed_marker = loaded
+                        except ValueError:
+                            parsed_marker = {}
+                    elif isinstance(marker_raw, dict):
+                        parsed_marker = marker_raw
+                    raw_names = parsed_marker.get("usernames")
+                    if isinstance(raw_names, list):
+                        recorded_usernames = {str(u) for u in raw_names}
+                missing_demos = [
+                    d for d in demo_seeds if d.username not in recorded_usernames
+                ]
+                to_insert.extend(missing_demos)
             for user in to_insert:
                 await conn.execute(
                     """
@@ -402,10 +420,12 @@ class AuthStore:
                     """
                     INSERT INTO pam_runtime_state (key, value_json, updated_at)
                     VALUES ($1, $2::jsonb, now())
-                    ON CONFLICT (key) DO NOTHING
+                    ON CONFLICT (key) DO UPDATE SET
+                        value_json = EXCLUDED.value_json,
+                        updated_at = now()
                     """,
                     _DEMO_SEED_STATE_KEY,
-                    json.dumps({"usernames": [d.username for d in demo_seeds]}),
+                    json.dumps({"usernames": sorted(d.username for d in demo_seeds)}),
                 )
             if not seed_demo_users:
                 legacy = await conn.fetch(

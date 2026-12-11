@@ -162,6 +162,8 @@ def _serialize_live_glass_session(
         "frozen": guard.phase == "STEP_UP_FREEZE",
         "frozen_reason": guard.frozen_reason,
         "activity_ticker": list(guard.activity_ticker[-8:]),
+        "vendor_share_url": guard.vendor_share_url,
+        "vendor_pin": guard.vendor_pin,
     }
 
 
@@ -394,9 +396,15 @@ async def simulate_live_glass_session(
             detail="Live Glass demo simulation is disabled in strict production mode",
         )
     spec = _LIVE_GLASS_PRESETS[payload.preset]
-    sid = f"live-{payload.preset}-{uuid.uuid4().hex[:6]}"
     now = time.time()
     ttl = float(spec["ttl_seconds"])  # type: ignore[arg-type]
+    share = await state.single_use.issue_guest_share_async(
+        session_id=str(spec["asset_id"]),
+        host_username=principal.username,
+        vendor_email=str(spec["operator"]),
+        ttl_seconds=int(ttl),
+    )
+    sid = f"vendor-{share.share_id}"
     guard = SessionGuardStateMachine(
         session_id=sid,
         zone=str(spec["zone"]),
@@ -410,6 +418,8 @@ async def simulate_live_glass_session(
         ot_safe_mode=True,
         started_at_epoch=now,
         expires_at_epoch=now + ttl,
+        vendor_share_url=f"/share/{share.share_id}",
+        vendor_pin=share.verification_code,
     )
     for summary, posture in spec["activities"]:  # type: ignore[attr-defined]
         guard.record_activity(str(summary), posture=str(posture), severity="safe")

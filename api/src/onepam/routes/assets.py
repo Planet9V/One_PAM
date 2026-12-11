@@ -609,11 +609,22 @@ async def get_guest_share_status(
     if share is None:
         raise HTTPException(status_code=404, detail="Guest share link not found")
     asset = state.asset_store.get_asset(share.session_id)
+    guard = state.active_session_guards.get(f"vendor-{share_id}")
+    resolved_name = (
+        guard.asset_name
+        if guard is not None and guard.asset_name
+        else (asset.name if asset is not None else share.session_id)
+    )
+    resolved_zone = (
+        guard.zone
+        if guard is not None and guard.zone
+        else (asset.zone if asset is not None else "ot-scada")
+    )
     return {
         "share_id": share.share_id,
         "session_id": share.session_id,
-        "asset_name": asset.name if asset is not None else share.session_id,
-        "zone": asset.zone if asset is not None else "ot-scada",
+        "asset_name": resolved_name,
+        "zone": resolved_zone,
         "host_username": share.host_username,
         "vendor_email": share.vendor_email,
         "expires_at": share.expires_at,
@@ -655,35 +666,49 @@ async def join_guest_share(
     await state.login_limiter.reset(rate_key, client_ip)
 
     asset = state.asset_store.get_asset(joined.session_id)
-    target_zone = asset.zone if asset is not None else "ot-scada"
+    guard_sid = f"vendor-{joined.share_id}"
+    existing_guard = state.active_session_guards.get(guard_sid)
+    target_zone = (
+        existing_guard.zone
+        if existing_guard is not None and existing_guard.zone
+        else (asset.zone if asset is not None else "ot-scada")
+    )
     remaining_ttl = max(60, joined.expires_at - int(time.time()))
 
-    # Register the live vendor session inside Airlock Live Glass so Facility Managers
-    # can watch, soft-freeze, or extend it cleanly in real time.
-    guard_sid = f"vendor-{joined.share_id}"
-    resolved_protocol = (
-        asset.protocols[0] if asset is not None and asset.protocols else "HTTPS OT Proxy"
-    )
-    guard = SessionGuardStateMachine(
-        session_id=guard_sid,
-        zone=target_zone,
-        operator=joined.vendor_email,
-        asset_id=asset.id if asset is not None else joined.session_id,
-        asset_name=asset.name if asset is not None else joined.session_id,
-        protocol=resolved_protocol,
-        vendor_org=f"{joined.vendor_email} (Vendor Invite)",
-        ticket_ref="",
-        read_only=bool(asset.read_only) if asset is not None else False,
-        ot_safe_mode=True,
-        started_at_epoch=time.time(),
-        expires_at_epoch=float(joined.expires_at),
-    )
-    guard.record_activity(
-        "Vendor verified 6-digit PIN and entered supervised Airlock",
-        posture="Read-only" if guard.read_only else "Supervised",
-        severity="safe",
-    )
-    state.active_session_guards[guard_sid] = guard
+    # Register or preserve the live vendor session inside Airlock Live Glass so
+    # Facility Managers can watch, soft-freeze, or extend it cleanly in real time.
+    if existing_guard is not None:
+        guard = existing_guard
+        guard.record_activity(
+            "Vendor verified 6-digit PIN and opened supervised Airlock",
+            posture="Read-only" if guard.read_only else "Supervised",
+            severity="safe",
+        )
+    else:
+        resolved_protocol = (
+            asset.protocols[0] if asset is not None and asset.protocols else "HTTPS OT Proxy"
+        )
+        guard = SessionGuardStateMachine(
+            session_id=guard_sid,
+            zone=target_zone,
+            operator=joined.vendor_email,
+            asset_id=asset.id if asset is not None else joined.session_id,
+            asset_name=asset.name if asset is not None else joined.session_id,
+            protocol=resolved_protocol,
+            vendor_org=f"{joined.vendor_email} (Vendor Invite)",
+            ticket_ref="",
+            read_only=bool(asset.read_only) if asset is not None else False,
+            ot_safe_mode=True,
+            started_at_epoch=time.time(),
+            expires_at_epoch=float(joined.expires_at),
+            vendor_share_url=f"/share/{joined.share_id}",
+        )
+        guard.record_activity(
+            "Vendor verified 6-digit PIN and entered supervised Airlock",
+            posture="Read-only" if guard.read_only else "Supervised",
+            severity="safe",
+        )
+        state.active_session_guards[guard_sid] = guard
     state.koko_active_sessions[guard_sid] = {
         "operator": joined.vendor_email,
         "asset_id": guard.asset_id,
@@ -741,15 +766,30 @@ async def get_vendor_share_session(
     if effective_expires_at < int(time.time()):
         raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
     asset = state.asset_store.get_asset(share.session_id)
+    resolved_name = (
+        guard.asset_name
+        if guard is not None and guard.asset_name
+        else (asset.name if asset is not None else share.session_id)
+    )
+    resolved_zone = (
+        guard.zone
+        if guard is not None and guard.zone
+        else (asset.zone if asset is not None else "ot-scada")
+    )
+    resolved_protocols = (
+        asset.protocols
+        if asset is not None
+        else ([guard.protocol] if guard is not None and guard.protocol else ["SSH/SFTP"])
+    )
     return {
         "active": True,
         "share_id": share.share_id,
         "session_id": share.session_id,
         "guard_session_id": guard_sid,
         "asset_id": asset.id if asset is not None else share.session_id,
-        "asset_name": asset.name if asset is not None else share.session_id,
-        "zone": asset.zone if asset is not None else "ot-scada",
-        "protocols": asset.protocols if asset is not None else ["SSH/SFTP"],
+        "asset_name": resolved_name,
+        "zone": resolved_zone,
+        "protocols": resolved_protocols,
         "host_username": share.host_username,
         "vendor_email": share.vendor_email,
         "expires_at": effective_expires_at,

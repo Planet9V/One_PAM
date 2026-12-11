@@ -91,6 +91,8 @@ class SessionGuardStateMachine:
     expires_at_epoch: float = field(default_factory=lambda: time.time() + 1800.0)
     window_extensions: int = 0
     activity_ticker: list[dict[str, str]] = field(default_factory=list)
+    vendor_share_url: str = ""
+    vendor_pin: str = ""
 
     def __post_init__(self) -> None:
         if self.ot_safe_mode is None:

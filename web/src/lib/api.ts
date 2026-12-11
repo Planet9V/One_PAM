@@ -1650,6 +1650,8 @@ export interface ActiveSessionGuardItem {
   frozen: boolean;
   frozen_reason?: string;
   activity_ticker?: LiveGlassActivityEntry[];
+  vendor_share_url?: string;
+  vendor_pin?: string;
 }
 
 export type LiveGlassDemoPreset = "water_clearwell" | "substation_hmi" | "metro_rail";

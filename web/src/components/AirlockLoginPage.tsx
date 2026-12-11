@@ -481,8 +481,13 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          ["elena", "OTLead!2026", "Elena — OT Lead (Approver)"],
-                          ["admin", "AirlockAdmin!2026", "System Admin"],
+                          ["elena", "OTLead!2026", "Elena · Facility Manager"],
+                          ["marcus", "OTLead!2026", "Marcus · Controls Engineer"],
+                          ["dana", "OTLead!2026", "Dana · Ticket Dispatcher"],
+                          ["sam", "OTLead!2026", "Sam · Tech Support"],
+                          ["claire", "OTLead!2026", "Claire · General Manager"],
+                          ["casey", "OTLead!2026", "Casey · Auditor"],
+                          ["admin", "AirlockAdmin!2026", "Admin · IT Security"],
                         ] as const
                       ).map(([u, p, label]) => (
                         <Button

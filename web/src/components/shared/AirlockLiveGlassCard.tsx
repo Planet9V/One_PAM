@@ -6,6 +6,7 @@ import {
   Activity,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Lock,
   Pause,
   Play,
@@ -434,12 +435,27 @@ export function AirlockLiveGlassCard({
                         </Button>
                       </div>
 
-                      <Button asChild size="sm" variant="ghost">
-                        <Link href="/approvals" className="text-xs text-muted hover:text-primary">
-                          <Lock className="mr-1 size-3" />
-                          Full Controls
-                        </Link>
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {session.vendor_share_url && (
+                          <Button asChild size="sm" variant="outline">
+                            <a
+                              href={session.vendor_share_url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <ExternalLink className="size-3.5" data-icon="inline-start" />
+                              Open Vendor Screen
+                              {session.vendor_pin ? ` (${session.vendor_pin})` : ""}
+                            </a>
+                          </Button>
+                        )}
+                        <Button asChild size="sm" variant="ghost">
+                          <Link href="/approvals" className="text-xs text-muted hover:text-primary">
+                            <Lock className="mr-1 size-3" />
+                            Full Controls
+                          </Link>
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
