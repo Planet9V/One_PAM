@@ -23,9 +23,15 @@ const EDITION_SLUGS: readonly CommercialVerticalSlug[] = [
   "water-utility",
 ];
 
+const SECTOR_LABELS: Record<CommercialVerticalSlug, string> = {
+  "electric-coop": "Electric Cooperatives",
+  "critical-manufacturing": "Critical Manufacturing",
+  "water-utility": "Municipal Water",
+};
+
 /**
- * Commercial Solutions Hub (`airlock.eigenia.nl`):
- * 1) Concept A Nocturnal Cinema Hero + Live Glass
+ * Unified Obsidian Commercial Solutions Hub:
+ * 1) Nocturnal Cinema Hero + Live Glass
  * 2) Swiss Engineering Diagrams (PAM + Eigenia OneWay Data Diode)
  * 3) Real Full-Facility Eigenia Cyber Digital Twin (CDT) 3D Embed
  * 4) Soft-Exit vs Blind Kill + Product Demo Clips + Editorial Vignettes
@@ -56,7 +62,7 @@ export function SolutionsHubView() {
   ] as const;
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] text-[#181614]">
+    <div className="min-h-screen bg-[#07080A] text-[#F4F5F7]">
       {/* Act 1: Nocturnal Cinema Hero + Interactive Live Glass */}
       <CommercialCinemaHero
         profile={story}
@@ -66,7 +72,7 @@ export function SolutionsHubView() {
         onPilotCta={() => scrollToSection("sectors")}
       />
 
-      {/* Act 2: Swiss Engineering Diagrams — PAM + Eigenia OneWay Data Diode */}
+      {/* Act 2: Engineering Diagrams — PAM + Eigenia OneWay Data Diode */}
       <EngineeringDiodePamDiagram />
 
       {/* Act 3: Real Full-Facility Eigenia Cyber Digital Twin (CDT) 3D Embed */}
@@ -85,18 +91,18 @@ export function SolutionsHubView() {
       {/* Act 5: Focused Industry Packs (Grid, Factory, Water + Transit) */}
       <section
         id="sectors"
-        className="border-b border-[#e4ddd2] bg-[#f2ede4] py-20 text-[#181614]"
+        className="border-b border-white/[0.08] bg-[#07080A] py-24 text-[#F4F5F7]"
       >
-        <div className="mx-auto max-w-6xl px-6">
+        <div className="mx-auto max-w-7xl px-6">
           <div className="max-w-2xl">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c64405]">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
               MODULAR VERTICAL EDITIONS · SMALLER ATTACK SURFACE
             </p>
-            <h2 className="mt-2 font-serif text-4xl font-normal leading-[1.06] tracking-tight text-[#141210] sm:text-5xl">
+            <h2 className="mt-2 font-display text-3xl font-bold leading-[1.08] tracking-[-0.025em] text-[#F4F5F7] sm:text-5xl">
               Built strictly for your{" "}
-              <span className="not-italic text-[#c64405]">operational stack.</span>
+              <span className="not-italic text-[#F06418]">operational stack.</span>
             </h2>
-            <p className="mt-3 text-base leading-relaxed text-[#524d47]">
+            <p className="mt-3 text-base leading-relaxed text-[#A1A7B3]">
               Each industry edition removes features your operators never touch—keeping the UI calm,
               attack surface minimal, and software license permanently $0 under MPL-2.0.
             </p>
@@ -109,42 +115,43 @@ export function SolutionsHubView() {
               return (
                 <article
                   key={slug}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-[#e4ddd2] bg-white shadow-[0_10px_30px_-10px_rgba(24,24,27,0.06)] transition hover:-translate-y-1"
+                  className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141A] transition-colors duration-200 hover:border-[#F06418]/50"
                 >
-                  <div className="relative aspect-[16/10] overflow-hidden bg-[#141210]">
+                  <div className="relative aspect-[16/10] overflow-hidden bg-[#0A0C10]">
                     <img
                       src={ed.heroImageSrc}
                       alt={ed.heroImageAlt}
-                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      className="h-full w-full object-cover"
                     />
-                    <span className="absolute left-3.5 top-3.5 rounded-full bg-black/70 px-3 py-1 font-mono text-[10px] font-medium text-white backdrop-blur-md">
-                      {ed.domainHost}
+                    <span className="absolute left-3.5 top-3.5 rounded-full border border-white/15 bg-[#07080A]/80 px-3 py-1 font-mono text-[10px] font-medium text-[#F4F5F7] backdrop-blur-md">
+                      {SECTOR_LABELS[slug]}
                     </span>
                   </div>
                   <div className="flex flex-1 flex-col justify-between p-6">
                     <div>
-                      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F06418]">
                         {ed.benchmark.installBenchmark} INSTALL · {ed.benchmark.supportBenchmark}
                       </p>
-                      <h3 className="mt-2 font-serif text-2xl font-normal text-[#141210]">
+                      <h3 className="mt-2 font-display text-2xl font-bold tracking-[-0.02em] text-[#F4F5F7]">
                         {ed.brandTitle}
                       </h3>
-                      <p className="mt-2 text-xs font-medium text-[#141210]">
+                      <p className="mt-2 text-xs font-medium text-[#F4F5F7]">
                         {ed.benchmark.sizingLabel}
                       </p>
-                      <p className="mt-2 text-xs leading-relaxed text-[#524d47]">
+                      <p className="mt-2 text-xs leading-relaxed text-[#A1A7B3]">
                         {ed.benchmark.scopeSummary}
                       </p>
                       {live && (
-                        <p className="mt-3 font-mono text-[11px] text-[#524d47]">
-                          {live.asset_count} lab assets · {live.compliance_frameworks.slice(0, 2).join(" · ")}
+                        <p className="mt-3 font-mono text-[11px] text-[#737A87]">
+                          {live.asset_count} lab assets ·{" "}
+                          {live.compliance_frameworks.slice(0, 2).join(" · ")}
                         </p>
                       )}
                     </div>
-                    <div className="mt-6 border-t border-[#e4ddd2] pt-4">
+                    <div className="mt-6 border-t border-white/[0.08] pt-4">
                       <Link
                         href={`/solutions/${slug}`}
-                        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#c64405] hover:underline"
+                        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#F06418] transition-colors hover:underline cursor-pointer"
                       >
                         Open {ed.brandTitle.replace("Eigenia Airlock ", "")} Edition
                         <ArrowRight className="size-4" />
@@ -156,11 +163,11 @@ export function SolutionsHubView() {
             })}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#e4ddd2] bg-white px-6 py-4 text-xs text-[#524d47]">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#11141A] px-6 py-4 text-xs text-[#A1A7B3]">
             <div className="flex items-center gap-2.5">
-              <TrainFront className="size-4 shrink-0 text-[#c64405]" />
+              <TrainFront className="size-4 shrink-0 text-[#F06418]" />
               <span>
-                <strong className="font-semibold text-[#141210]">
+                <strong className="font-semibold text-[#F4F5F7]">
                   Rail &amp; Transit Pack also available:
                 </strong>{" "}
                 PTZ signaling, wayside CTC, fare gates &amp; fleet depots on the same zero-bloat
@@ -169,7 +176,7 @@ export function SolutionsHubView() {
             </div>
             <Link
               href="/solutions/electric-coop#pilot-section"
-              className="font-semibold text-[#c64405] hover:underline"
+              className="font-semibold text-[#F06418] hover:underline cursor-pointer"
             >
               Request Transit Scoping →
             </Link>
@@ -179,9 +186,9 @@ export function SolutionsHubView() {
 
       {/* Sovereign Economics, 5 Deployments, All Sector Benchmarks & Escape Calculator */}
       <SovereignEconomicsPaper benchmark={story.benchmark} showAllSectors />
-      <section className="border-b border-[#e4ddd2] bg-[#f2ede4] pb-20">
-        <div className="mx-auto max-w-6xl px-6">
-          <PamEscapeCalculator surface="paper" />
+      <section className="border-b border-white/[0.08] bg-[#0C0E12] pb-24">
+        <div className="mx-auto max-w-7xl px-6">
+          <PamEscapeCalculator surface="dark" />
         </div>
       </section>
 

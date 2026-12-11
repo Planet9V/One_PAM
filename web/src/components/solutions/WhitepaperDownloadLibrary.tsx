@@ -28,8 +28,8 @@ const FAQS: ReadonlyArray<{ q: string; a: string }> = [
 ];
 
 /**
- * Warm gallery paper executive kit ("What can you take to your team?") hosting v2.6 PDFs,
- * Jim McKenney research whitepapers, Data Diode + PAM brief, and clean FAQ accordion.
+ * Unified obsidian executive briefing kit ("What can you take to your team?") hosting
+ * v2.6 PDFs, Jim McKenney research whitepapers, Data Diode + PAM brief, and FAQ accordion.
  */
 export function WhitepaperDownloadLibrary() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -37,17 +37,17 @@ export function WhitepaperDownloadLibrary() {
   return (
     <section
       id="downloads"
-      className="border-b border-[#e4ddd2] bg-[#faf8f5] py-20 text-[#181614]"
+      className="border-b border-white/[0.08] bg-[#07080A] py-24 text-[#F4F5F7]"
     >
-      <div className="mx-auto max-w-6xl space-y-16 px-6">
+      <div className="mx-auto max-w-7xl space-y-16 px-6">
         <div>
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c64405]">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
             EXECUTIVE BRIEFING &amp; RESEARCH LIBRARY
           </p>
-          <h2 className="mt-2 font-serif text-4xl font-normal leading-tight text-[#141210]">
+          <h2 className="mt-2 font-display text-3xl font-bold leading-tight tracking-[-0.025em] text-[#F4F5F7] sm:text-5xl">
             What can you take to your team?
           </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#524d47]">
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#A1A7B3]">
             Bring your CFO, CISO, and Controls Director the exact engineering sheets, v2.6 technical
             specification, and independent total-cost research.
           </p>
@@ -59,21 +59,21 @@ export function WhitepaperDownloadLibrary() {
                 href={doc.href}
                 target="_blank"
                 rel="noreferrer"
-                className="group flex flex-col justify-between rounded-2xl border border-[#e4ddd2] bg-white p-5 transition hover:-translate-y-0.5 hover:border-[#c64405] hover:shadow-md"
+                className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#11141A] p-5 transition-colors duration-200 hover:border-[#F06418]/50 hover:bg-[#151922] cursor-pointer"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#c64405]">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F06418]">
                       {doc.category}
                     </span>
-                    <FileText className="size-4 shrink-0 text-[#78726a] group-hover:text-[#c64405]" />
+                    <FileText className="size-4 shrink-0 text-[#737A87] transition-colors group-hover:text-[#F06418]" />
                   </div>
-                  <h3 className="mt-2.5 text-sm font-bold leading-snug text-[#141210]">
+                  <h3 className="mt-2.5 font-display text-base font-semibold leading-snug text-[#F4F5F7]">
                     {doc.title}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#524d47]">{doc.subtitle}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#A1A7B3]">{doc.subtitle}</p>
                 </div>
-                <div className="mt-4 flex items-center gap-1.5 border-t border-[#ece7de] pt-3 font-mono text-[11px] font-semibold text-[#c64405]">
+                <div className="mt-4 flex items-center gap-1.5 border-t border-white/[0.08] pt-3 font-mono text-[11px] font-semibold text-[#F06418]">
                   {doc.external ? (
                     <ExternalLink className="size-3.5" />
                   ) : (
@@ -88,13 +88,13 @@ export function WhitepaperDownloadLibrary() {
 
         {/* Clean FAQ Accordion */}
         <div>
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c64405]">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
             QUESTIONS BUYERS ASK
           </p>
-          <h3 className="mt-2 font-serif text-3xl text-[#141210]">
+          <h3 className="mt-2 font-display text-3xl font-bold tracking-[-0.02em] text-[#F4F5F7]">
             What else do you need to know?
           </h3>
-          <div className="mt-6 divide-y divide-[#e4ddd2] rounded-2xl border border-[#e4ddd2] bg-white">
+          <div className="mt-6 divide-y divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#11141A]">
             {FAQS.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
@@ -102,17 +102,17 @@ export function WhitepaperDownloadLibrary() {
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-[#141210] transition hover:text-[#c64405]"
+                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-[#F4F5F7] transition-colors duration-200 hover:text-[#F06418] cursor-pointer"
                   >
                     <span>{item.q}</span>
                     <ChevronDown
                       className={`size-4 shrink-0 transition-transform ${
-                        isOpen ? "rotate-180 text-[#c64405]" : "text-[#78726a]"
+                        isOpen ? "rotate-180 text-[#F06418]" : "text-[#737A87]"
                       }`}
                     />
                   </button>
                   {isOpen ? (
-                    <p className="px-6 pb-5 text-xs leading-relaxed text-[#524d47]">{item.a}</p>
+                    <p className="px-6 pb-5 text-xs leading-relaxed text-[#A1A7B3]">{item.a}</p>
                   ) : null}
                 </div>
               );

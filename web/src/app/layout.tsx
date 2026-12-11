@@ -29,6 +29,13 @@ const monoFont = localFont({
   display: "swap",
 });
 
+const displayFont = localFont({
+  src: "./fonts/space-grotesk-latin.woff2",
+  weight: "400 700",
+  variable: "--font-display",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Eigenia Airlock — Critical Infrastructure PAM",
   description:
@@ -39,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`dark ${serifFont.variable} ${sansFont.variable} ${monoFont.variable}`}
+      className={`dark ${serifFont.variable} ${sansFont.variable} ${monoFont.variable} ${displayFont.variable}`}
       suppressHydrationWarning
     >
       <body className="font-sans antialiased">

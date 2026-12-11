@@ -2,9 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ArrowRight, Calculator, LockOpen, ShieldCheck, TrendingDown } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -27,6 +25,10 @@ interface PamEscapeCalculatorProps {
   surface?: "dark" | "paper";
 }
 
+/**
+ * Interactive 5-year TCO escape calculator comparing Eigenia Airlock MPL-2.0 service
+ * economics against PANW-CyberArk, BeyondTrust, Teleport, and Delinea ELAs.
+ */
 export function PamEscapeCalculator({
   onAttachToPilot,
   surface = "dark",
@@ -55,48 +57,63 @@ export function PamEscapeCalculator({
     onAttachToPilot(summary, calc);
   }
 
-  const innerContent = (
-    <>
-      <div className={isPaper ? "flex flex-col gap-2 border-b border-[#ece7de] pb-5" : "flex flex-col gap-1.5 border-b border-hairline pb-4"}>
+  return (
+    <div
+      className={
+        isPaper
+          ? "rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-sm sm:p-8"
+          : "rounded-2xl border border-white/[0.08] bg-[#11141A] p-6 text-[#F4F5F7] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)] sm:p-8"
+      }
+    >
+      <div
+        className={
+          isPaper
+            ? "flex flex-col gap-2 border-b border-zinc-200 pb-5"
+            : "flex flex-col gap-2 border-b border-white/[0.08] pb-5"
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {isPaper ? (
-            <>
-              <span className="inline-flex items-center rounded-full border border-[#fecaca] bg-[#fef2f2] px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#b91c1c]">
-                FEB 11, 2026 MARKET SHIFT · PANW + CYBERARK ($25B)
-              </span>
-              <span className="inline-flex items-center rounded-full border border-[#fed7aa] bg-[#fff7ed] px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#c64405]">
-                MPL-2.0 · 100% OPEN CODE
-              </span>
-            </>
-          ) : (
-            <>
-              <Badge variant="danger">FEB 11, 2026 MARKET SHIFT · PANW + CYBERARK ($25B)</Badge>
-              <Badge variant="accent">MPL-2.0 · 100% OPEN CODE</Badge>
-            </>
-          )}
+          <span
+            className={
+              isPaper
+                ? "inline-flex items-center rounded-full border border-red-200 bg-red-50 px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-red-700"
+                : "inline-flex items-center rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-red-400"
+            }
+          >
+            FEB 11, 2026 MARKET SHIFT · PANW + CYBERARK ($25B)
+          </span>
+          <span
+            className={
+              isPaper
+                ? "inline-flex items-center rounded-full border border-orange-200 bg-orange-50 px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#C64405]"
+                : "inline-flex items-center rounded-full border border-[#F06418]/35 bg-[#E05A10]/15 px-3 py-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#F06418]"
+            }
+          >
+            MPL-2.0 · 100% OPEN CODE
+          </span>
         </div>
         <h3
-          className={`flex items-center gap-2 pt-1 ${
-            isPaper ? "font-serif text-2xl font-normal text-[#141210] sm:text-3xl" : "text-lg font-semibold tracking-tight text-primary"
+          className={`flex items-center gap-2.5 pt-1 font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl ${
+            isPaper ? "text-zinc-900" : "text-[#F4F5F7]"
           }`}
         >
-          <Calculator className={`size-5 ${isPaper ? "text-[#c64405]" : "text-dutchOrange"}`} />
+          <Calculator className="size-5 shrink-0 text-[#F06418]" />
           Escape the $25B Legacy PAM Consolidation Tax — 5-Year Calculator
         </h3>
-        <p className={`text-xs leading-relaxed ${isPaper ? "text-[#524d47]" : "text-secondary"}`}>
+        <p className={`text-xs leading-relaxed ${isPaper ? "text-zinc-600" : "text-[#A1A7B3]"}`}>
           Palo Alto Networks closed its $25B acquisition of CyberArk in February 2026. Megacaps buy
           to push multi-product ELAs, forced cloud lock-in, and 7–12% annual uplifts. Model your
           exact 5-year savings against transparent MPL-2.0 sovereignty below.
         </p>
       </div>
 
-      <CardContent className="grid gap-6 px-0 pb-0 pt-5 lg:grid-cols-12">
+      <div className="grid min-w-0 gap-6 pt-6 lg:grid-cols-12">
         {/* Controls */}
-        <div className="space-y-4 lg:col-span-5">
+        <div className="min-w-0 space-y-4 lg:col-span-5">
           <Field>
             <FieldLabel
               htmlFor="calc-vendor"
-              className={isPaper ? "text-[#141210]" : undefined}
+              className={isPaper ? "text-zinc-900" : "text-[#E5E7EB]"}
             >
               Current / Quoted Legacy PAM Vendor
             </FieldLabel>
@@ -106,8 +123,8 @@ export function PamEscapeCalculator({
               onChange={(e) => setVendorId(e.target.value as IncumbentVendorId)}
               className={
                 isPaper
-                  ? "h-9 w-full rounded-md border border-[#d8d1c6] bg-[#faf8f5] px-3 text-xs text-[#141210]"
-                  : "h-9 w-full rounded-md border border-hairline bg-canvas px-3 text-xs text-primary"
+                  ? "h-10 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 text-xs text-zinc-900 cursor-pointer"
+                  : "h-10 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[#0A0C10] px-3 text-xs text-[#F4F5F7] focus:border-[#F06418] cursor-pointer"
               }
             >
               {Object.values(INCUMBENT_PROFILES).map((p) => (
@@ -121,7 +138,7 @@ export function PamEscapeCalculator({
           <Field>
             <FieldLabel
               htmlFor="calc-operators"
-              className={isPaper ? "text-[#141210]" : undefined}
+              className={isPaper ? "text-zinc-900" : "text-[#E5E7EB]"}
             >
               Privileged Engineers &amp; Vendors ({calc.operators})
             </FieldLabel>
@@ -134,7 +151,7 @@ export function PamEscapeCalculator({
                 step={5}
                 value={operators}
                 onChange={(e) => setOperators(Number(e.target.value))}
-                className="flex-1 accent-dutchOrange"
+                className="min-w-0 flex-1 accent-[#F06418] cursor-pointer"
               />
               <Input
                 id="calc-operators"
@@ -145,8 +162,8 @@ export function PamEscapeCalculator({
                 onChange={(e) => setOperators(Number(e.target.value) || 10)}
                 className={
                   isPaper
-                    ? "w-20 border-[#d8d1c6] bg-[#faf8f5] font-mono text-[#141210]"
-                    : "w-20 font-mono"
+                    ? "w-20 border-zinc-300 bg-white font-mono text-zinc-900"
+                    : "w-20 border-white/[0.12] bg-[#0A0C10] font-mono text-[#F4F5F7] focus:border-[#F06418]"
                 }
               />
             </div>
@@ -155,7 +172,7 @@ export function PamEscapeCalculator({
           <Field>
             <FieldLabel
               htmlFor="calc-assets"
-              className={isPaper ? "text-[#141210]" : undefined}
+              className={isPaper ? "text-zinc-900" : "text-[#E5E7EB]"}
             >
               Critical OT / IT Assets ({calc.assets})
             </FieldLabel>
@@ -168,7 +185,7 @@ export function PamEscapeCalculator({
                 step={25}
                 value={assets}
                 onChange={(e) => setAssets(Number(e.target.value))}
-                className="flex-1 accent-dutchOrange"
+                className="min-w-0 flex-1 accent-[#F06418] cursor-pointer"
               />
               <Input
                 id="calc-assets"
@@ -179,8 +196,8 @@ export function PamEscapeCalculator({
                 onChange={(e) => setAssets(Number(e.target.value) || 25)}
                 className={
                   isPaper
-                    ? "w-20 border-[#d8d1c6] bg-[#faf8f5] font-mono text-[#141210]"
-                    : "w-20 font-mono"
+                    ? "w-20 border-zinc-300 bg-white font-mono text-zinc-900"
+                    : "w-20 border-white/[0.12] bg-[#0A0C10] font-mono text-[#F4F5F7] focus:border-[#F06418]"
                 }
               />
             </div>
@@ -189,14 +206,14 @@ export function PamEscapeCalculator({
           <div
             className={
               isPaper
-                ? "rounded border border-[#e4ddd2] bg-[#faf8f5] p-3 text-xs"
-                : "rounded border border-hairline bg-subtle p-3 text-xs"
+                ? "rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs"
+                : "rounded-xl border border-white/[0.08] bg-[#0A0C10] p-3.5 text-xs"
             }
           >
-            <p className={isPaper ? "font-semibold text-[#141210]" : "font-semibold text-primary"}>
+            <p className={isPaper ? "font-semibold text-zinc-900" : "font-semibold text-[#F4F5F7]"}>
               Why {calc.vendor.label} Inflates ({calc.vendor.annualUpliftPct}/yr uplift):
             </p>
-            <p className={isPaper ? "mt-1 text-[#524d47]" : "mt-1 text-muted"}>
+            <p className={isPaper ? "mt-1 text-zinc-600" : "mt-1 text-[#A1A7B3]"}>
               {calc.vendor.lockInDriver}
             </p>
           </div>
@@ -206,77 +223,71 @@ export function PamEscapeCalculator({
         <div
           className={
             isPaper
-              ? "flex flex-col justify-between gap-4 rounded-lg border border-[#e4ddd2] bg-[#faf8f5] p-4 lg:col-span-7"
-              : "flex flex-col justify-between gap-4 rounded-lg border border-hairline bg-canvas p-4 lg:col-span-7"
+              ? "flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-5 lg:col-span-7"
+              : "flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0A0C10] p-5 lg:col-span-7"
           }
         >
           <div className="grid gap-3 sm:grid-cols-3">
             <div
               className={
                 isPaper
-                  ? "rounded border border-[#e4ddd2] bg-white p-3"
-                  : "rounded border border-hairline bg-surface p-3"
+                  ? "rounded-xl border border-zinc-200 bg-white p-3.5"
+                  : "rounded-xl border border-white/[0.08] bg-[#11141A] p-3.5"
               }
             >
-              <span className={isPaper ? "text-[11px] text-[#524d47]" : "text-[11px] text-muted"}>
+              <span className={isPaper ? "text-[11px] text-zinc-600" : "text-[11px] text-[#A1A7B3]"}>
                 5-Yr Capital Freed
               </span>
-              <p
-                className={
-                  isPaper
-                    ? "mt-1 font-mono text-xl font-bold text-[#c64405]"
-                    : "mt-1 font-mono text-xl font-bold text-dutchOrange"
-                }
-              >
+              <p className="mt-1 font-mono text-xl font-bold text-[#F06418]">
                 {formatUsd(calc.fiveYearSavingsUsd)}
               </p>
-              <span className={isPaper ? "text-[11px] text-[#177245]" : "text-[11px] text-emerald-500"}>
+              <span className={isPaper ? "text-[11px] text-emerald-700" : "text-[11px] text-emerald-400"}>
                 -{calc.savingsPct}% vs incumbent
               </span>
             </div>
             <div
               className={
                 isPaper
-                  ? "rounded border border-[#e4ddd2] bg-white p-3"
-                  : "rounded border border-hairline bg-surface p-3"
+                  ? "rounded-xl border border-zinc-200 bg-white p-3.5"
+                  : "rounded-xl border border-white/[0.08] bg-[#11141A] p-3.5"
               }
             >
-              <span className={isPaper ? "text-[11px] text-[#524d47]" : "text-[11px] text-muted"}>
+              <span className={isPaper ? "text-[11px] text-zinc-600" : "text-[11px] text-[#A1A7B3]"}>
                 Cost Multiplier (Complexity)
               </span>
               <p
                 className={
                   isPaper
-                    ? "mt-1 font-mono text-lg font-bold text-[#141210]"
-                    : "mt-1 font-mono text-lg font-bold text-primary"
+                    ? "mt-1 font-mono text-lg font-bold text-zinc-900"
+                    : "mt-1 font-mono text-lg font-bold text-[#F4F5F7]"
                 }
               >
                 {calc.incumbentIdiotIndex}x → {calc.airlockIdiotIndex}x
               </p>
-              <span className={isPaper ? "text-[11px] text-[#524d47]" : "text-[11px] text-muted"}>
+              <span className={isPaper ? "text-[11px] text-zinc-500" : "text-[11px] text-[#737A87]"}>
                 vs. {formatUsd(calc.commodityFloorUsd)} commodity baseline
               </span>
             </div>
             <div
               className={
                 isPaper
-                  ? "rounded border border-[#e4ddd2] bg-white p-3"
-                  : "rounded border border-hairline bg-surface p-3"
+                  ? "rounded-xl border border-zinc-200 bg-white p-3.5"
+                  : "rounded-xl border border-white/[0.08] bg-[#11141A] p-3.5"
               }
             >
-              <span className={isPaper ? "text-[11px] text-[#524d47]" : "text-[11px] text-muted"}>
+              <span className={isPaper ? "text-[11px] text-zinc-600" : "text-[11px] text-[#A1A7B3]"}>
                 Onboarding Speed
               </span>
               <p
                 className={
                   isPaper
-                    ? "mt-1 font-mono text-lg font-bold text-[#141210]"
-                    : "mt-1 font-mono text-lg font-bold text-primary"
+                    ? "mt-1 font-mono text-lg font-bold text-zinc-900"
+                    : "mt-1 font-mono text-lg font-bold text-[#F4F5F7]"
                 }
               >
                 90 sec
               </p>
-              <span className={isPaper ? "text-[11px] text-[#524d47]" : "text-[11px] text-muted"}>
+              <span className={isPaper ? "text-[11px] text-zinc-500" : "text-[11px] text-[#737A87]"}>
                 Right-Click AI + 6-Gate Proof
               </span>
             </div>
@@ -286,44 +297,44 @@ export function PamEscapeCalculator({
           <div className="space-y-3 text-xs">
             <div>
               <div className="mb-1 flex justify-between font-medium">
-                <span className={isPaper ? "text-[#524d47]" : "text-secondary"}>
+                <span className={isPaper ? "text-zinc-600" : "text-[#A1A7B3]"}>
                   {calc.vendor.label} (5-Yr Loaded TCO)
                 </span>
-                <span className={isPaper ? "font-mono font-bold text-[#b91c1c]" : "font-mono font-bold text-danger"}>
+                <span className={isPaper ? "font-mono font-bold text-red-700" : "font-mono font-bold text-red-400"}>
                   {formatUsd(calc.incumbentFiveYearUsd)}
                 </span>
               </div>
               <div
                 className={
                   isPaper
-                    ? "h-3 w-full overflow-hidden rounded bg-[#e4ddd2]"
-                    : "h-3 w-full overflow-hidden rounded bg-subtle"
+                    ? "h-3 w-full overflow-hidden rounded bg-zinc-200"
+                    : "h-3 w-full overflow-hidden rounded bg-white/[0.08]"
                 }
               >
-                <div className={isPaper ? "h-full w-full rounded bg-[#dc2626]" : "h-full w-full rounded bg-danger/80"} />
+                <div className={isPaper ? "h-full w-full rounded bg-red-600" : "h-full w-full rounded bg-red-500"} />
               </div>
             </div>
 
             <div>
               <div className="mb-1 flex justify-between font-medium">
-                <span className={isPaper ? "flex items-center gap-1.5 text-[#141210]" : "flex items-center gap-1.5 text-primary"}>
-                  <ShieldCheck className={isPaper ? "size-3.5 text-[#c64405]" : "size-3.5 text-dutchOrange"} />
+                <span className={isPaper ? "flex items-center gap-1.5 text-zinc-900" : "flex items-center gap-1.5 text-[#F4F5F7]"}>
+                  <ShieldCheck className="size-3.5 text-[#F06418]" />
                   Eigenia Airlock v2.6 (Partner SLA + 0.10 FTE)
                 </span>
-                <span className={isPaper ? "font-mono font-bold text-[#177245]" : "font-mono font-bold text-emerald-500"}>
+                <span className={isPaper ? "font-mono font-bold text-emerald-700" : "font-mono font-bold text-emerald-400"}>
                   {formatUsd(calc.airlockFiveYearUsd)}
                 </span>
               </div>
               <div
                 className={
                   isPaper
-                    ? "h-3 w-full overflow-hidden rounded bg-[#e4ddd2]"
-                    : "h-3 w-full overflow-hidden rounded bg-subtle"
+                    ? "h-3 w-full overflow-hidden rounded bg-zinc-200"
+                    : "h-3 w-full overflow-hidden rounded bg-white/[0.08]"
                 }
               >
                 <div
                   style={{ width: `${airlockWidthPct}%` }}
-                  className={isPaper ? "h-full rounded bg-[#c64405]" : "h-full rounded bg-dutchOrange"}
+                  className="h-full rounded bg-[#F06418]"
                 />
               </div>
             </div>
@@ -332,16 +343,21 @@ export function PamEscapeCalculator({
           <div
             className={
               isPaper
-                ? "flex flex-wrap items-center justify-between gap-2 border-t border-[#e4ddd2] pt-3 text-xs"
-                : "flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-xs"
+                ? "flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-3 text-xs"
+                : "flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 text-xs"
             }
           >
-            <div className={isPaper ? "flex items-center gap-2 text-[#524d47]" : "flex items-center gap-2 text-muted"}>
-              <LockOpen className={isPaper ? "size-3.5 text-[#c64405]" : "size-3.5 text-dutchOrange"} />
+            <div className={isPaper ? "flex items-center gap-2 text-zinc-600" : "flex items-center gap-2 text-[#A1A7B3]"}>
+              <LockOpen className="size-3.5 text-[#F06418]" />
               <span>Full MPL-2.0 code · CycloneDX SBOM · Proactive AI dependency updates</span>
             </div>
             {onAttachToPilot && (
-              <Button type="button" size="sm" onClick={handleAttach}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleAttach}
+                className="rounded-full bg-[#E05A10] px-5 font-semibold text-white hover:bg-[#F06418] cursor-pointer"
+              >
                 <TrendingDown className="size-3.5" data-icon="inline-start" />
                 Attach Savings to 30-Day Shadow Pilot
                 <ArrowRight className="size-3.5" data-icon="inline-end" />
@@ -349,17 +365,7 @@ export function PamEscapeCalculator({
             )}
           </div>
         </div>
-      </CardContent>
-    </>
-  );
-
-  if (isPaper) {
-    return (
-      <div className="rounded-2xl border border-[#e4ddd2] bg-white p-6 text-[#181614] shadow-[0_10px_30px_-10px_rgba(24,24,27,0.06)] sm:p-8">
-        {innerContent}
       </div>
-    );
-  }
-
-  return <Card className="border-2 border-dutchOrange/40 bg-surface">{innerContent}</Card>;
+    </div>
+  );
 }

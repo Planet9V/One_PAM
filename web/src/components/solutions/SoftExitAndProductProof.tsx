@@ -45,7 +45,7 @@ const SOFT_EXIT_STAGES: ReadonlyArray<{
 
 /**
  * Interactive Blind-Kill vs. Airlock 5-stage Soft-Exit walkthrough paired with real
- * captured Airlock sandbox videos and two unique sector editorial vignettes.
+ * captured Airlock sandbox videos and two unique sector editorial vignettes on obsidian cards.
  */
 export function SoftExitAndProductProof({
   vignettesEyebrow,
@@ -62,35 +62,35 @@ export function SoftExitAndProductProof({
 
   return (
     <section
-      id="soft-exit"
-      className="border-b border-[#e4ddd2] bg-[#faf8f5] py-20 text-[#181614]"
+      id="proof"
+      className="border-b border-white/[0.08] bg-[#0C0E12] py-24 text-[#F4F5F7]"
     >
-      <div className="mx-auto max-w-6xl space-y-20 px-6">
+      <div className="mx-auto max-w-7xl space-y-20 px-6">
         {/* Part 1: Playable Blind-Kill vs. Airlock Soft-Exit */}
         <div>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c64405]">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
                 SEE IT WORK · PHYSICAL SAFETY FIRST
               </p>
-              <h2 className="mt-2 font-serif text-4xl font-normal leading-[1.06] tracking-tight text-[#141210] sm:text-5xl">
+              <h2 className="mt-2 font-display text-3xl font-bold leading-[1.08] tracking-[-0.025em] text-[#F4F5F7] sm:text-5xl">
                 What happens when a session{" "}
-                <span className="not-italic text-[#c64405]">has to end?</span>
+                <span className="not-italic text-[#F06418]">has to end?</span>
               </h2>
-              <p className="mt-3 text-base leading-relaxed text-[#524d47]">
+              <p className="mt-3 text-base leading-relaxed text-[#A1A7B3]">
                 Controls engineers refuse PAM tools that blindly cut connections mid-flash. Airlock
                 holds unsafe inputs safely while keeping equipment links healthy.
               </p>
             </div>
 
-            <div className="inline-flex rounded-xl border border-[#e4ddd2] bg-[#f2ede4] p-1">
+            <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#07080A] p-1">
               <button
                 type="button"
                 onClick={() => setSoftExitMode("blind")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                   softExitMode === "blind"
-                    ? "bg-[#b42318] text-white shadow-sm"
-                    : "text-[#524d47] hover:text-[#141210]"
+                    ? "bg-red-600 text-white"
+                    : "text-[#A1A7B3] hover:text-white"
                 }`}
               >
                 <AlertTriangle className="size-3.5" />
@@ -99,10 +99,10 @@ export function SoftExitAndProductProof({
               <button
                 type="button"
                 onClick={() => setSoftExitMode("airlock")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                   softExitMode === "airlock"
-                    ? "bg-[#c64405] text-white shadow-sm"
-                    : "text-[#524d47] hover:text-[#141210]"
+                    ? "bg-[#E05A10] text-white"
+                    : "text-[#A1A7B3] hover:text-white"
                 }`}
               >
                 <ShieldCheck className="size-3.5" />
@@ -117,20 +117,20 @@ export function SoftExitAndProductProof({
               return (
                 <div
                   key={item.stage}
-                  className={`rounded-xl border p-4 transition ${
+                  className={`rounded-xl border p-4 transition-colors duration-200 ${
                     isBlind
-                      ? "border-[#fecdca] bg-[#fef3f2]"
-                      : "border-[#f3d4c2] bg-white shadow-sm"
+                      ? "border-red-500/30 bg-red-950/20"
+                      : "border-white/[0.09] bg-[#11141A]"
                   }`}
                 >
                   <p
                     className={`font-mono text-[10.5px] font-bold uppercase ${
-                      isBlind ? "text-[#b42318]" : "text-[#c64405]"
+                      isBlind ? "text-red-400" : "text-[#F06418]"
                     }`}
                   >
                     {item.stage}
                   </p>
-                  <p className="mt-2 text-xs leading-relaxed text-[#181614]">
+                  <p className="mt-2 text-xs leading-relaxed text-[#E5E7EB]">
                     {isBlind ? item.blindKillState : item.airlockState}
                   </p>
                 </div>
@@ -140,34 +140,38 @@ export function SoftExitAndProductProof({
         </div>
 
         {/* Part 2: Real Captured App Demo Reel */}
-        <div className="grid items-center gap-8 rounded-2xl border border-[#e4ddd2] bg-[#141210] p-6 text-white sm:p-8 lg:grid-cols-12">
+        <div className="grid items-center gap-8 rounded-2xl border border-white/[0.08] bg-[#11141A] p-6 text-[#F4F5F7] sm:p-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
-            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#e5a952]">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
               REAL PRODUCT FOOTAGE · NOT CONCEPT ART
             </p>
-            <h3 className="font-serif text-3xl font-normal leading-tight">
+            <h3 className="font-display text-3xl font-bold leading-tight tracking-[-0.02em] text-[#F4F5F7]">
               Watch Live Glass &amp; 90-Second Provisioning in action.
             </h3>
-            <p className="text-sm leading-relaxed text-zinc-300">{clip.description}</p>
+            <p className="text-sm leading-relaxed text-[#A1A7B3]">{clip.description}</p>
             <div className="flex flex-col gap-2 pt-1">
               {DEMO_VIDEO_CLIPS.map((c, idx) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => setSelectedClipIdx(idx)}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors duration-200 cursor-pointer ${
                     selectedClipIdx === idx
-                      ? "border-[#e05a10] bg-[#e05a10]/15 text-white"
-                      : "border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/25"
+                      ? "border-[#F06418] bg-[#E05A10]/15 text-white"
+                      : "border-white/[0.08] bg-[#0A0C10] text-[#A1A7B3] hover:border-white/25 hover:text-white"
                   }`}
                 >
                   <span className="font-semibold">{c.title}</span>
-                  <Play className="size-3.5 text-[#e5a952]" />
+                  <Play className="size-3.5 text-[#F06418]" />
                 </button>
               ))}
             </div>
             <div className="pt-2">
-              <Button asChild size="sm">
+              <Button
+                asChild
+                size="sm"
+                className="rounded-full bg-[#E05A10] px-5 font-semibold text-white hover:bg-[#F06418] cursor-pointer"
+              >
                 <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
                   Try Live Interactive Demo (/graph)
                 </a>
@@ -175,7 +179,7 @@ export function SoftExitAndProductProof({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-white/15 bg-black lg:col-span-7">
+          <div className="overflow-hidden rounded-xl border border-white/[0.1] bg-black lg:col-span-7">
             <video
               key={clip.videoSrc}
               src={clip.videoSrc}
@@ -191,33 +195,33 @@ export function SoftExitAndProductProof({
 
         {/* Part 3: Two Unique Editorial Vignettes */}
         <div>
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c64405]">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
             {vignettesEyebrow}
           </p>
-          <h3 className="mt-2 max-w-2xl font-serif text-3xl font-normal leading-tight text-[#141210] sm:text-4xl">
+          <h3 className="mt-2 max-w-2xl font-display text-3xl font-bold leading-tight tracking-[-0.02em] text-[#F4F5F7] sm:text-4xl">
             {vignettesTitle}
           </h3>
           <div className="mt-8 grid gap-6 md:grid-cols-2">
             {vignettes.map((vig) => (
               <article
                 key={vig.title}
-                className="group overflow-hidden rounded-2xl border border-[#e4ddd2] bg-white shadow-[0_10px_30px_-10px_rgba(24,24,27,0.06)] transition hover:-translate-y-1"
+                className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141A] transition-colors duration-200 hover:border-white/20"
               >
-                <div className="aspect-[16/10] overflow-hidden bg-[#141210]">
+                <div className="aspect-[16/10] overflow-hidden bg-[#07080A]">
                   <img
                     src={vig.imageSrc}
                     alt={vig.imageAlt}
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    className="h-full w-full object-cover"
                   />
                 </div>
                 <div className="p-7">
-                  <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                  <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#F06418]">
                     {vig.eyebrow}
                   </p>
-                  <h4 className="mt-2 font-serif text-2xl font-normal text-[#141210]">
+                  <h4 className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em] text-[#F4F5F7]">
                     {vig.title}
                   </h4>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#524d47]">
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#A1A7B3]">
                     {vig.description}
                   </p>
                 </div>
