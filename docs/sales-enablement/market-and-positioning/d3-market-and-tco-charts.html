@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eigenia Airlock — Market Opportunity, 5-Yr TCO & Deployment Velocity (D3.js v7)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <style>
+    :root {
+      --bg-obsidian: #0B0F19;
+      --bg-card: #0F1625;
+      --bg-panel: #141D30;
+      --border-subtle: #1F2B42;
+      --dutch-orange: #FF4F00;
+      --dutch-amber: #FB923C;
+      --emerald: #10B981;
+      --emerald-soft: #34D399;
+      --sky: #38BDF8;
+      --crimson: #EF4444;
+      --text-primary: #F8FAFC;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #06080F;
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 36px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .chart-card {
+      width: 1200px;
+      height: 675px;
+      background:
+        radial-gradient(900px 420px at 92% -10%, rgba(255, 79, 0, 0.12), transparent 65%),
+        radial-gradient(750px 380px at 8% 105%, rgba(16, 185, 129, 0.09), transparent 60%),
+        var(--bg-obsidian);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 28px 34px 22px 34px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--dutch-orange);
+      background: rgba(255, 79, 0, 0.11);
+      border: 1px solid rgba(255, 79, 0, 0.32);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .eyebrow.emerald {
+      color: var(--emerald-soft);
+      background: rgba(16, 185, 129, 0.11);
+      border-color: rgba(16, 185, 129, 0.34);
+    }
+
+    .chart-title {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      color: var(--text-primary);
+    }
+
+    .chart-subtitle {
+      margin-top: 5px;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .brand-mark {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .brand-mark .brand-name {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+    }
+
+    .brand-mark .brand-sub {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .kpi-strip {
+      display: grid;
+      gap: 12px;
+      margin-top: 12px;
+      margin-bottom: 8px;
+    }
+
+    .kpi-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .kpi-pill {
+      background: rgba(20, 29, 48, 0.78);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 13px;
+    }
+
+    .kpi-pill.highlight-orange {
+      border-color: rgba(255, 79, 0, 0.45);
+      background: linear-gradient(135deg, rgba(255, 79, 0, 0.12), rgba(20, 29, 48, 0.85));
+    }
+
+    .kpi-pill.highlight-emerald {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(20, 29, 48, 0.85));
+    }
+
+    .kpi-label {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .kpi-val {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 2px;
+    }
+
+    .kpi-val.orange { color: var(--dutch-orange); }
+    .kpi-val.emerald { color: var(--emerald-soft); }
+
+    .kpi-note {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .svg-host {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .chart-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      border-top: 1px solid rgba(31, 43, 66, 0.8);
+      padding-top: 8px;
+      margin-top: 4px;
+    }
+
+    .chart-footer strong {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- CHART 1: TAM / SAM / SOM -->
+  <section id="chart-tam-sam-som" class="chart-card">
+    <div>
+      <div class="chart-header">
+        <div>
+          <div class="eyebrow">MARKET OPPORTUNITY · 22,350 TARGET FACILITIES (US + EU)</div>
+          <h1 class="chart-title">Sovereign OT PAM Opportunity: $305.6M TAM → $19.9M Year-5 SOM</h1>
+          <p class="chart-subtitle">Bottom-up Annual Recurring Revenue (ARR) across Critical Manufacturing, Electric Co-Ops &amp; Municipal Water (2026–2031)</p>
+        </div>
+        <div class="brand-mark">
+          <div class="brand-name">EIGENIA AIRLOCK v2.6</div>
+          <div class="brand-sub">Sovereign OT &amp; IT PAM</div>
+        </div>
+      </div>
+      <div class="kpi-strip kpi-4">
+        <div class="kpi-pill">
+          <div class="kpi-label">Combined Bottom-Up TAM</div>
+          <div class="kpi-val">$305.6M ARR</div>
+          <div class="kpi-note">22,350 facilities · &lt;4% vs top-down</div>
+        </div>
+        <div class="kpi-pill highlight-orange">
+          <div class="kpi-label">Serviceable Market (SAM)</div>
+          <div class="kpi-val orange">$102.2M ARR</div>
+          <div class="kpi-note">Active CIP / IEC / AWIA / NIS2 mandate</div>
+        </div>
+        <div class="kpi-pill">
+          <div class="kpi-label">Year-3 SOM (2029)</div>
+          <div class="kpi-val">$7.30M ARR</div>
+          <div class="kpi-note">382 sites + 21 multi-site fleets</div>
+        </div>
+        <div class="kpi-pill highlight-emerald">
+          <div class="kpi-label">Year-5 SOM (2031)</div>
+          <div class="kpi-val emerald">$19.90M ARR</div>
+          <div class="kpi-note">20.2% blended CAGR + $8.2M setup</div>
+        </div>
+      </div>
+    </div>
+    <div id="svg-tam-sam-som" class="svg-host"></div>
+    <div class="chart-footer">
+      <span><strong>Sources:</strong> Eigenia Bottom-Up Facility Sizing (NRECA / EU DSO, Purdue L0–L4 Plants, US/EU Municipal Water &gt;10k pop.)</span>
+      <span>ARR excludes $10k–$55k partner install fees · Apache-2.0 Open Core</span>
+    </div>
+  </section>
+
+  <!-- CHART 2: 5-YR TCO ESCAPE -->
+  <section id="chart-5yr-tco-escape" class="chart-card">
+    <div>
+      <div class="chart-header">
+        <div>
+          <div class="eyebrow">FEB 11, 2026 MARKET SHIFT · PALO ALTO NETWORKS + CYBERARK ($25B)</div>
+          <h1 class="chart-title">Escape the $25B Consolidation Tax: 5-Year Loaded TCO</h1>
+          <p class="chart-subtitle">Normalized 50 Operators / 250 Critical Assets ($150k/yr Loaded FTE Basis) · License + Setup + Infra + Admin Labor</p>
+        </div>
+        <div class="brand-mark">
+          <div class="brand-name">EIGENIA AIRLOCK v2.6</div>
+          <div class="brand-sub">5-Yr Escape Benchmark</div>
+        </div>
+      </div>
+      <div class="kpi-strip kpi-3">
+        <div class="kpi-pill highlight-orange">
+          <div class="kpi-label">Capital Freed vs. CyberArk</div>
+          <div class="kpi-val orange">$1,246,000</div>
+          <div class="kpi-note">85% reduction ($1.46M → $214k)</div>
+        </div>
+        <div class="kpi-pill highlight-emerald">
+          <div class="kpi-label">Savings vs. Market Median</div>
+          <div class="kpi-val emerald">-66% ($421,000)</div>
+          <div class="kpi-note">2.6x floor vs. 7.8x median / 18.0x CyberArk</div>
+        </div>
+        <div class="kpi-pill">
+          <div class="kpi-label">Airlock Entry Pricing</div>
+          <div class="kpi-val">$10k + $800/mo</div>
+          <div class="kpi-note">Zero per-seat rent · Zero forced cloud</div>
+        </div>
+      </div>
+    </div>
+    <div id="svg-5yr-tco-escape" class="svg-host"></div>
+    <div class="chart-footer">
+      <span><strong>Model Basis:</strong> Standardized 50-operator / 250-asset facility; $81,000 commodity baseline floor (1.0x); $150,000/yr loaded FTE cost.</span>
+      <span>PANW/CyberArk includes 7–12% uplifts + 1.0 FTE vault upkeep</span>
+    </div>
+  </section>
+
+  <!-- CHART 3: DEPLOYMENT VELOCITY -->
+  <section id="chart-deployment-velocity" class="chart-card">
+    <div>
+      <div class="chart-header">
+        <div>
+          <div class="eyebrow emerald">TIME TO FIRST GOVERNED SESSION · ZERO DOWNTIME</div>
+          <h1 class="chart-title">Deployment Velocity: Under 15 Minutes vs. 6 Months</h1>
+          <p class="chart-subtitle">Calendar Days from Install to Audit-Ready Vendor Control &amp; Live Glass Soft-Freeze Protection</p>
+        </div>
+        <div class="brand-mark">
+          <div class="brand-name">EIGENIA AIRLOCK v2.6</div>
+          <div class="brand-sub">30-Day Shadow Pilot</div>
+        </div>
+      </div>
+      <div class="kpi-strip kpi-4">
+        <div class="kpi-pill highlight-emerald">
+          <div class="kpi-label">Sovereign Install</div>
+          <div class="kpi-val emerald">&lt; 15 Min</div>
+          <div class="kpi-note">Single Linux host, Pi 5 HA, or Offline</div>
+        </div>
+        <div class="kpi-pill">
+          <div class="kpi-label">Passive Asset Import</div>
+          <div class="kpi-val">10 Min</div>
+          <div class="kpi-note">Zero active scanning on live OT lines</div>
+        </div>
+        <div class="kpi-pill highlight-orange">
+          <div class="kpi-label">Right-Click 6-Gate Proof</div>
+          <div class="kpi-val orange">90 Sec</div>
+          <div class="kpi-note">Per relay, HMI, or dosing control</div>
+        </div>
+        <div class="kpi-pill">
+          <div class="kpi-label">Legacy ELA Exit</div>
+          <div class="kpi-val">30 Days</div>
+          <div class="kpi-note">Shadow pilot → cancel old renewal</div>
+        </div>
+      </div>
+    </div>
+    <div id="svg-deployment-velocity" class="svg-host"></div>
+    <div class="chart-footer">
+      <span><strong>Operational Benchmark:</strong> Elapsed deployment timelines from kick-off to MFA-gated, recorded, ticket-linked contractor sessions.</span>
+      <span>Zero open substation firewall ports · Zero dropped controllers</span>
+    </div>
+  </section>
+
+  <script>
+    (function renderAllCharts() {
+      const d3 = window.d3;
+      if (!d3) throw new Error("D3.js v7 failed to load.");
+
+      const C = {
+        obsidian: "#0B0F19",
+        panel: "#131B2E",
+        border: "#1F2B42",
+        grid: "#1E293B",
+        orange: "#FF4F00",
+        amber: "#FB923C",
+        emerald: "#10B981",
+        emeraldSoft: "#34D399",
+        sky: "#38BDF8",
+        slate: "#475569",
+        slateLight: "#64748B",
+        crimson: "#EF4444",
+        crimsonDark: "#B91C1C",
+        text: "#F8FAFC",
+        textSec: "#CBD5E1",
+        textMuted: "#94A3B8",
+      };
+
+      const FONT_SANS = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
+
+      // =========================================================================
+      // CHART 1: TAM / SAM / SOM (Two-Panel D3 SVG)
+      // =========================================================================
+      (function drawTamSamSom() {
+        const W = 1130, H = 430;
+        const svg = d3.select("#svg-tam-sam-som")
+          .append("svg")
+          .attr("width", W)
+          .attr("height", H)
+          .attr("viewBox", `0 0 ${W} ${H}`);
+
+        // Panel containers
+        svg.append("rect")
+          .attr("x", 0).attr("y", 4)
+          .attr("width", 650).attr("height", H - 8)
+          .attr("rx", 12)
+          .attr("fill", C.panel)
+          .attr("stroke", C.border);
+
+        svg.append("rect")
+          .attr("x", 670).attr("y", 4)
+          .attr("width", 460).attr("height", H - 8)
+          .attr("rx", 12)
+          .attr("fill", C.panel)
+          .attr("stroke", C.border);
+
+        // Left Panel Header
+        svg.append("text")
+          .attr("x", 24).attr("y", 34)
+          .attr("fill", C.text)
+          .attr("font-family", FONT_SANS)
+          .attr("font-size", 14)
+          .attr("font-weight", 700)
+          .text("Addressable Market by Vertical (TAM vs. SAM)");
+
+        // Legend Left
+        const legL = [
+          { label: "Bottom-Up TAM ($305.6M)", color: C.slate },
+          { label: "Serviceable SAM ($102.2M)", color: C.orange },
+        ];
+        legL.forEach((item, idx) => {
+          const lx = 24 + idx * 195;
+          svg.append("rect").attr("x", lx).attr("y", 48).attr("width", 11).attr("height", 11).attr("rx", 2).attr("fill", item.color);
+          svg.append("text").attr("x", lx + 17).attr("y", 57.5).attr("fill", C.textSec).attr("font-family", FONT_SANS).attr("font-size", 11.5).text(item.label);
+        });
+
+        const verticals = [
+          {
+            name: "Critical Manufacturing",
+            product: "Airlock Factory · 14,500 plants · 21.2% CAGR",
+            tam: 185.0,
+            sam: 54.0,
+            somY5: 9.2,
+          },
+          {
+            name: "Electric Co-Ops & Substations",
+            product: "Airlock Grid · 2,950 utilities · 18.4% CAGR",
+            tam: 62.4,
+            sam: 26.8,
+            somY5: 5.8,
+          },
+          {
+            name: "Municipal Water & Wastewater",
+            product: "Airlock Water · 4,900 districts · 19.6% CAGR",
+            tam: 58.2,
+            sam: 21.4,
+            somY5: 4.9,
+          },
+        ];
+
+        const xL = d3.scaleLinear().domain([0, 215]).range([24, 622]);
+        const ticksL = [0, 50, 100, 150, 200];
+        ticksL.forEach((t) => {
+          svg.append("line")
+            .attr("x1", xL(t)).attr("x2", xL(t))
+            .attr("y1", 74).attr("y2", 386)
+            .attr("stroke", C.grid)
+            .attr("stroke-dasharray", t === 0 ? "none" : "3,4");
+          svg.append("text")
+            .attr("x", xL(t)).attr("y", 404)
+            .attr("text-anchor", "middle")
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 10.5)
+            .text(`$${t}M`);
+        });
+
+        verticals.forEach((d, i) => {
+          const y0 = 92 + i * 102;
+          svg.append("text")
+            .attr("x", 24).attr("y", y0)
+            .attr("fill", C.text)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 13.5)
+            .attr("font-weight", 700)
+            .text(d.name);
+
+          svg.append("text")
+            .attr("x", 622).attr("y", y0)
+            .attr("text-anchor", "end")
+            .attr("fill", C.emeraldSoft)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 10.5)
+            .attr("font-weight", 600)
+            .text(d.product);
+
+          // TAM bar
+          const tamW = xL(d.tam) - xL(0);
+          svg.append("rect")
+            .attr("x", xL(0)).attr("y", y0 + 10)
+            .attr("width", tamW).attr("height", 22)
+            .attr("rx", 4)
+            .attr("fill", C.slate);
+
+          svg.append("text")
+            .attr("x", xL(d.tam) + 8).attr("y", y0 + 25)
+            .attr("fill", C.textSec)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 11.5)
+            .attr("font-weight", 600)
+            .text(`$${d.tam.toFixed(1)}M TAM`);
+
+          // SAM bar
+          const samW = xL(d.sam) - xL(0);
+          svg.append("rect")
+            .attr("x", xL(0)).attr("y", y0 + 37)
+            .attr("width", samW).attr("height", 22)
+            .attr("rx", 4)
+            .attr("fill", C.orange);
+
+          svg.append("text")
+            .attr("x", xL(d.sam) + 8).attr("y", y0 + 52)
+            .attr("fill", C.orange)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 11.5)
+            .attr("font-weight", 700)
+            .text(`$${d.sam.toFixed(1)}M SAM`);
+        });
+
+        // Right Panel Header
+        svg.append("text")
+          .attr("x", 694).attr("y", 34)
+          .attr("fill", C.text)
+          .attr("font-family", FONT_SANS)
+          .attr("font-size", 14)
+          .attr("font-weight", 700)
+          .text("Obtainable SOM Trajectory (ARR)");
+
+        const legR = [
+          { label: "Factory", color: C.orange },
+          { label: "Grid", color: C.emerald },
+          { label: "Water", color: C.sky },
+        ];
+        legR.forEach((item, idx) => {
+          const lx = 694 + idx * 82;
+          svg.append("rect").attr("x", lx).attr("y", 48).attr("width", 11).attr("height", 11).attr("rx", 2).attr("fill", item.color);
+          svg.append("text").attr("x", lx + 16).attr("y", 57.5).attr("fill", C.textSec).attr("font-family", FONT_SANS).attr("font-size", 11.5).text(item.label);
+        });
+
+        const somData = [
+          { year: "Year 1 (2027)", water: 0.41, grid: 0.48, factory: 0.82, total: 1.71, note: "112 sites + 4 fleets" },
+          { year: "Year 3 (2029)", water: 1.80, grid: 2.10, factory: 3.40, total: 7.30, note: "382 sites + 21 fleets" },
+          { year: "Year 5 (2031)", water: 4.90, grid: 5.80, factory: 9.20, total: 19.90, note: "900 sites + 60 fleets" },
+        ];
+
+        const xR = d3.scaleBand().domain(somData.map((d) => d.year)).range([730, 1104]).padding(0.36);
+        const yR = d3.scaleLinear().domain([0, 23]).range([368, 92]);
+
+        [0, 5, 10, 15, 20].forEach((t) => {
+          svg.append("line")
+            .attr("x1", 720).attr("x2", 1106)
+            .attr("y1", yR(t)).attr("y2", yR(t))
+            .attr("stroke", C.grid)
+            .attr("stroke-dasharray", t === 0 ? "none" : "3,4");
+          svg.append("text")
+            .attr("x", 712).attr("y", yR(t) + 4)
+            .attr("text-anchor", "end")
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 10.5)
+            .text(`$${t}M`);
+        });
+
+        const stackGen = d3.stack().keys(["water", "grid", "factory"]);
+        const series = stackGen(somData);
+        const colorMap = { water: C.sky, grid: C.emerald, factory: C.orange };
+
+        series.forEach((layer) => {
+          svg.selectAll(`.bar-${layer.key}`)
+            .data(layer)
+            .enter()
+            .append("rect")
+            .attr("x", (d) => xR(d.data.year))
+            .attr("y", (d) => yR(d[1]))
+            .attr("width", xR.bandwidth())
+            .attr("height", (d) => Math.max(2, yR(d[0]) - yR(d[1])))
+            .attr("rx", 2)
+            .attr("fill", colorMap[layer.key]);
+        });
+
+        somData.forEach((d) => {
+          const cx = xR(d.year) + xR.bandwidth() / 2;
+          const topY = yR(d.total);
+          svg.append("text")
+            .attr("x", cx).attr("y", topY - 10)
+            .attr("text-anchor", "middle")
+            .attr("fill", d.year.includes("Year 5") ? C.emeraldSoft : C.text)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 14)
+            .attr("font-weight", 700)
+            .text(`$${d.total.toFixed(2)}M`);
+
+          svg.append("text")
+            .attr("x", cx).attr("y", 388)
+            .attr("text-anchor", "middle")
+            .attr("fill", C.text)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 12)
+            .attr("font-weight", 700)
+            .text(d.year);
+
+          svg.append("text")
+            .attr("x", cx).attr("y", 405)
+            .attr("text-anchor", "middle")
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 10.5)
+            .text(d.note);
+        });
+
+        // Segment value callouts inside Y5 stacked bar
+        const y5x = xR("Year 5 (2031)") + xR.bandwidth() / 2;
+        svg.append("text").attr("x", y5x).attr("y", (yR(0) + yR(4.9)) / 2 + 4).attr("text-anchor", "middle").attr("fill", "#082F49").attr("font-family", FONT_MONO).attr("font-size", 11).attr("font-weight", 700).text("$4.9M");
+        svg.append("text").attr("x", y5x).attr("y", (yR(4.9) + yR(10.7)) / 2 + 4).attr("text-anchor", "middle").attr("fill", "#022C22").attr("font-family", FONT_MONO).attr("font-size", 11).attr("font-weight", 700).text("$5.8M");
+        svg.append("text").attr("x", y5x).attr("y", (yR(10.7) + yR(19.9)) / 2 + 4).attr("text-anchor", "middle").attr("fill", "#FFFFFF").attr("font-family", FONT_MONO).attr("font-size", 11).attr("font-weight", 700).text("$9.2M");
+      })();
+
+      // =========================================================================
+      // CHART 2: 5-YR TCO ESCAPE
+      // =========================================================================
+      (function drawTcoEscape() {
+        const W = 1130, H = 430;
+        const svg = d3.select("#svg-5yr-tco-escape")
+          .append("svg")
+          .attr("width", W)
+          .attr("height", H)
+          .attr("viewBox", `0 0 ${W} ${H}`);
+
+        svg.append("rect")
+          .attr("x", 0).attr("y", 4)
+          .attr("width", W).attr("height", H - 8)
+          .attr("rx", 12)
+          .attr("fill", C.panel)
+          .attr("stroke", C.border);
+
+        const data = [
+          {
+            name: "Eigenia Airlock v2.6",
+            sub: "Partner SLA + 0.10 FTE · Sovereign Linux/Pi 5",
+            y1: 33000, ren: 100000, infra: 6000, fte: 75000,
+            total: 214000, mult: "2.6x", badge: "-85% vs CyberArk", isAirlock: true,
+          },
+          {
+            name: "Delinea Secret Server",
+            sub: "Windows + commercial DB stack + 0.35 FTE",
+            y1: 80000, ren: 240000, infra: 32000, fte: 262500,
+            total: 614500, mult: "7.6x", badge: "-3% vs median", isAirlock: false,
+          },
+          {
+            name: "BeyondTrust PRA",
+            sub: "Named seats + DMZ appliances + 0.30 FTE",
+            y1: 90000, ren: 285000, infra: 18000, fte: 225000,
+            total: 618000, mult: "7.6x", badge: "-3% vs median", isAirlock: false,
+          },
+          {
+            name: "Teleport Enterprise (Median)",
+            sub: "MAU + metered tiers + 0.30 FTE",
+            y1: 90000, ren: 305000, infra: 15000, fte: 225000,
+            total: 635000, mult: "7.8x", badge: "Market Median", isAirlock: false,
+          },
+          {
+            name: "Claroty xDome SRA",
+            sub: "Cloud control plane + site/asset tiers",
+            y1: 115000, ren: 370000, infra: 15000, fte: 187500,
+            total: 687500, mult: "8.5x", badge: "+8% vs median", isAirlock: false,
+          },
+          {
+            name: "CyberArk (PANW $25B ELA)",
+            sub: "Forced ELA + 7–12% uplifts + 1.0 FTE upkeep",
+            y1: 175000, ren: 490000, infra: 45000, fte: 750000,
+            total: 1460000, mult: "18.0x", badge: "+130% vs median", isCyberArk: true,
+          },
+        ];
+
+        const leftPad = 272;
+        const rightPad = 195;
+        const x = d3.scaleLinear().domain([0, 1550000]).range([leftPad, W - rightPad]);
+
+        // Legend top
+        const leg = [
+          { key: "y1", label: "Year-1 License & Setup", color: C.orange },
+          { key: "ren", label: "Years 2–5 Renewals", color: C.amber },
+          { key: "infra", label: "5-Yr Infrastructure", color: C.emerald },
+          { key: "fte", label: "5-Yr Admin Labor ($150k/FTE)", color: "#475569" },
+        ];
+        leg.forEach((item, idx) => {
+          const lx = 24 + idx * 245;
+          svg.append("rect").attr("x", lx).attr("y", 20).attr("width", 11).attr("height", 11).attr("rx", 2).attr("fill", item.color);
+          svg.append("text").attr("x", lx + 17).attr("y", 29.5).attr("fill", C.textSec).attr("font-family", FONT_SANS).attr("font-size", 11.5).text(item.label);
+        });
+
+        // Gridlines
+        [0, 250000, 500000, 750000, 1000000, 1250000, 1500000].forEach((t) => {
+          svg.append("line")
+            .attr("x1", x(t)).attr("x2", x(t))
+            .attr("y1", 48).attr("y2", 386)
+            .attr("stroke", C.grid)
+            .attr("stroke-dasharray", t === 0 ? "none" : "3,4");
+          svg.append("text")
+            .attr("x", x(t)).attr("y", 406)
+            .attr("text-anchor", "middle")
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 10.5)
+            .text(t === 0 ? "$0" : t >= 1000000 ? `$${(t / 1000000).toFixed(2).replace(/\.00$/, "")}M` : `$${t / 1000}k`);
+        });
+
+        // Commodity Baseline Floor line ($81k)
+        svg.append("line")
+          .attr("x1", x(81000)).attr("x2", x(81000))
+          .attr("y1", 48).attr("y2", 386)
+          .attr("stroke", C.emerald)
+          .attr("stroke-width", 1.5)
+          .attr("stroke-dasharray", "4,3");
+
+        svg.append("text")
+          .attr("x", x(81000) + 6).attr("y", 59)
+          .attr("fill", C.emeraldSoft)
+          .attr("font-family", FONT_MONO)
+          .attr("font-size", 10)
+          .attr("font-weight", 700)
+          .text("$81k Baseline Floor (1.0x)");
+
+        const stack = d3.stack().keys(["y1", "ren", "infra", "fte"]);
+        const stacked = stack(data);
+
+        data.forEach((d, i) => {
+          const cy = 74 + i * 52;
+          if (d.isAirlock) {
+            svg.append("rect")
+              .attr("x", 14).attr("y", cy - 7)
+              .attr("width", W - 28).attr("height", 46)
+              .attr("rx", 8)
+              .attr("fill", "rgba(255, 79, 0, 0.08)")
+              .attr("stroke", "rgba(255, 79, 0, 0.45)");
+          }
+          if (d.isCyberArk) {
+            svg.append("rect")
+              .attr("x", 14).attr("y", cy - 7)
+              .attr("width", W - 28).attr("height", 46)
+              .attr("rx", 8)
+              .attr("fill", "rgba(239, 68, 68, 0.07)")
+              .attr("stroke", "rgba(239, 68, 68, 0.35)");
+          }
+
+          svg.append("text")
+            .attr("x", 24).attr("y", cy + 12)
+            .attr("fill", d.isAirlock ? C.orange : d.isCyberArk ? "#FCA5A5" : C.text)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 13)
+            .attr("font-weight", d.isAirlock || d.isCyberArk ? 800 : 600)
+            .text(d.name);
+
+          svg.append("text")
+            .attr("x", 24).attr("y", cy + 27)
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 10)
+            .text(d.sub);
+        });
+
+        const segColors = {
+          y1: C.orange,
+          ren: C.amber,
+          infra: C.emerald,
+          fte: "#475569",
+        };
+
+        stacked.forEach((layer) => {
+          layer.forEach((pt, i) => {
+            const d = data[i];
+            const cy = 74 + i * 52;
+            const bx = x(pt[0]);
+            const bw = Math.max(2, x(pt[1]) - x(pt[0]));
+            let fill = segColors[layer.key];
+            if (d.isCyberArk && layer.key === "y1") fill = C.crimson;
+            if (d.isCyberArk && layer.key === "ren") fill = C.crimsonDark;
+            if (d.isCyberArk && layer.key === "fte") fill = "#64748B";
+            if (d.isAirlock && layer.key === "fte") fill = C.emeraldSoft;
+
+            svg.append("rect")
+              .attr("x", bx)
+              .attr("y", cy + 3)
+              .attr("width", bw)
+              .attr("height", 24)
+              .attr("rx", 2)
+              .attr("fill", fill);
+          });
+        });
+
+        data.forEach((d, i) => {
+          const cy = 74 + i * 52;
+          const endX = x(d.total) + 10;
+          const fmt = "$" + d.total.toLocaleString("en-US");
+          svg.append("text")
+            .attr("x", endX).attr("y", cy + 19)
+            .attr("fill", d.isAirlock ? C.emeraldSoft : d.isCyberArk ? "#FCA5A5" : C.text)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 12.5)
+            .attr("font-weight", 700)
+            .text(`${fmt}  (${d.mult})`);
+
+          if (d.isAirlock || d.isCyberArk) {
+            svg.append("text")
+              .attr("x", endX).attr("y", cy + 33)
+              .attr("fill", d.isAirlock ? C.orange : C.crimson)
+              .attr("font-family", FONT_MONO)
+              .attr("font-size", 10.5)
+              .attr("font-weight", 700)
+              .text(d.badge);
+          }
+        });
+      })();
+
+      // =========================================================================
+      // CHART 3: DEPLOYMENT VELOCITY
+      // =========================================================================
+      (function drawVelocity() {
+        const W = 1130, H = 430;
+        const svg = d3.select("#svg-deployment-velocity")
+          .append("svg")
+          .attr("width", W)
+          .attr("height", H)
+          .attr("viewBox", `0 0 ${W} ${H}`);
+
+        svg.append("rect")
+          .attr("x", 0).attr("y", 4)
+          .attr("width", W).attr("height", H - 8)
+          .attr("rx", 12)
+          .attr("fill", C.panel)
+          .attr("stroke", C.border);
+
+        const rows = [
+          {
+            name: "Eigenia Airlock v2.6",
+            detail: "15-min install · 10-min sync · 90-sec proof",
+            minDays: 0.1,
+            maxDays: 1.0,
+            label: "< 1 Day (15 min install · 30-day Shadow Pilot)",
+            color: C.emerald,
+            isAirlock: true,
+          },
+          {
+            name: "JumpServer (DIY Self-Hosted)",
+            detail: "Manual hardening & scripts · no Soft-Freeze",
+            minDays: 14,
+            maxDays: 21,
+            label: "14–21 Days (DIY setup + ongoing labor)",
+            color: C.slateLight,
+          },
+          {
+            name: "BeyondTrust PRA",
+            detail: "DMZ appliances · named-seat & firewall setup",
+            minDays: 45,
+            maxDays: 75,
+            label: "45–75 Days (Appliance & IT rollout)",
+            color: C.slate,
+          },
+          {
+            name: "Delinea Secret Server",
+            detail: "Windows/SQL servers · vault migration",
+            minDays: 60,
+            maxDays: 90,
+            label: "60–90 Days (OS/DB stack & migration)",
+            color: C.slate,
+          },
+          {
+            name: "CyberArk (PANW ELA)",
+            detail: "Multi-tier vaults · PS SOW · 1.0 FTE staffing",
+            minDays: 120,
+            maxDays: 180,
+            label: "120–180 Days (4–6 Months Rollout)",
+            color: C.crimson,
+            isCyberArk: true,
+          },
+        ];
+
+        const leftPad = 285;
+        const rightPad = 268;
+        const x = d3.scaleLinear().domain([0, 195]).range([leftPad, W - rightPad]);
+
+        [0, 30, 60, 90, 120, 150, 180].forEach((t) => {
+          svg.append("line")
+            .attr("x1", x(t)).attr("x2", x(t))
+            .attr("y1", 26).attr("y2", 295)
+            .attr("stroke", t === 30 ? "rgba(255, 79, 0, 0.55)" : C.grid)
+            .attr("stroke-width", t === 30 ? 1.5 : 1)
+            .attr("stroke-dasharray", t === 0 ? "none" : "3,4");
+          svg.append("text")
+            .attr("x", x(t)).attr("y", 312)
+            .attr("text-anchor", "middle")
+            .attr("fill", t === 30 ? C.orange : C.textMuted)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 10.5)
+            .attr("font-weight", t === 30 ? 700 : 400)
+            .text(t === 0 ? "Day 0" : `Day ${t}`);
+        });
+
+        svg.append("text")
+          .attr("x", x(30) + 6).attr("y", 36)
+          .attr("fill", C.orange)
+          .attr("font-family", FONT_MONO)
+          .attr("font-size", 10)
+          .attr("font-weight", 700)
+          .text("30-Day ELA Escape Window");
+
+        rows.forEach((d, i) => {
+          const cy = 50 + i * 48;
+          if (d.isAirlock) {
+            svg.append("rect")
+              .attr("x", 14).attr("y", cy - 6)
+              .attr("width", W - 28).attr("height", 43)
+              .attr("rx", 8)
+              .attr("fill", "rgba(16, 185, 129, 0.08)")
+              .attr("stroke", "rgba(16, 185, 129, 0.45)");
+          }
+
+          svg.append("text")
+            .attr("x", 24).attr("y", cy + 12)
+            .attr("fill", d.isAirlock ? C.emeraldSoft : d.isCyberArk ? "#FCA5A5" : C.text)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 13)
+            .attr("font-weight", d.isAirlock || d.isCyberArk ? 800 : 600)
+            .text(d.name);
+
+          svg.append("text")
+            .attr("x", 24).attr("y", cy + 27)
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 10)
+            .text(d.detail);
+
+          if (d.isAirlock) {
+            // Instant deploy pill + 30-day shadow pilot span
+            svg.append("rect")
+              .attr("x", x(0)).attr("y", cy + 5)
+              .attr("width", Math.max(12, x(30) - x(0))).attr("height", 20)
+              .attr("rx", 10)
+              .attr("fill", "rgba(255, 79, 0, 0.22)")
+              .attr("stroke", C.orange)
+              .attr("stroke-dasharray", "3,2");
+            svg.append("circle")
+              .attr("cx", x(0.5)).attr("cy", cy + 15)
+              .attr("r", 8)
+              .attr("fill", C.emerald);
+            svg.append("circle")
+              .attr("cx", x(30)).attr("cy", cy + 15)
+              .attr("r", 5.5)
+              .attr("fill", C.orange);
+
+            svg.append("text")
+              .attr("x", x(30) + 12).attr("y", cy + 19)
+              .attr("fill", C.emeraldSoft)
+              .attr("font-family", FONT_MONO)
+              .attr("font-size", 11.5)
+              .attr("font-weight", 700)
+              .text(d.label);
+          } else {
+            // Lead-in faint bar + active range bar
+            svg.append("rect")
+              .attr("x", x(0)).attr("y", cy + 11)
+              .attr("width", x(d.minDays) - x(0)).attr("height", 8)
+              .attr("rx", 3)
+              .attr("fill", d.isCyberArk ? "rgba(239, 68, 68, 0.25)" : "rgba(71, 85, 105, 0.35)");
+
+            svg.append("rect")
+              .attr("x", x(d.minDays)).attr("y", cy + 5)
+              .attr("width", Math.max(14, x(d.maxDays) - x(d.minDays))).attr("height", 20)
+              .attr("rx", 5)
+              .attr("fill", d.color);
+
+            svg.append("text")
+              .attr("x", x(d.maxDays) + 10).attr("y", cy + 19)
+              .attr("fill", d.isCyberArk ? "#FCA5A5" : C.textSec)
+              .attr("font-family", FONT_MONO)
+              .attr("font-size", 11)
+              .attr("font-weight", d.isCyberArk ? 700 : 500)
+              .text(d.label);
+          }
+        });
+
+        // Bottom 4-step sprint strip
+        const steps = [
+          { tag: "0–15 MIN", title: "Sovereign Install", desc: "Commodity Linux, Pi 5 HA, or Offline", color: C.emerald },
+          { tag: "90 SEC", title: "Right-Click 6-Gate Proof", desc: "Visual Access Map locks target down", color: C.orange },
+          { tag: "DAYS 1–14", title: "Zero-Risk Shadow Pilot", desc: "Runs beside old VPN / CyberArk", color: C.sky },
+          { tag: "DAY 30", title: "Cancel Legacy ELA", desc: "Verify Soft-Freeze & hand CFO TCO sheet", color: C.emeraldSoft },
+        ];
+
+        steps.forEach((s, idx) => {
+          const sx = 20 + idx * 274;
+          svg.append("rect")
+            .attr("x", sx).attr("y", 332)
+            .attr("width", 260).attr("height", 76)
+            .attr("rx", 9)
+            .attr("fill", C.obsidian)
+            .attr("stroke", C.border);
+
+          svg.append("rect")
+            .attr("x", sx).attr("y", 332)
+            .attr("width", 260).attr("height", 3)
+            .attr("rx", 2)
+            .attr("fill", s.color);
+
+          svg.append("text")
+            .attr("x", sx + 14).attr("y", 354)
+            .attr("fill", s.color)
+            .attr("font-family", FONT_MONO)
+            .attr("font-size", 10.5)
+            .attr("font-weight", 700)
+            .text(s.tag);
+
+          svg.append("text")
+            .attr("x", sx + 14).attr("y", 374)
+            .attr("fill", C.text)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 13)
+            .attr("font-weight", 700)
+            .text(s.title);
+
+          svg.append("text")
+            .attr("x", sx + 14).attr("y", 393)
+            .attr("fill", C.textMuted)
+            .attr("font-family", FONT_SANS)
+            .attr("font-size", 11)
+            .text(s.desc);
+        });
+      })();
+    })();
+  </script>
+</body>
+</html>

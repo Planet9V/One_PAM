@@ -31,3 +31,8 @@ docker/.env
 Thumbs.db
 /data/
 /storage/
+
+# Large rendered marketing video binaries (stream via VideoDB or rebuild locally)
+docs/sales-enablement/videos/*.mp4
+docs/sales-enablement/videos/build/
+

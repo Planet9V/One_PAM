@@ -1,0 +1,31 @@
+1
+00:00:00,400 --> 00:00:06,607
+Municipal water utilities guard chemical dosing controls and remote lift stations with lean teams.
+
+2
+00:00:06,607 --> 00:00:13,638
+Exposed remote desktop links invite real danger, yet hundred-thousand-dollar IT PAM tools break public budgets.
+
+3
+00:00:14,490 --> 00:00:25,877
+Eigenia Airlock Water puts a four-eyes approval gate in front of chlorine and fluoride dosing HMIs, blocking unauthorized setpoint tampering in real time while keeping operators in full view.
+
+4
+00:00:26,730 --> 00:00:37,890
+Outbound edge tunnels connect distant cellular lift stations and serial RTUs back to your treatment plant over encrypted links—closing every exposed cellular modem port permanently.
+
+5
+00:00:38,740 --> 00:00:50,005
+Laboratory water-quality queries run through read-only masking, while every session generates signed replay and MFA logs ready for AWIA recertification and EPA sanitary surveys.
+
+6
+00:00:50,850 --> 00:01:01,162
+Utilities deploy Airlock Water in under an hour, and regional authorities can oversee multiple districts from one glass pane—cutting five-year access costs by over eighty percent.
+
+7
+00:01:02,010 --> 00:01:07,615
+Protect your treatment plants starting at ten thousand dollars setup and eight hundred a month.
+
+8
+00:01:07,615 --> 00:01:11,981
+Try the live Clearwell dosing simulation today at demo dot eigenia dot nl.

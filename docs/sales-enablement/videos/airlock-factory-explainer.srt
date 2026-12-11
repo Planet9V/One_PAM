@@ -1,0 +1,35 @@
+1
+00:00:00,400 --> 00:00:06,692
+Machine builders and robotics vendors need constant access to plant HMIs and PLC workstations.
+
+2
+00:00:06,692 --> 00:00:12,582
+Yet flat vendor VPNs and shared screen tools expose production lines to costly downtime.
+
+3
+00:00:13,430 --> 00:00:19,262
+Eigenia Airlock Factory connects alongside your existing Claroty, Dragos, or Nozomi sensors.
+
+4
+00:00:19,262 --> 00:00:24,968
+Import plant cells into structured zones in ten minutes with zero active network scanning.
+
+5
+00:00:25,820 --> 00:00:38,292
+Inside every session, Airlock enforces a hard read-only lock on Safety Instrumented Systems, watches live screen activity, and pauses risky PLC writes with Soft-Freeze before a line halts.
+
+6
+00:00:39,140 --> 00:00:50,242
+Every PLC project file is scanned for hidden malware before reaching the plant floor, and when a contractor rotation ends, identity sync revokes active sessions within one second.
+
+7
+00:00:51,090 --> 00:01:01,958
+Keep every session log and AI inspection model one hundred percent on-premise—meeting IEC sixty-two-four-forty-three and NIS2 mandates in days at a fraction of legacy PAM cost.
+
+8
+00:01:02,810 --> 00:01:08,039
+Start protecting a plant floor from ten thousand dollars setup and eight hundred a month.
+
+9
+00:01:08,039 --> 00:01:12,621
+Launch an interactive Live Glass walkthrough today at demo dot eigenia dot nl.

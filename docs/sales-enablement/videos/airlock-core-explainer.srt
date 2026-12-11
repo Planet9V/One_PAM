@@ -1,0 +1,51 @@
+1
+00:00:00,350 --> 00:00:04,754
+Every critical facility runs on trusted engineers and outside vendors.
+
+2
+00:00:04,754 --> 00:00:11,801
+Yet legacy privileged access tools either leave flat VPNs wide open, or risk bricking live equipment mid-change.
+
+3
+00:00:12,190 --> 00:00:25,073
+After Palo Alto Networks acquired CyberArk for twenty-five billion dollars, operators face steeper enterprise license renewals, six-month rollouts, and IT tools never built for industrial floors.
+
+4
+00:00:25,460 --> 00:00:26,752
+Meet Eigenia Airlock.
+
+5
+00:00:26,752 --> 00:00:37,084
+Five crystal-clear rooms replace tangled consoles with plain-language approvals, built-in ticketing, and an interactive blast-radius map before anyone touches a target.
+
+6
+00:00:37,470 --> 00:00:41,979
+With Live Glass, plant leaders watch every vendor session as it happens.
+
+7
+00:00:41,979 --> 00:00:49,245
+Every terminal command, serial bridge, and remote desktop frame is inspected live without slowing down the engineer.
+
+8
+00:00:49,630 --> 00:00:53,869
+When a risky command appears, Airlock never drops the connection blindly.
+
+9
+00:00:53,869 --> 00:01:00,081
+Soft-Freeze pauses write actions in place and holds the screen safe until a supervisor steps up to approve.
+
+10
+00:01:00,470 --> 00:01:06,706
+When auditors arrive, export tamper-evident session replays and signed evidence bundles in one click.
+
+11
+00:01:06,706 --> 00:01:11,955
+Deploy on your own servers, air-gapped networks, or Raspberry Pi clusters in minutes.
+
+12
+00:01:12,340 --> 00:01:20,289
+Sovereign security, Apache-two-dot-zero transparency, starting at ten thousand dollars setup and eight hundred a month.
+
+13
+00:01:20,289 --> 00:01:23,962
+Experience Live Glass today at demo dot eigenia dot nl.
