@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>The Complexity Idiot Index: Jim McKenney, MBA, BE, BA, GPEN, GSNA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+  />
+  <style>
+    @page { size: Letter; margin: 0; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 8.85pt/1.42 Inter, system-ui, -apple-system, sans-serif;
+      color: #15171b;
+      background: #ffffff;
+    }
+    .page {
+      width: 8.5in;
+      height: 11in;
+      padding: 0.4in 0.52in 0.34in;
+      position: relative;
+      page-break-after: always;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+    }
+    .page:last-child { page-break-after: auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #15171b;
+      padding-bottom: 5px;
+      margin-bottom: 9px;
+      flex-shrink: 0;
+    }
+    .wm {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.2em;
+      color: #c64405;
+      font-weight: 700;
+      font-size: 8.6pt;
+      display: flex;
+      align-items: center;
+    }
+    .ptn {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.7pt;
+      letter-spacing: 0.14em;
+      color: #5a5d63;
+      margin-left: 10px;
+      font-weight: 500;
+    }
+    .ptn b { color: #15171b; font-weight: 700; }
+    .pl {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.16em;
+      color: #5a5d63;
+      font-size: 7pt;
+    }
+    .eye {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.17em;
+      color: #c64405;
+      font-size: 6.9pt;
+      margin: 0 0 3px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .top {
+      display: grid;
+      grid-template-columns: 1fr 2.15in;
+      gap: 18px;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-weight: 400;
+      font-size: 21.5pt;
+      line-height: 1.1;
+      margin: 0 0 7px;
+      letter-spacing: -0.015em;
+    }
+    h1 em { font-style: normal; color: #c64405; }
+    h2 {
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-weight: 400;
+      font-size: 13.8pt;
+      line-height: 1.16;
+      margin: 3px 0 5px;
+      color: #15171b;
+    }
+    h3 {
+      font-family: Inter, sans-serif;
+      font-weight: 700;
+      font-size: 9pt;
+      margin: 7px 0 3px;
+      color: #15171b;
+    }
+    p { margin: 0 0 6px; color: #2b2e33; }
+    .lede {
+      font-size: 9.3pt;
+      line-height: 1.42;
+      color: #33363c;
+      margin: 0;
+    }
+    aside dl { margin: 0; }
+    aside dt {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.15em;
+      color: #5a5d63;
+      font-size: 6.3pt;
+      border-top: 1px solid #dcd8d0;
+      padding-top: 3.5px;
+    }
+    aside dd {
+      margin: 1px 0 5px;
+      font-weight: 600;
+      font-size: 8pt;
+      line-height: 1.28;
+    }
+    .quote {
+      border-left: 3px solid #c64405;
+      padding: 2px 0 2px 11px;
+      margin: 5px 0 7px;
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-size: 9.6pt;
+      line-height: 1.34;
+      color: #15171b;
+    }
+    .fig {
+      border: 1px solid #dcd8d0;
+      border-radius: 2px;
+      background: #fcfbfa;
+      padding: 7px 10px 6px;
+      margin: 5px 0 7px;
+      flex-shrink: 0;
+    }
+    .fig svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .figcap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.6pt;
+      color: #5a5d63;
+      margin: 4px 0 0;
+      letter-spacing: 0.03em;
+      line-height: 1.32;
+    }
+    .figcap b { color: #c64405; }
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .three {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 11px;
+    }
+    .card {
+      border: 1px solid #e3dfd7;
+      border-radius: 2px;
+      padding: 7px 10px;
+      background: #ffffff;
+    }
+    .warm {
+      background: #fdf1ea;
+      border: 1px solid #f2cbb5;
+      border-radius: 2px;
+      padding: 8px 11px;
+      margin: 6px 0;
+    }
+    .warm h4, .card h4 {
+      margin: 0 0 3px;
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #15171b;
+    }
+    .warm p, .card p {
+      margin: 0;
+      font-size: 8pt;
+      line-height: 1.35;
+      color: #33363c;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 4px 0 6px;
+      font-size: 7.45pt;
+      line-height: 1.28;
+    }
+    th {
+      text-align: left;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.5pt;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #5a5d63;
+      border-bottom: 1.5px solid #15171b;
+      padding: 3.5px 5px;
+      background: #faf9f6;
+    }
+    td {
+      padding: 3.5px 5px;
+      border-bottom: 1px solid #e6e2da;
+      vertical-align: top;
+      color: #24272c;
+    }
+    td strong { color: #15171b; }
+    .accent { color: #c64405; font-weight: 700; }
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 7.1pt;
+      background: #f3f0ec;
+      padding: 0 3px;
+      border-radius: 2px;
+      color: #15171b;
+    }
+    footer {
+      margin-top: auto;
+      border-top: 1px solid #dcd8d0;
+      padding-top: 5px;
+      flex-shrink: 0;
+    }
+    .fr {
+      display: flex;
+      justify-content: space-between;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.6pt;
+      color: #5a5d63;
+    }
+    .fr span:last-child { color: #c64405; }
+    .ref {
+      columns: 2;
+      column-gap: 14px;
+      font-size: 6.55pt;
+      line-height: 1.32;
+      color: #5a5d63;
+      margin-bottom: 4px;
+    }
+    .ref p { margin: 0 0 2px; break-inside: avoid; }
+    .ref span { color: #c64405; font-weight: 700; margin-right: 4px; }
+
+    /* Expanded Self-Audit Checklist & Executive CTA (Page 6) */
+    .audit-box {
+      background: #fdf6f1;
+      border: 1px solid #f0cbb5;
+      border-top: 2.5px solid #c64405;
+      border-radius: 2px;
+      padding: 6px 10px 4px;
+      margin: 4px 0 6px;
+    }
+    .audit-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 2px;
+      gap: 8px;
+    }
+    .audit-hdr h4 {
+      margin: 0;
+      font-size: 8.8pt;
+      font-weight: 700;
+      color: #15171b;
+    }
+    .audit-hdr span {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.3pt;
+      color: #c64405;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .audit-sub {
+      margin: 0 0 3px;
+      font-size: 7.35pt;
+      color: #46494f;
+    }
+    .audit-item {
+      display: grid;
+      grid-template-columns: 20px 1fr;
+      gap: 6px;
+      padding: 3px 0;
+      border-top: 1px solid #eed9cb;
+      align-items: start;
+    }
+    .audit-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.5pt;
+      font-weight: 700;
+      background: #c64405;
+      color: #ffffff;
+      text-align: center;
+      padding: 1.5px 0;
+      border-radius: 2px;
+      margin-top: 1px;
+    }
+    .audit-body {
+      font-size: 7.55pt;
+      line-height: 1.28;
+      color: #15171b;
+    }
+    .audit-body strong { color: #15171b; }
+    .audit-act {
+      display: block;
+      margin-top: 1px;
+      font-size: 7.25pt;
+      line-height: 1.25;
+      color: #46494f;
+    }
+    .audit-act b {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.3pt;
+      color: #c64405;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .cta-band {
+      background: #15171b;
+      color: #ffffff;
+      border-left: 4px solid #c64405;
+      border-radius: 2px;
+      padding: 7px 11px;
+      margin: auto 0 4px;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 11px;
+      align-items: center;
+    }
+    .cta-eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.1pt;
+      letter-spacing: 0.14em;
+      color: #f29c1f;
+      font-weight: 700;
+      margin: 0 0 2px;
+      text-transform: uppercase;
+    }
+    .cta-band h4 {
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-weight: 400;
+      font-size: 10.8pt;
+      line-height: 1.15;
+      color: #ffffff;
+      margin: 0 0 3px;
+    }
+    .cta-band p {
+      margin: 0;
+      font-size: 7.35pt;
+      line-height: 1.32;
+      color: #dcd8d0;
+    }
+    .cta-card {
+      background: #1f2228;
+      border: 1px solid #353942;
+      border-radius: 2px;
+      padding: 7px 9px;
+    }
+    .cta-card-lbl {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.1pt;
+      letter-spacing: 0.12em;
+      color: #f29c1f;
+      font-weight: 700;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+    .cta-list {
+      list-style: none;
+      margin: 0 0 4px;
+      padding: 0;
+    }
+    .cta-list li {
+      font-size: 7.25pt;
+      line-height: 1.3;
+      color: #eceae4;
+      padding-left: 10px;
+      position: relative;
+      margin-bottom: 1.5px;
+    }
+    .cta-list li::before {
+      content: ">";
+      position: absolute;
+      left: 0;
+      color: #c64405;
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 700;
+    }
+    .cta-attr {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.1pt;
+      color: #c8c4bc;
+      border-top: 1px solid #353942;
+      padding-top: 4px;
+      line-height: 1.3;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE 1: THESIS & LEAD REPRICING WAVE VISUAL -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <div class="top">
+      <div>
+        <p class="eye">SYSTEMS ARCHITECTURE &amp; CYBER-PHYSICAL ECONOMICS</p>
+        <h1>The Complexity Idiot Index: <em>Why AI Is Repricing Software.</em></h1>
+        <p class="lede">
+          In physical engineering, physics audits every design flaw immediately. For twenty years,
+          enterprise software escaped that audit by monetizing unnecessary complexity. Agentic AI
+          breaks boilerplate labor scarcity completely. By the end of this paper, you will see the full
+          structural repricing wave hitting ten cornerstone IT and cybersecurity markets right now.
+        </p>
+      </div>
+      <aside>
+        <dl>
+          <dt>AUTHOR</dt>
+          <dd>Jim McKenney, MBA, BE, BA, GPEN, GSNA</dd>
+          <dt>PUBLICATION DATE</dt>
+          <dd>November, 2026</dd>
+          <dt>SCOPE</dt>
+          <dd>QA, SAST/DAST, PAM, OT Sensors, NAC, SIEM, GRC &amp; SaaS</dd>
+          <dt>EVIDENCE BASE</dt>
+          <dd>Disk Codebase Audits &amp; Production Substations / Plants</dd>
+        </dl>
+      </aside>
+    </div>
+
+    <h2>1. Physics Collects Its Audit. Software Is Repricing Fast.</h2>
+    <p>
+      Walk into an electric substation or a stamping plant at two in the morning during an outage,
+      and you confront an unforgiving law: physical systems do not negotiate with abstractions. A
+      protective relay either clears a fault in milliseconds or a transformer burns. Every extra part
+      weighs something, costs something, and breaks somewhere. Commercial software operated under the
+      opposite incentive: thin primitives were wrapped in microservices, consulting rollouts, and
+      per-seat rent walls. When AI drives implementation cost toward zero, complexity taxes reprice
+      violently back to raw materials.
+    </p>
+
+    <div class="quote">
+      "In aerospace, Elon Musk asked why a valve built from $500 of metal cost $50,000 (an Idiot
+      Index of 100). Apply that ratio to software mainstays today, and you see why ten industries
+      are repricing fast."
+    </div>
+
+    <div class="fig">
+      <svg viewBox="0 0 740 282" style="aspect-ratio: 740 / 282;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Repricing Wave Across 10 IT and Cybersecurity Mainstays">
+        <rect x="0" y="0" width="740" height="282" fill="#fcfbfa" />
+        <text x="14" y="18" font-family="JetBrains Mono, monospace" font-size="8.2" font-weight="700" fill="#15171b">AT A GLANCE: THE REPRICING WAVE HITTING 10 IT &amp; CYBERSECURITY MAINSTAYS</text>
+        <text x="14" y="31" font-family="Inter, sans-serif" font-size="7.6" fill="#5a5d63">Dark bar = Legacy Rented Complexity &amp; Seat/Ingestion Overhead | Orange bar = Post-AI Raw-Material Core Floor</text>
+
+        <!-- Column Headers -->
+        <text x="14" y="48" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700" fill="#5a5d63">MAINSTAY CATEGORY</text>
+        <text x="190" y="48" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700" fill="#5a5d63">IDIOT INDEX COMPRESSION</text>
+        <text x="475" y="48" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700" fill="#5a5d63">PRIMARY SHIFT DRIVING REPRICING</text>
+
+        <!-- 1. QA -->
+        <text x="14" y="67" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">1. Software QA &amp; Testing</text>
+        <rect x="190" y="57" width="242" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="65" width="46" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="66" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">IMMEDIATE:</tspan> Self-healing CI/Playwright gates</text>
+
+        <!-- 2. SAST/DAST -->
+        <text x="14" y="89" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">2. SAST / DAST Scanners</text>
+        <rect x="190" y="79" width="232" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="87" width="60" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="88" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">IMMEDIATE:</tspan> Live reachability + inline PR fix</text>
+
+        <!-- 3. PAM -->
+        <text x="14" y="111" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">3. Legacy Enterprise PAM</text>
+        <rect x="190" y="101" width="228" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="109" width="70" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="110" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">RAPID:</tspan> Ephemeral CA/RDP + MCP + OT Safe-Mode</text>
+
+        <!-- 4. OT Passive Sensors -->
+        <text x="14" y="133" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">4. OT Passive Sensors (NDR)</text>
+        <rect x="190" y="123" width="222" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="131" width="76" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="132" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">HIGH:</tspan> AI protocol dissectors in days vs quarters</text>
+
+        <!-- 5. Heavy NAC -->
+        <text x="14" y="155" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">5. Heavy Enterprise NAC</text>
+        <rect x="190" y="145" width="250" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="153" width="56" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="154" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">HIGH:</tspan> Identity choke points replace 802.1X scans</text>
+
+        <!-- 6. SIEM -->
+        <text x="14" y="177" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">6. SIEM Ingestion Taxes</text>
+        <rect x="190" y="167" width="216" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="175" width="66" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="176" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">RAPID:</tspan> OTLP + OCSF v1.3 + S3/Parquet + triage</text>
+
+        <!-- 7. GRC -->
+        <text x="14" y="199" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">7. GRC Compliance SaaS</text>
+        <rect x="190" y="189" width="236" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="197" width="52" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="198" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">FAST:</tspan> Direct statute-to-telemetry Merkle proof</text>
+
+        <!-- 8. CRM/ITSM -->
+        <text x="14" y="221" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">8. CRM / HRIS / ITSM Seats</text>
+        <rect x="190" y="211" width="224" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="219" width="64" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="220" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">STRUCTURAL:</tspan> Custom internal apps kill $150/mo seats</text>
+
+        <!-- 9. Historians -->
+        <text x="14" y="243" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">9. Plant Historians &amp; ETL</text>
+        <rect x="190" y="233" width="206" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="241" width="88" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="242" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">MEDIUM:</tspan> OPC-UA + CIM/DEXPI replaces per-tag tax</text>
+
+        <!-- 10. eDiscovery & BI -->
+        <text x="14" y="265" font-family="Inter, sans-serif" font-size="8" font-weight="700" fill="#15171b">10. eDiscovery &amp; Static BI</text>
+        <rect x="190" y="255" width="212" height="7" fill="#2b2e33" rx="1" />
+        <rect x="190" y="263" width="58" height="6" fill="#c64405" rx="1" />
+        <text x="475" y="264" font-family="Inter, sans-serif" font-size="7.5" fill="#2b2e33"><tspan font-weight="700" fill="#c64405">FAST:</tspan> Hybrid pgvector + FTS synthesis on primary data</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 1.</b> Overview of the repricing wave across ten enterprise IT and security mainstays unpacked throughout Pages 2–6.</p>
+    </div>
+
+    <div class="warm" style="margin-top: 2px;">
+      <h4>Why This Matters Immediately</h4>
+      <p>
+        Every category above built multi-year pricing power on implementation friction. As agentic workflows
+        compress custom integration and parser R&amp;D, security and engineering budgets migrate quickly
+        toward lean, verifiable systems anchored in physical truth and formal domain ontologies.
+      </p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems · Page 1 / 6</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 2: ONTOLOGY EQUATION & EMPIRICAL CODEBASE AUDIT -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">FORMAL ONTOLOGY &amp; EMPIRICAL CODEBASE ROT</p>
+    <h2>2. The Ontology Equation &amp; Why Legacy Code Hits 15.9x Bloat</h2>
+    <p>
+      To apply the Idiot Index rigorously in software and OT cybersecurity, the denominator must represent
+      five irreducible primitives: compute and I/O, core data structures (rows, graphs, vectors), open wire
+      protocols (<code>SSH</code>, <code>RDP</code>, <code>DNP3</code>, <code>Modbus</code>), modern
+      cryptography (<code>Argon2id</code>, <code>AES-256-GCM</code>, <code>Ed25519</code>), and formal
+      physical-domain ontology (<code>IEC 61970 CIM</code>, <code>DEXPI 2.0</code>, <code>CycloneDX</code>).
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 740 132" style="aspect-ratio: 740 / 132;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Complexity Idiot Index Ontological Equation">
+        <rect x="0" y="0" width="740" height="132" fill="#fcfbfa" />
+        <rect x="12" y="10" width="336" height="48" rx="3" fill="#fdf1ea" stroke="#c64405" stroke-width="1.2" />
+        <text x="22" y="24" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#c64405">NUMERATOR · RENTED COMPLEXITY &amp; FRICTION</text>
+        <text x="22" y="38" font-family="Inter, sans-serif" font-size="8.8" font-weight="600" fill="#15171b">TCO + LOC Sprawl + Dependency Tree + Friction</text>
+        <text x="22" y="51" font-family="Inter, sans-serif" font-size="7.6" fill="#46494f">Seat/IP/GB taxes, 6-mo rollouts, unnecessary microservices</text>
+
+        <line x1="12" y1="66" x2="348" y2="66" stroke="#15171b" stroke-width="1.8" />
+
+        <rect x="12" y="74" width="336" height="48" rx="3" fill="#ffffff" stroke="#15171b" stroke-width="1.2" />
+        <text x="22" y="88" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#15171b">DENOMINATOR · IRREDUCIBLE RAW MATERIALS</text>
+        <text x="22" y="102" font-family="Inter, sans-serif" font-size="8.8" font-weight="600" fill="#15171b">Compute + Data Structures + Protocols + Crypto + Ontology</text>
+        <text x="22" y="115" font-family="Inter, sans-serif" font-size="7.6" fill="#46494f">POSIX/SQL/graphs, Argon2id/Ed25519, CIM, DEXPI 2.0, Purdue</text>
+
+        <text x="364" y="73" font-family="Charter, Georgia, serif" font-size="20" font-weight="700" fill="#15171b">=</text>
+
+        <rect x="392" y="12" width="336" height="108" rx="3" fill="#ffffff" stroke="#dcd8d0" stroke-width="1.2" />
+        <text x="404" y="29" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#c64405">MUSK'S MANDATORY 5-STEP ORDER</text>
+        <text x="404" y="47" font-family="Inter, sans-serif" font-size="8.4" font-weight="700" fill="#15171b">1. Question every requirement (named human owner)</text>
+        <text x="404" y="63" font-family="Inter, sans-serif" font-size="8.4" font-weight="700" fill="#15171b">2. Delete the part / daemon / migration completely</text>
+        <text x="404" y="79" font-family="Inter, sans-serif" font-size="8.4" fill="#33363c">3. Simplify &amp; optimize only what survived deletion</text>
+        <text x="404" y="95" font-family="Inter, sans-serif" font-size="8.4" fill="#33363c">4. Accelerate engineering feedback cycles</text>
+        <text x="404" y="111" font-family="Inter, sans-serif" font-size="8.4" font-weight="700" fill="#c64405">5. Automate last (AI at Step 5 on bloat = faster trash)</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 2.</b> Software ontology of the Complexity Idiot Index coupled with the mandatory deletion order.</p>
+    </div>
+
+    <p>
+      To verify complexity rot empirically rather than rhetorically, we audited two Privileged Access
+      Management (PAM) control planes performing the exact same core security mission directly on disk
+      in November 2026: a legacy enterprise Django bastion against a clean-room reference OT PAM build.
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 740 148" style="aspect-ratio: 740 / 148;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Empirical Codebase Size Comparison Chart">
+        <rect x="0" y="0" width="740" height="148" fill="#fcfbfa" />
+        <text x="16" y="18" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#15171b">MEASURED FOOTPRINT DELTA: LEGACY BASTION VS. CLEAN-ROOM REFERENCE OT PAM (NOV 2026)</text>
+
+        <text x="16" y="40" font-family="Inter, sans-serif" font-size="8.3" font-weight="600" fill="#33363c">Tracked Text LOC</text>
+        <rect x="165" y="30" width="460" height="11" fill="#2b2e33" rx="1.5" />
+        <text x="632" y="39" font-family="JetBrains Mono, monospace" font-size="7.8" font-weight="700" fill="#15171b">534,169 (15.9x)</text>
+        <rect x="165" y="44" width="29" height="9" fill="#c64405" rx="1.5" />
+        <text x="200" y="52" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700" fill="#c64405">33,619 (Reference OT PAM v1.1.0)</text>
+
+        <text x="16" y="72" font-family="Inter, sans-serif" font-size="8.3" font-weight="600" fill="#33363c">Repository Files</text>
+        <rect x="165" y="62" width="380" height="11" fill="#2b2e33" rx="1.5" />
+        <text x="552" y="71" font-family="JetBrains Mono, monospace" font-size="7.8" font-weight="700" fill="#15171b">2,609 files (12.1x)</text>
+        <rect x="165" y="76" width="31" height="9" fill="#c64405" rx="1.5" />
+        <text x="202" y="84" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700" fill="#c64405">216 files</text>
+
+        <text x="16" y="104" font-family="Inter, sans-serif" font-size="8.3" font-weight="600" fill="#33363c">Python Runtime Deps</text>
+        <rect x="165" y="94" width="290" height="11" fill="#2b2e33" rx="1.5" />
+        <text x="462" y="103" font-family="JetBrains Mono, monospace" font-size="7.8" font-weight="700" fill="#15171b">161 deps + 6 forks (6.4x)</text>
+        <rect x="165" y="108" width="45" height="9" fill="#c64405" rx="1.5" />
+        <text x="216" y="116" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700" fill="#c64405">25 PyPI deps (0 forks)</text>
+
+        <text x="16" y="134" font-family="Inter, sans-serif" font-size="8.3" font-weight="600" fill="#33363c">Schema Migrations</text>
+        <rect x="165" y="124" width="315" height="11" fill="#2b2e33" rx="1.5" />
+        <text x="487" y="133" font-family="JetBrains Mono, monospace" font-size="7.8" font-weight="700" fill="#15171b">175 Django migrations (29.2x)</text>
+        <rect x="165" y="138" width="14" height="9" fill="#c64405" rx="1.5" />
+        <text x="185" y="145" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700" fill="#c64405">6 Alembic migrations</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 3.</b> Direct disk audit comparing JumpServer Core (v4.0/v5.2.1-ce, dark slate) against a clean-room reference OT PAM build (v1.1.0, orange).</p>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:22%">Measured Dimension</th>
+          <th style="width:34%">Legacy Enterprise Bastion (JumpServer)</th>
+          <th style="width:30%">Clean-Room Reference OT PAM (v1.1.0)</th>
+          <th style="width:14%">Idiot Ratio</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Core Footprint</strong></td>
+          <td><code>534,169</code> LOC across <code>2,609</code> files (plus companion Go/Vue/Java repos)</td>
+          <td><code>33,619</code> LOC across <code>216</code> files (backend API, Next.js 16 console, Compose)</td>
+          <td class="accent">15.9x LOC</td>
+        </tr>
+        <tr>
+          <td><strong>Domain &amp; Data Schema</strong></td>
+          <td><code>20</code> coupled Django apps, <code>~445</code> ORM models, <code>175</code> migrations</td>
+          <td><code>15</code> FastAPI modules, <code>~20</code> SQL tables (PG18 <code>pgvector</code> + <code>ltree</code>), <code>6</code> Alembic files</td>
+          <td class="accent">29.2x migrations</td>
+        </tr>
+        <tr>
+          <td><strong>Supply Chain &amp; Ciphers</strong></td>
+          <td><code>161</code> deps, 6 forked zips, <code>aliyun.com</code> mirror, <code>521</code> CJK files, <code>AES-ECB</code>/<code>SM4</code></td>
+          <td><code>25</code> standard PyPI + <code>21</code> npm deps (<code>0</code> advisories), <code>Apache-2.0</code>, <code>Argon2id</code> / <code>AES-256-GCM</code></td>
+          <td class="accent">6.4x deps</td>
+        </tr>
+        <tr>
+          <td><strong>OT Safety &amp; Graph IQ</strong></td>
+          <td>Generic command regexes, zero blast-radius graph, passive chat journal</td>
+          <td>NetworkX <code>minimum_node_cut</code>, 3-tier deobfuscator, <strong>OT soft-exit &amp; dual warning</strong></td>
+          <td class="accent">10x safety</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems · Page 2 / 6</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 3: AI REPRICING PART A (QA, SECURITY TESTING, PAM) -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">THE GREAT DEVALUATION · PART I</p>
+    <h2>Five Core Industries Cut Open by Agentic AI</h2>
+    <p>
+      For fifteen years, software vendors defended high margins using one genuine bottleneck:
+      <strong>implementation labor scarcity</strong>. Writing protocol parsers, UI tables, regression
+      suites, and enterprise integrations required forty engineers for two years. Autonomous coding and
+      reasoning agents break that scarcity completely, exposing bloated wrappers across three immediate
+      software categories first.
+    </p>
+
+    <div class="card" style="margin-bottom: 8px;">
+      <h4>1. Software QA &amp; Automated Testing: Collapse into the Build Loop</h4>
+      <p>
+        Standalone test-management suites and manual QA factories built an entire industry around human
+        translation: reading tickets, clicking through UI forms, and nursing brittle Selenium selectors.
+        Coding agents now generate unit suites, boundary fuzzers, synthetic data fixtures, and headless
+        <code>Playwright</code> E2E tests alongside every feature commit. When layouts evolve, the agent
+        repairs assertions inline before merge. Quality assurance stops being a separate vendor line item
+        and returns to its rightful place as part of software compilation.
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom: 8px;">
+      <h4>2. Security Testing (SAST, DAST &amp; Batch Vulnerability Scanners): End of the 400-Page PDF</h4>
+      <p>
+        Legacy application security vendors sell per-developer seats to run batch regex/AST sweeps and
+        emit hundreds of pages of theoretical CVEs weeks after deployment. Inline AI security agents trace
+        live data-flow reachability from exposed sockets, generate deterministic exploitability proofs,
+        and run adversarial red-team corpora (testing <code>base64</code>, <code>$IFS</code>, and hex evasion
+        on every commit). Unverified warning dashboards rapidly reprice toward zero; <strong>verified
+        inline remediation at the pull request</strong> captures the budget.
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom: 8px;">
+      <h4>3. Privileged Access Management (PAM): Repricing $60k-$250k+ Legacy Vaults</h4>
+      <p>
+        Strip a legacy enterprise PAM suite down to raw engineering materials: key derivation
+        (<code>Argon2id</code>), envelope encryption (<code>AES-256-GCM</code>), ephemeral OpenSSH CA
+        certificates, Guacamole RDP tunneling, hardware FIDO2/TOTP MFA, and a hash-chained Postgres audit
+        ledger. Vendors wrapped those modest primitives inside multi-appliance deployments costing
+        <strong>$60,000 to $250,000+ annually</strong>. Worse, 2012-era vaults fail twice today:
+      </p>
+      <p style="margin-top:4px;">
+        <strong>First, machine-speed AI agents (MCP)</strong> spawn API calls faster than human checkout
+        forms, demanding OAuth 2.1 PKCE tokens and quarantined prompt supervision. <strong>Second, generic
+        IT bastions violate physical OT safety.</strong> Terminating an engineering workstation socket mid-write
+        via crude <code>AUTO_KILL</code> triggers can brick a substation relay. Modern OT-native PAM keeps
+        code clean and adds deterministic physical guardrails.
+      </p>
+    </div>
+
+    <div class="warm">
+      <h4>Field Reality Check · Why Physical Systems Need Soft Exits, Not Blind Kill-Switches</h4>
+      <p>
+        Controls engineers reject security tools that drop active TCP/RDP links during a live PLC logic
+        download or DERMS inverter tuning session. In critical infrastructure, real safety looks like a
+        5-state guard: <code>WARN</code> -> <code>DUAL_WARNING</code> (alerting <strong>both</strong> the
+        remote technician and the human authorizer) -> <code>GRACEFUL_EXIT_COUNTDOWN</code> (allowing clean
+        save/pause) -> <code>STEP_UP_FREEZE</code> (locking unsafe input while preserving socket health).
+      </p>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:24%">Industry Segment</th>
+          <th style="width:38%">Legacy Rent Mechanism</th>
+          <th style="width:38%">First-Principles Replacement Pattern</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>QA &amp; Test Automation</strong></td>
+          <td>Per-seat test suites + manual regression teams</td>
+          <td>Commit-coupled <code>pytest</code> / <code>Vitest</code> / <code>Playwright</code> self-healing CI gates</td>
+        </tr>
+        <tr>
+          <td><strong>SAST / DAST Scanning</strong></td>
+          <td>Lagging scanner licenses + unverified CVE PDFs</td>
+          <td>Reachability proofs + CycloneDX VEX + inline PR fix synthesis</td>
+        </tr>
+        <tr>
+          <td><strong>Enterprise PAM</strong></td>
+          <td>Multi-VM password vaults + per-admin seat rent</td>
+          <td>Single-binary/4-container ephemeral CA, Guacamole &amp; OT Soft-Exit Guard</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems · Page 3 / 6</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 4: AI REPRICING PART B (OT/IT SENSORS & NAC) -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">THE GREAT DEVALUATION · PART II</p>
+    <h2>OT/IT Passive Sensors and Heavy NAC Under First-Principles Scrutiny</h2>
+    <p>
+      Nowhere in critical infrastructure is the gap between raw component cost and finished vendor
+      pricing wider than in <strong>passive network monitoring (NDR)</strong> and <strong>Network Access
+      Control (NAC)</strong>. Both categories turned clean open engineering protocols into six-figure,
+      consultant-heavy empires.
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 740 160" style="aspect-ratio: 740 / 160;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OT Passive Sensors vs Heavy NAC Cross-Section">
+        <rect x="0" y="0" width="740" height="160" fill="#fcfbfa" />
+        <rect x="14" y="12" width="346" height="136" rx="3" fill="#ffffff" stroke="#dcd8d0" stroke-width="1.2" />
+        <text x="26" y="30" font-family="JetBrains Mono, monospace" font-size="8.2" font-weight="700" fill="#c64405">OT/IT PASSIVE SENSOR · RAW STACK VS. MARKUP</text>
+        <rect x="26" y="40" width="322" height="24" rx="2" fill="#fdf1ea" stroke="#f2cbb5" />
+        <text x="34" y="56" font-family="Inter, sans-serif" font-size="8.3" font-weight="700" fill="#15171b">Commercial Rent: $100k-$500k+/yr per-IP/sensor license</text>
+        <text x="26" y="80" font-family="Inter, sans-serif" font-size="8" font-weight="600" fill="#2b2e33">Underlying Raw Materials:</text>
+        <text x="26" y="95" font-family="JetBrains Mono, monospace" font-size="7.3" fill="#33363c">1. Commodity Linux IPC + SPAN/TAP Intel NICs</text>
+        <text x="26" y="109" font-family="JetBrains Mono, monospace" font-size="7.3" fill="#33363c">2. Open Engines: Zeek / Suricata / Linux eBPF</text>
+        <text x="26" y="123" font-family="JetBrains Mono, monospace" font-size="7.3" fill="#33363c">3. Dissectors: Modbus, DNP3, S7, BACnet, OPC-UA</text>
+        <text x="26" y="137" font-family="Inter, sans-serif" font-size="7.6" font-weight="700" fill="#c64405">AI cuts dissector/parser R&amp;D from quarters to days</text>
+
+        <rect x="380" y="12" width="346" height="136" rx="3" fill="#ffffff" stroke="#dcd8d0" stroke-width="1.2" />
+        <text x="392" y="30" font-family="JetBrains Mono, monospace" font-size="8.2" font-weight="700" fill="#15171b">HEAVY NAC (ISE/CLEARPASS) VS. OT IDENTITY CHOKE</text>
+        <rect x="392" y="40" width="322" height="24" rx="2" fill="#f3f0ec" stroke="#dcd8d0" />
+        <text x="400" y="56" font-family="Inter, sans-serif" font-size="8.3" font-weight="700" fill="#15171b">Legacy NAC: Appliances + Per-Port Licensing + 9-mo PS</text>
+        <text x="392" y="80" font-family="Inter, sans-serif" font-size="8" font-weight="600" fill="#c64405">Why Heavy NAC Fails on Plant Floors:</text>
+        <text x="392" y="95" font-family="Inter, sans-serif" font-size="7.8" fill="#33363c">- Active SNMP/NMAP scans crash legacy 1990s PLCs &amp; RTUs</text>
+        <text x="392" y="109" font-family="Inter, sans-serif" font-size="7.8" fill="#33363c">- 802.1X locks up unmanaged switches during power recovery</text>
+        <text x="392" y="123" font-family="Inter, sans-serif" font-size="7.8" font-weight="700" fill="#15171b">Replacement: Identity Choke Points + Firewall Zones</text>
+        <text x="392" y="137" font-family="JetBrains Mono, monospace" font-size="7.3" fill="#c64405">Brokers + passive topology = zero active floor disruption</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 4.</b> Component decomposition of passive OT network sensors and enterprise Network Access Control deployments.</p>
+    </div>
+
+    <div class="two" style="margin-top: 6px;">
+      <div>
+        <h3>4. OT &amp; IT Passive Sensors: Dissector Commoditization</h3>
+        <p>
+          Open the chassis of almost any enterprise passive OT monitor and the hardware-software stack
+          reduces to commodity Linux IPCs sniffing switch SPAN ports through <code>Zeek</code>,
+          <code>Suricata</code>, or <code>eBPF</code>. Commercial platforms commanded vast premiums for a
+          straightforward reason: hand-writing and maintaining 200+ industrial protocol parsers and
+          asset fingerprinters took massive engineering payroll.
+        </p>
+        <p>
+          Coding agents fed binary protocol specifications and verified PCAP fixtures compress protocol
+          dissector generation by an order of magnitude. As parser scarcity evaporates, <strong>pure
+          "asset visibility + asset count dashboard" subscriptions face sharp margin compression</strong>.
+          Only real kinetic consequence graphs and proprietary ICS threat intelligence retain pricing power.
+        </p>
+      </div>
+      <div>
+        <h3>5. Network Access Control (NAC): High Idiot Index in Motion</h3>
+        <p>
+          Enterprise NAC suites carry staggering operational friction: dedicated Policy Administration
+          and Enforcement Nodes, per-device client licenses, and multi-quarter systems-integrator
+          rollouts just to coordinate <code>802.1X</code>, <code>RADIUS</code>, and switch port ACLs.
+        </p>
+        <p>
+          Inside manufacturing cells and substations, active NAC is worse than expensive: it is fragile.
+          SNMP sweeps lock up older controllers, and strict switch authentication interrupts recovery crews.
+          Modern architectures move enforcement upstream into explicit <strong>identity choke points,
+          ephemeral SSH/RDP session brokers, and passive-to-firewall zone rules</strong>, shrinking
+          hardware and consulting overhead by 80% while raising actual security.
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems · Page 4 / 6</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 5: 5 MORE SECTORS & MASTER TEARDOWN MATRIX -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">DEEP RESEARCH · FIVE ADJACENT MARKETS</p>
+    <h2>The Complete Repricing Matrix Across Enterprise &amp; Industrial Tech</h2>
+    <p>
+      Connecting back to the opening repricing chart on Page 1, across 2025–2026 enterprise budget
+      compression (from Klarna retiring heavyweight Salesforce and Workday stacks to CISOs slashing log
+      ingestion fees), five adjacent categories collapse under identical Idiot Index physics:
+    </p>
+
+    <div class="three" style="margin-bottom: 7px;">
+      <div class="card">
+        <h4>6. SIEM Log Ingestion Taxes</h4>
+        <p>Per-GB/day ingestion rents crumble against OpenTelemetry (<code>OTLP</code>), Parquet/S3, <code>OCSF v1.3</code> schemas, and agentic Tier-1/2 triage.</p>
+      </div>
+      <div class="card">
+        <h4>7. GRC Filing Cabinets</h4>
+        <p>Spreadsheet workflow SaaS collapses when agents map statutory laws (NERC CIP, NIS2, IEC 62443, CRA) straight to hash-chained telemetry.</p>
+      </div>
+      <div class="card">
+        <h4>8. CRM / HRIS / ITSM Wrappers</h4>
+        <p>Generic state machines and relational CRUD tables can no longer defend $150+/user/mo seat multipliers against custom internal apps.</p>
+      </div>
+    </div>
+
+    <div class="two" style="margin-bottom: 8px;">
+      <div class="card">
+        <h4>9. Industrial Historians &amp; OT ETL Middleware</h4>
+        <p>Per-tag historian taxes and brittle custom scripts yield to open standards (<code>OPC-UA</code>, <code>MQTT</code>) feeding compressed time-series stores unified under open CIM and DEXPI ontologies.</p>
+      </div>
+      <div class="card">
+        <h4>10. eDiscovery Hosting &amp; Static BI Dashboards</h4>
+        <p>Per-GB legal hosting and viewer-seat SQL dashboarding erode rapidly once hybrid <code>pgvector</code> + full-text Postgres search reasons over primary records directly.</p>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:17%">Software Category</th>
+          <th style="width:22%">Raw Materials (Denominator)</th>
+          <th style="width:21%">Legacy Rent (Numerator)</th>
+          <th style="width:21%">AI Disruption Vector</th>
+          <th style="width:19%">Durable Surviving Moat</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. QA Testing</strong></td>
+          <td>Assertions, fixtures, headless browsers</td>
+          <td>Test SaaS seats, QA factories</td>
+          <td>Inline self-healing CI tests</td>
+          <td>Safety-critical test rigor</td>
+        </tr>
+        <tr>
+          <td><strong>2. SAST / DAST</strong></td>
+          <td>ASTs, taint graphs, PoC corpora</td>
+          <td>Per-dev fees, CVE PDF noise</td>
+          <td>PR reachability &amp; auto-patch</td>
+          <td>Zero-day research &amp; invariants</td>
+        </tr>
+        <tr>
+          <td><strong>3. PAM Control Plane</strong></td>
+          <td><code>Argon2id</code>, <code>AES-GCM</code>, CA, RDP</td>
+          <td>$60k–$250k+ monolith vaults</td>
+          <td>Clean ephemeral MCP + Sentinel</td>
+          <td><strong>OT safe-mode</strong> &amp; graph cuts</td>
+        </tr>
+        <tr>
+          <td><strong>4. OT Passive Sensors</strong></td>
+          <td>Linux NICs, <code>Zeek</code>, RFC specs</td>
+          <td>$100k+ per-IP visibility fees</td>
+          <td>Rapid AI parser synthesis</td>
+          <td>Physical consequence models</td>
+        </tr>
+        <tr>
+          <td><strong>5. Enterprise NAC</strong></td>
+          <td>RADIUS, 802.1X, firewall APIs</td>
+          <td>Appliances + 9-mo consulting</td>
+          <td>Identity choke points + ZTNA</td>
+          <td>Zero-downtime OT containment</td>
+        </tr>
+        <tr>
+          <td><strong>6. SIEM Platforms</strong></td>
+          <td>OTLP, OCSF, S3/Parquet, PG18</td>
+          <td>Daily per-GB ingestion taxes</td>
+          <td>Autonomous triage &amp; routing</td>
+          <td>High-speed detection hunts</td>
+        </tr>
+        <tr>
+          <td><strong>7. GRC Platforms</strong></td>
+          <td>Legal text, live logs, Merkle roots</td>
+          <td>Compliance spreadsheet SaaS</td>
+          <td>Direct statute-to-log proof</td>
+          <td>Signed provenance &amp; sign-off</td>
+        </tr>
+        <tr>
+          <td><strong>8. CRM / HRIS / ITSM</strong></td>
+          <td>Relational DB, auth, webhooks</td>
+          <td>$150+/user/mo seat kingdoms</td>
+          <td>Bespoke internal micro-apps</td>
+          <td>Multi-party financial ledgers</td>
+        </tr>
+        <tr>
+          <td><strong>9. Plant Historians</strong></td>
+          <td>Time-series compression, OPC-UA</td>
+          <td>Per-tag fees &amp; brittle ETL</td>
+          <td>Automated CIM/DEXPI mapping</td>
+          <td>Deterministic edge buffering</td>
+        </tr>
+        <tr>
+          <td><strong>10. BI &amp; eDiscovery</strong></td>
+          <td><code>pgvector</code> + FTS, SQL, charts</td>
+          <td>Per-GB hosting, viewer seats</td>
+          <td>On-demand grounded synthesis</td>
+          <td>Chain-of-custody defensibility</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems · Page 5 / 6</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 6: STEP-5 TRAP, FOUR MOATS & AUDIT CHECKLIST -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">THE STRATEGIC CLOSING</p>
+    <h2>The Step-5 Trap and Four Moats AI Cannot Reprice</h2>
+    <p>
+      Teams make one fatal mistake when adopting coding agents: they jump straight to <strong>Step 5</strong>
+      before executing <strong>Steps 1 and 2</strong>. Wrapping AI around a 500,000-line bloated architecture
+      or an incoherent security workflow does not reduce your Complexity Idiot Index; it manufactures
+      technical debt at machine speed.
+    </p>
+
+    <div class="fig" style="padding: 5px 9px 4px; margin: 3px 0 5px;">
+      <svg viewBox="0 0 740 112" style="aspect-ratio: 740 / 112;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Step 5 Trap vs First Principles Engineering">
+        <rect x="0" y="0" width="740" height="112" fill="#fcfbfa" />
+        <rect x="16" y="8" width="160" height="38" rx="3" fill="#ffffff" stroke="#5a5d63" />
+        <text x="96" y="24" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" fill="#15171b">Bloated Legacy Process</text>
+        <text x="96" y="38" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#5a5d63">500k LOC / High Idiot Index</text>
+
+        <line x1="176" y1="27" x2="232" y2="27" stroke="#5a5d63" stroke-width="1.5" />
+        <polygon points="232,23 240,27 232,31" fill="#5a5d63" />
+
+        <rect x="240" y="8" width="215" height="38" rx="3" fill="#f3f0ec" stroke="#5a5d63" />
+        <text x="347" y="24" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" fill="#15171b">STEP-5 TRAP: Automate As-Is</text>
+        <text x="347" y="38" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.4" fill="#46494f">Bolt AI prompts onto legacy friction</text>
+
+        <line x1="455" y1="27" x2="508" y2="27" stroke="#5a5d63" stroke-width="1.5" />
+        <polygon points="508,23 516,27 508,31" fill="#5a5d63" />
+
+        <rect x="516" y="8" width="208" height="38" rx="3" fill="#ffffff" stroke="#b91c1c" />
+        <text x="620" y="24" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" fill="#b91c1c">Faster Garbage &amp; Risk</text>
+        <text x="620" y="38" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.4" fill="#46494f">Unauditable machine-speed sprawl</text>
+
+        <rect x="16" y="60" width="160" height="38" rx="3" fill="#fdf1ea" stroke="#c64405" />
+        <text x="96" y="76" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" fill="#c64405">1-2: Question &amp; Delete</text>
+        <text x="96" y="90" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.4" fill="#33363c">Cut 90% of parts &amp; deps first</text>
+
+        <line x1="176" y1="79" x2="232" y2="79" stroke="#c64405" stroke-width="1.5" />
+        <polygon points="232,75 240,79 232,83" fill="#c64405" />
+
+        <rect x="240" y="60" width="215" height="38" rx="3" fill="#fdf1ea" stroke="#c64405" />
+        <text x="347" y="76" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" fill="#c64405">3-4: Formal Ontology &amp; Core</text>
+        <text x="347" y="90" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#15171b">CIM/DEXPI + Clean &lt;35k LOC Core</text>
+
+        <line x1="455" y1="79" x2="508" y2="79" stroke="#c64405" stroke-width="1.5" />
+        <polygon points="508,75 516,79 508,83" fill="#c64405" />
+
+        <rect x="516" y="60" width="208" height="38" rx="3" fill="#15171b" />
+        <text x="620" y="76" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" fill="#ffffff">5: Sovereign Guardrails</text>
+        <text x="620" y="90" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.4" fill="#f3f0ec">Deterministic OT safety + AI</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 5.</b> Why skipping deletion makes AI accelerate technical debt instead of reducing the Complexity Idiot Index.</p>
+    </div>
+
+    <div class="two" style="margin-bottom: 4px; gap: 8px 12px;">
+      <div class="card" style="padding: 5.5px 9px;">
+        <h4>Moat 1 · Physical-World Ground Truth</h4>
+        <p style="font-size: 7.6pt; line-height: 1.3;">Knowing from field scars what separates an IT shell from a breaker relay or dosing loop, and engineering deterministic soft-exits around hardware.</p>
+      </div>
+      <div class="card" style="padding: 5.5px 9px;">
+        <h4>Moat 2 · Formal Domain Ontology</h4>
+        <p style="font-size: 7.6pt; line-height: 1.3;">Unambiguous graphs tying workstations, electrical buses, and CVEs together so decisions compute from causality rather than guesswork.</p>
+      </div>
+      <div class="card" style="padding: 5.5px 9px;">
+        <h4>Moat 3 · Supply-Chain Sovereignty &amp; Proof</h4>
+        <p style="font-size: 7.6pt; line-height: 1.3;">Clean permissive licensing (<code>Apache-2.0</code>), minimal inspectable dependencies, modern cryptography, and Ed25519 / SHA-256 Merkle audit chains.</p>
+      </div>
+      <div class="card" style="padding: 5.5px 9px;">
+        <h4>Moat 4 · 2:00 AM Operational Accountability</h4>
+        <p style="font-size: 7.6pt; line-height: 1.3;">Standing behind the control plane during an outage with 30-second warm-standby promotion and systems calm enough for engineers to trust immediately.</p>
+      </div>
+    </div>
+
+    <div class="audit-box">
+      <div class="audit-hdr">
+        <h4>Five Questions to Audit Your Own Stack Tomorrow</h4>
+        <span>30-MINUTE DIAGNOSTIC</span>
+      </div>
+      <p class="audit-sub">Run these five checks with your security, controls, and procurement leads before your next software renewal cycle.</p>
+
+      <div class="audit-item">
+        <div class="audit-num">01</div>
+        <div class="audit-body">
+          <strong>Measure the Code-to-Primitive Ratio:</strong> How many lines of code, containers, and transitive dependencies sit between operator intent and the underlying OS, network, or protocol primitive?
+          <span class="audit-act"><b>Tomorrow's check:</b> Pull your top access or security platform's SBOM and annual renewal invoice; compare total spend against the raw primitives doing the actual work.</span>
+        </div>
+      </div>
+
+      <div class="audit-item">
+        <div class="audit-num">02</div>
+        <div class="audit-body">
+          <strong>Expose "Complexity Managing Complexity":</strong> Which tools, integrators, or specialist roles exist solely to configure, patch, or keep another vendor's over-engineered suite upright?
+          <span class="audit-act"><b>Tomorrow's check:</b> Flag every platform requiring a dedicated administrator or multi-quarter SI rollout where deleting the middleware layer (Steps 1 and 2) removes the problem outright.</span>
+        </div>
+      </div>
+
+      <div class="audit-item">
+        <div class="audit-num">03</div>
+        <div class="audit-body">
+          <strong>Separate Physical Ground Truth from Commodity Dashboards:</strong> If your passive sensor, NAC, or SIEM vendor stopped shipping tomorrow, how much verifiable physical-process truth would remain versus replaceable UI?
+          <span class="audit-act"><b>Tomorrow's check:</b> Audit your last two renewal decks and separate real kinetic and causal risk coverage from per-IP, per-seat, or per-GB visibility rents.</span>
+        </div>
+      </div>
+
+      <div class="audit-item">
+        <div class="audit-num">04</div>
+        <div class="audit-body">
+          <strong>Test OT Physical Safety Under Pressure:</strong> Do your privileged access and containment controls enforce deterministic soft-exits, dual warnings, and safe-mode freezes in OT zones, or do they drop live sessions blindly?
+          <span class="audit-act"><b>Tomorrow's check:</b> Walk one active substation, plant-floor, or treatment-cell vendor session with controls engineering to verify what happens when an alert fires or a timer expires mid-task.</span>
+        </div>
+      </div>
+
+      <div class="audit-item">
+        <div class="audit-num">05</div>
+        <div class="audit-body">
+          <strong>Catch the Step-5 AI Trap Before It Scales:</strong> Are your teams applying AI at Step 5 to automate legacy bloat, or at Steps 1 and 2 to delete unnecessary layers and rebuild on formal ontologies?
+          <span class="audit-act"><b>Tomorrow's check:</b> Review active AI security and ops pilots; pause any effort wrapping prompts around legacy friction until the underlying requirement itself has been simplified.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cta-band">
+      <div>
+        <p class="cta-eyebrow">CALL TO ACTION · ENABLING THE FIRST-PRINCIPLES TRANSITION</p>
+        <h4>Build for Physical Truth. Enable the Industry Transition.</h4>
+        <p>The repricing of legacy software complexity is not a crisis for operators and engineers; it is a generational opportunity to move critical infrastructure away from bloated abstractions and back to verifiable engineering. Use your answers to these five questions to spark candid reviews across security, controls, and leadership so your teams help lead the shift toward simpler, safer, and sovereign systems.</p>
+      </div>
+      <div class="cta-card">
+        <div class="cta-card-lbl">FIRST-PRINCIPLES TRANSITION PLAYBOOK</div>
+        <ul class="cta-list">
+          <li>Delete before renewing: question inherited layers</li>
+          <li>Unite IT &amp; OT teams around physical safety</li>
+          <li>Anchor in open primitives &amp; formal ontologies</li>
+        </ul>
+        <div class="cta-attr">Physics always collects its audit.<br />Build what holds up at 2:00 AM.</div>
+      </div>
+    </div>
+
+    <footer>
+      <div class="ref">
+        <p><span>1</span> Musk, E. SpaceX 5-Step Engineering Process &amp; Valve/Battery Idiot Index Principles.</p>
+        <p><span>2</span> McKenney, J. Empirical Audit: JumpServer v5.2.1-ce vs. Reference OT PAM v1.1.0 (Nov 2026).</p>
+        <p><span>3</span> Open Industrial Three-Schema Reference Ontology (DEXPI 2.0, IEC 61970 CIM, CycloneDX 1.6).</p>
+        <p><span>4</span> NERC CIP-003-9 / CIP-005 / IEC 62443-3-3 &amp; AWIA §1433 OT Remote Access Benchmarks.</p>
+      </div>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems · Page 6 / 6</span>
+      </div>
+    </footer>
+  </section>
+
+</body>
+</html>

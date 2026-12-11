@@ -631,9 +631,6 @@ class RuntimeSettingsStore:
             state.sequence_monitor.circuit_open = False
             reloaded.append("llm")
 
-        if "ai_concierge_enabled" in key_set:
-            reloaded.append("concierge")
-
         if "login_max_attempts" in key_set or "login_window_seconds" in key_set:
             state.login_limiter.max_attempts = max(1, cfg.login_max_attempts)
             state.login_limiter.window_seconds = max(1, cfg.login_window_seconds)

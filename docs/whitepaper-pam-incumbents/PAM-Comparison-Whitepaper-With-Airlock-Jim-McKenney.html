@@ -1,0 +1,1824 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>The Architecture of Privileged Access (With Eigenia Airlock) - Jim McKenney</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+  />
+  <style>
+    @page { size: Letter; margin: 0; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 8.5pt/1.38 Inter, system-ui, -apple-system, sans-serif;
+      color: #15171b;
+      background: #ffffff;
+    }
+    .page {
+      width: 8.5in;
+      height: 11in;
+      padding: 0.34in 0.48in 0.30in;
+      position: relative;
+      page-break-after: always;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+    }
+    .page:last-child { page-break-after: auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #15171b;
+      padding-bottom: 4px;
+      margin-bottom: 7px;
+      flex-shrink: 0;
+    }
+    .wm {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.2em;
+      color: #c64405;
+      font-weight: 700;
+      font-size: 8.3pt;
+      display: flex;
+      align-items: center;
+    }
+    .eye {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.15em;
+      color: #c64405;
+      font-size: 6.6pt;
+      margin: 0 0 2px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    sup.cite {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 5.8pt;
+      color: #c64405;
+      font-weight: 700;
+      margin-left: 1px;
+      vertical-align: super;
+      line-height: 0;
+    }
+    .top {
+      display: grid;
+      grid-template-columns: 1fr 2.22in;
+      gap: 15px;
+      margin-bottom: 5px;
+    }
+    h1 {
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-weight: 400;
+      font-size: 18.8pt;
+      line-height: 1.08;
+      margin: 0 0 5px;
+      letter-spacing: -0.015em;
+    }
+    h1 em { font-style: normal; color: #c64405; }
+    .ed-tag {
+      display: inline-block;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 7.2pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      vertical-align: middle;
+      padding: 1.5px 5px;
+      border-radius: 2px;
+      margin-left: 4px;
+      background: #fdf1ea;
+      color: #c64405;
+      border: 1px solid #f2cbb5;
+    }
+    h2 {
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-weight: 400;
+      font-size: 12.6pt;
+      line-height: 1.15;
+      margin: 2px 0 3.5px;
+      color: #15171b;
+    }
+    h3 {
+      font-family: Inter, sans-serif;
+      font-weight: 700;
+      font-size: 8.3pt;
+      margin: 4px 0 2px;
+      color: #15171b;
+    }
+    p { margin: 0 0 4.5px; color: #2b2e33; }
+    .lede {
+      font-size: 8.7pt;
+      line-height: 1.36;
+      color: #33363c;
+      margin: 0;
+    }
+    aside dl { margin: 0; }
+    aside dt {
+      font-family: "JetBrains Mono", monospace;
+      letter-spacing: 0.13em;
+      color: #5a5d63;
+      font-size: 6.0pt;
+      border-top: 1px solid #dcd8d0;
+      padding-top: 2.5px;
+    }
+    aside dd {
+      margin: 1px 0 4px;
+      font-weight: 600;
+      font-size: 7.55pt;
+      line-height: 1.22;
+    }
+    .quote {
+      border-left: 3px solid #c64405;
+      padding: 1.5px 0 1.5px 9px;
+      margin: 2px 0 5px;
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-size: 8.8pt;
+      line-height: 1.29;
+      color: #15171b;
+    }
+    .fig {
+      border: 1px solid #dcd8d0;
+      border-radius: 2px;
+      background: #fcfbfa;
+      padding: 5px 8px 4px;
+      margin: 3px 0 5px;
+      flex-shrink: 0;
+    }
+    .fig svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .figcap {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.2pt;
+      color: #5a5d63;
+      margin: 3px 0 0;
+      letter-spacing: 0.02em;
+      line-height: 1.25;
+    }
+    .figcap b { color: #c64405; }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin: 3px 0 5px;
+      flex-shrink: 0;
+    }
+    .kpi {
+      border: 1px solid #e3dfd7;
+      border-top: 2px solid #c64405;
+      border-radius: 2px;
+      padding: 4.5px 7px;
+      background: #faf8f5;
+    }
+    .kpi-val {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10.2pt;
+      font-weight: 700;
+      color: #c64405;
+      line-height: 1.1;
+      margin-bottom: 1.5px;
+    }
+    .kpi-lbl {
+      font-size: 6.8pt;
+      line-height: 1.22;
+      color: #2b2e33;
+      font-weight: 500;
+    }
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .three {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    .card {
+      border: 1px solid #e3dfd7;
+      border-radius: 2px;
+      padding: 5.5px 8px;
+      background: #ffffff;
+    }
+    .warm {
+      background: #fdf1ea;
+      border: 1px solid #f2cbb5;
+      border-radius: 2px;
+      padding: 6px 9px;
+      margin: 4px 0;
+    }
+    .warm h4, .card h4 {
+      margin: 0 0 2px;
+      font-size: 7.95pt;
+      font-weight: 700;
+      color: #15171b;
+    }
+    .warm p, .card p {
+      margin: 0;
+      font-size: 7.35pt;
+      line-height: 1.29;
+      color: #33363c;
+    }
+    .tbl-title {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.7pt;
+      font-weight: 700;
+      color: #15171b;
+      letter-spacing: 0.04em;
+      margin: 3.5px 0 2px;
+      text-transform: uppercase;
+    }
+    .tbl-title b { color: #c64405; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 2px 0 4.5px;
+      font-size: 6.85pt;
+      line-height: 1.23;
+    }
+    th {
+      text-align: left;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 5.95pt;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #5a5d63;
+      border-bottom: 1.5px solid #15171b;
+      padding: 2.8px 4px;
+      background: #faf9f6;
+    }
+    td {
+      padding: 2.6px 4px;
+      border-bottom: 1px solid #e6e2da;
+      vertical-align: top;
+      color: #24272c;
+    }
+    td strong { color: #15171b; }
+    .num {
+      text-align: right;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.75pt;
+      white-space: nowrap;
+    }
+    th.num { text-align: right; }
+    .accent { color: #c64405; font-weight: 700; }
+    .sev-crit {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.0pt;
+      font-weight: 700;
+      color: #ffffff;
+      background: #b91c1c;
+      padding: 1px 3.5px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .sev-high {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.0pt;
+      font-weight: 700;
+      color: #9a3412;
+      background: #ffedd5;
+      border: 1px solid #fdba74;
+      padding: 0.5px 3.5px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .sev-med {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.0pt;
+      font-weight: 700;
+      color: #3f3f46;
+      background: #f4f4f5;
+      border: 1px solid #d4d4d8;
+      padding: 0.5px 3.5px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .sev-ok {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.0pt;
+      font-weight: 700;
+      color: #166534;
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      padding: 0.5px 3.5px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.5pt;
+      background: #f3f0ec;
+      padding: 0 2.5px;
+      border-radius: 2px;
+      color: #15171b;
+    }
+    footer {
+      margin-top: auto;
+      border-top: 1px solid #dcd8d0;
+      padding-top: 4px;
+      flex-shrink: 0;
+    }
+    .fr {
+      display: flex;
+      justify-content: space-between;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.4pt;
+      color: #5a5d63;
+    }
+    .fr span:last-child { color: #c64405; }
+    .audit-box {
+      background: #fdf6f1;
+      border: 1px solid #f0cbb5;
+      border-top: 2.5px solid #c64405;
+      border-radius: 2px;
+      padding: 5.5px 9px 4px;
+      margin: 3.5px 0 4.5px;
+    }
+    .audit-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 2px;
+      gap: 8px;
+    }
+    .audit-hdr h4 {
+      margin: 0;
+      font-size: 8.3pt;
+      font-weight: 700;
+      color: #15171b;
+    }
+    .audit-hdr span {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.0pt;
+      color: #c64405;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .audit-sub {
+      margin: 0 0 2.5px;
+      font-size: 7.0pt;
+      color: #46494f;
+    }
+    .audit-item {
+      display: grid;
+      grid-template-columns: 18px 1fr;
+      gap: 6px;
+      padding: 2.5px 0;
+      border-top: 1px solid #eed9cb;
+      align-items: start;
+    }
+    .audit-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.2pt;
+      font-weight: 700;
+      background: #c64405;
+      color: #ffffff;
+      text-align: center;
+      padding: 1.5px 0;
+      border-radius: 2px;
+      margin-top: 1px;
+    }
+    .audit-body {
+      font-size: 7.1pt;
+      line-height: 1.24;
+      color: #15171b;
+    }
+    .audit-act {
+      display: block;
+      margin-top: 1px;
+      font-size: 6.8pt;
+      line-height: 1.21;
+      color: #46494f;
+    }
+    .audit-act b {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 5.95pt;
+      color: #c64405;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .cta-band {
+      background: #15171b;
+      color: #ffffff;
+      border-left: 4px solid #c64405;
+      border-radius: 2px;
+      padding: 7px 11px;
+      margin: 3px 0 6px;
+      display: grid;
+      grid-template-columns: 1.48fr 1fr;
+      gap: 11px;
+      align-items: center;
+    }
+    .cta-eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 5.9pt;
+      letter-spacing: 0.13em;
+      color: #f29c1f;
+      font-weight: 700;
+      margin: 0 0 2px;
+      text-transform: uppercase;
+    }
+    .cta-band h4 {
+      font-family: Charter, "Bitstream Charter", Georgia, serif;
+      font-weight: 400;
+      font-size: 10.2pt;
+      line-height: 1.14;
+      color: #ffffff;
+      margin: 0 0 3px;
+    }
+    .cta-band p {
+      margin: 0;
+      font-size: 7.05pt;
+      line-height: 1.29;
+      color: #dcd8d0;
+    }
+    .cta-card {
+      background: #1f2228;
+      border: 1px solid #353942;
+      border-radius: 2px;
+      padding: 6.5px 9px;
+    }
+    .cta-card-lbl {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 5.9pt;
+      letter-spacing: 0.11em;
+      color: #f29c1f;
+      font-weight: 700;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+    .cta-list {
+      list-style: none;
+      margin: 0 0 4px;
+      padding: 0;
+    }
+    .cta-list li {
+      font-size: 6.95pt;
+      line-height: 1.25;
+      color: #eceae4;
+      padding-left: 9px;
+      position: relative;
+      margin-bottom: 1.5px;
+    }
+    .cta-list li::before {
+      content: ">";
+      position: absolute;
+      left: 0;
+      color: #c64405;
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 700;
+    }
+    .cta-attr {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 5.95pt;
+      color: #c8c4bc;
+      border-top: 1px solid #353942;
+      padding-top: 3px;
+      line-height: 1.25;
+    }
+    .ref-hdr {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 6.7pt;
+      font-weight: 700;
+      color: #15171b;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid #15171b;
+      padding-bottom: 2.5px;
+      margin: 4px 0 4.5px;
+    }
+    .ref-hdr span { color: #c64405; }
+    .ref {
+      columns: 2;
+      column-gap: 14px;
+      font-size: 6.1pt;
+      line-height: 1.25;
+      color: #3f434a;
+      margin-bottom: 2px;
+    }
+    .ref p {
+      margin: 0 0 2.3px;
+      break-inside: avoid;
+    }
+    .ref span {
+      font-family: "JetBrains Mono", monospace;
+      color: #c64405;
+      font-weight: 700;
+      margin-right: 3px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE 1: INTRODUCTION, THE PAM PROBLEM & FIVE COMPETING ARCHITECTURES -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <div class="top">
+      <div>
+        <p class="eye">PRIVILEGED ACCESS ARCHITECTURE &middot; EXTENDED EDITION (WITH EIGENIA AIRLOCK)</p>
+        <h1>The Architecture of Privileged Access: <em>Cost, Risk, and Physical Safety</em> Across Modern PAM. <span class="ed-tag">With Eigenia Airlock</span></h1>
+        <p class="lede">
+          Every electric utility, manufacturing plant, water authority, and modern enterprise faces the same operational
+          tension: the engineers and outside vendors who maintain high-consequence equipment need privileged access at
+          two in the morning, yet one compromised credential or mistimed disconnect can halt production or damage live
+          machinery.<sup class="cite">[1]</sup><sup class="cite">[12]</sup> Privileged Access Management (PAM) exists to govern that narrow doorway cleanly. Over the past
+          decade, however, the market fractured into five competing architectural models whose five-year ownership costs
+          range from <strong>$214,000 to $1,460,000</strong> across an identical 50-operator, 250-asset facility.<sup class="cite">[3]</sup><sup class="cite">[16]</sup>
+        </p>
+      </div>
+      <aside>
+        <dl>
+          <dt>AUTHOR</dt>
+          <dd>Jim McKenney, MBA, BE, BA, GPEN, GSNA</dd>
+          <dt>PUBLICATION DATE</dt>
+          <dd>November, 2026</dd>
+          <dt>PLATFORMS EVALUATED</dt>
+          <dd>CyberArk, BeyondTrust, Delinea, Claroty, Teleport, DIY OpenSSH &amp; Eigenia Airlock</dd>
+          <dt>EVIDENCE BASIS</dt>
+          <dd>Codebase &amp; SBOM Audits, NVD/CISA KEV, Vendor Sizing Docs &amp; 5-Yr TCO Model</dd>
+        </dl>
+      </aside>
+    </div>
+
+    <p class="eye">SECTION 1 &middot; THE PROBLEM, THE PRIMITIVES &amp; MARKET DISPERSION</p>
+    <h2>1. Why Five PAM Architectures Evolved From the Same Core Primitives</h2>
+    <p>
+      Underneath commercial packaging, Privileged Access Management rests on straightforward computer-science building
+      blocks: multifactor identity verification, authorization rules, temporary credentials, session proxies for SSH,
+      RDP, serial, and databases, and tamper-evident audit logs.<sup class="cite">[1]</sup><sup class="cite">[2]</sup> For a 50-user, 250-asset footprint, raw commodity Linux
+      infrastructure, open cryptography, and minimal upkeep total roughly <strong>$81,000 over five years (1.0x)</strong>.<sup class="cite">[2]</sup><sup class="cite">[16]</sup>
+      This study compares seven widely evaluated options against both that commodity floor and the <strong>$635,000
+      five-suite commercial market median</strong>: <strong>CyberArk PAM, BeyondTrust PRA, Delinea Secret Server, Claroty
+      xDome SRA, Teleport Enterprise, DIY OpenSSH + Guacamole, and Eigenia Airlock</strong>.<sup class="cite">[1]</sup><sup class="cite">[3]</sup><sup class="cite">[17]</sup><sup class="cite">[18]</sup>
+    </p>
+    <div class="quote">
+      "In critical infrastructure, privileged access software is judged twice: first by how faithfully its architecture
+      controls cost and attack surface, and second by whether it protects physical equipment when an urgent session goes wrong."<sup class="cite">[2]</sup>
+    </div>
+
+    <div class="fig">
+      <svg viewBox="0 0 680 232" xmlns="http://www.w3.org/2000/svg">
+        <text x="8" y="12" font-family="JetBrains Mono, monospace" font-size="7.1" font-weight="700" fill="#15171b">NORMALIZED 5-YEAR OWNERSHIP COST (50 OPERATORS / 250 ASSETS) vs. $81k FLOOR &amp; $635k MEDIAN</text>
+
+        <text x="8" y="29" font-family="JetBrains Mono, monospace" font-size="6.1" font-weight="700" fill="#5a5d63">PLATFORM / FLOOR</text>
+        <text x="155" y="29" font-family="JetBrains Mono, monospace" font-size="6.1" font-weight="700" fill="#5a5d63">5-YEAR TCO · COMMODITY MULTIPLE · MEDIAN VARIANCE</text>
+        <text x="502" y="29" font-family="JetBrains Mono, monospace" font-size="6.1" font-weight="700" fill="#5a5d63">PRIMARY COST &amp; ARCHITECTURAL DRIVER</text>
+        <line x1="8" y1="33" x2="672" y2="33" stroke="#dcd8d0" stroke-width="0.9"/>
+
+        <!-- Scale x=[155..475] = 320px for $1.5M (1px = $4,687.5). Commercial Median $635k = 290.5 -->
+        <line x1="155"   y1="36" x2="155"   y2="215" stroke="#dcd8d0" stroke-width="0.9"/>
+        <line x1="261.7" y1="36" x2="261.7" y2="215" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="368.3" y1="36" x2="368.3" y2="215" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="475"   y1="36" x2="475"   y2="215" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="290.5" y1="36" x2="290.5" y2="215" stroke="#c64405" stroke-width="1.0" stroke-dasharray="3,2"/>
+        <text x="293" y="44" font-family="JetBrains Mono, monospace" font-size="5.8" font-weight="700" fill="#c64405">COMM. MEDIAN $635k</text>
+
+        <text x="155"   y="225" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#5a5d63">$0</text>
+        <text x="261.7" y="225" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#5a5d63" text-anchor="middle">$500k</text>
+        <text x="368.3" y="225" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#5a5d63" text-anchor="middle">$1.0M</text>
+        <text x="475"   y="225" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#5a5d63" text-anchor="end">$1.5M</text>
+
+        <text x="8" y="55" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#64748b">Commodity Primitives Floor</text>
+        <rect x="155" y="46" width="17.3" height="13" rx="1" fill="#e2e8f0" stroke="#64748b" stroke-width="0.8" stroke-dasharray="2,1"/>
+        <text x="177" y="55.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#475569" stroke="#fcfbfa" stroke-width="3" paint-order="stroke">$81,000 (1.0x · -87%)</text>
+        <text x="502" y="55.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">Bare Linux + PostgreSQL + crypto ($0 SLA)</text>
+
+        <text x="8" y="77" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#c64405">Eigenia Airlock</text>
+        <rect x="155" y="68" width="45.6" height="13" rx="1" fill="#c64405"/>
+        <text x="205" y="77.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#c64405" stroke="#fcfbfa" stroke-width="3" paint-order="stroke">$214,000 (2.6x · -66%)</text>
+        <text x="502" y="77.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">Single-tenant partner SLA · 0.10 FTE</text>
+
+        <text x="8" y="99" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#64748b">DIY OpenSSH + Guacamole</text>
+        <rect x="155" y="90" width="52.5" height="13" rx="1" fill="#64748b"/>
+        <text x="212" y="99.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b" stroke="#fcfbfa" stroke-width="3" paint-order="stroke">$246,000 (3.0x · -61%)</text>
+        <text x="502" y="99.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">No OT guardrails · 0.30 FTE manual toil</text>
+
+        <text x="8" y="121" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#8b6236">Delinea Secret Server</text>
+        <rect x="155" y="112" width="131.1" height="13" rx="1" fill="#8b6236"/>
+        <text x="295" y="121.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$614,500 (7.6x · -3%)</text>
+        <text x="502" y="121.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">Win/MSSQL tax + tiers · 0.35 FTE</text>
+
+        <text x="8" y="143" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#2b6e5c">BeyondTrust PRA</text>
+        <rect x="155" y="134" width="131.8" height="13" rx="1" fill="#2b6e5c"/>
+        <text x="295" y="143.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$618,000 (7.6x · -3%)</text>
+        <text x="502" y="143.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">Named seats + ATLAS tier + 4-7% uplift</text>
+
+        <text x="8" y="165" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#6d28d9">Teleport Enterprise</text>
+        <rect x="155" y="156" width="135.5" height="13" rx="1" fill="#6d28d9"/>
+        <text x="295" y="165.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$635,000 (7.8x · Median)</text>
+        <text x="502" y="165.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">MAU + TPR meters + Auth/Proxy cluster</text>
+
+        <text x="8" y="187" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#2e5a88">Claroty xDome SRA</text>
+        <rect x="155" y="178" width="146.7" height="13" rx="1" fill="#2e5a88"/>
+        <text x="306" y="187.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$687,500 (8.5x · +8%)</text>
+        <text x="502" y="187.5" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">Site bundles + managed OT asset tiers</text>
+
+        <text x="8" y="209" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#15171b">CyberArk PAM</text>
+        <rect x="155" y="200" width="311.5" height="13" rx="1" fill="#15171b"/>
+        <text x="461" y="209.5" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#ffffff">$1,460,000 (18.0x · +130%)</text>
+        <text x="502" y="209.5" font-family="Inter, sans-serif" font-size="6.3" font-weight="700" fill="#c64405">SI setup (20-100%) + 1.0 FTE + 7-8% uplift</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 1.</b> Normalized five-year TCO across 50 operators and 250 critical assets, showing each implementation's multiple above bare commodity infrastructure ($81,000) and variance against the commercial median ($635,000).<sup class="cite">[1]</sup><sup class="cite">[3]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup></p>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-val">$81k (1.0x)</div>
+        <div class="kpi-lbl">Commodity Linux, DB &amp; crypto floor (zero SLA/pack)<sup class="cite">[2]</sup></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">2.6x - 3.0x</div>
+        <div class="kpi-lbl">Eigenia Airlock (2.6x) vs. DIY OpenSSH+Guac (3.0x)<sup class="cite">[1]</sup><sup class="cite">[18]</sup></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">7.6x - 18.0x</div>
+        <div class="kpi-lbl">Commercial &amp; AGPLv3 suite band ($614.5k-$1.46M)<sup class="cite">[16]</sup></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">4 Winners</div>
+        <div class="kpi-lbl">CyberArk, Teleport, Claroty &amp; Airlock each lead a segment</div>
+      </div>
+    </div>
+
+    <div class="warm">
+      <h4>How to Read This Benchmark</h4>
+      <p>
+        Rather than forcing every enterprise and plant into a single generic ranking, this paper traces where each
+        architecture excels and where its structure creates cost or safety risk. Legacy IT suites still lead complex
+        corporate ERP ecosystems, cloud-native proxies fit Kubernetes fleets, and single-tenant open-core OT architectures
+        cut operational complexity for utilities, plants, and air-gapped facilities.<sup class="cite">[1]</sup><sup class="cite">[4]</sup><sup class="cite">[11]</sup><sup class="cite">[18]</sup>
+      </p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 1 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 2: FIVE COMPETING ARCHITECTURES & SOURCE TRANSPARENCY -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 2 &middot; FIVE ARCHITECTURAL MODELS &amp; SUPPLY-CHAIN TRANSPARENCY</p>
+    <h2>2. Five Structural PAM Architectures: Vaults, Appliances, Clouds &amp; Open Cores</h2>
+    <p>
+      The decisive technical differences across privileged access platforms lie underneath their user interfaces: how
+      many server tiers and paid operating-system or database licenses they require, whether remote sessions depend on a
+      vendor's multi-tenant cloud, and whether buyers can audit the software's source code before deployment.<sup class="cite">[1]</sup><sup class="cite">[4]</sup><sup class="cite">[7]</sup><sup class="cite">[8]</sup><sup class="cite">[11]</sup><sup class="cite">[17]</sup><sup class="cite">[18]</sup>
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 680 184" xmlns="http://www.w3.org/2000/svg">
+        <rect x="4" y="4" width="388" height="176" rx="2" fill="#fcfaf7" stroke="#dcd8d0"/>
+        <text x="13" y="18" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700" fill="#15171b">FIVE PAM ARCHITECTURES &amp; INFRASTRUCTURE FOOTPRINTS</text>
+
+        <text x="13" y="36" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#15171b">1. Multi-Tier Vault Estates</text>
+        <rect x="160" y="27" width="110" height="13" rx="1" fill="#15171b"/><text x="215" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">CyberArk 5-Tier Vault</text>
+        <rect x="273" y="27" width="108" height="13" rx="1" fill="#8b6236"/><text x="327" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">Delinea IIS + MSSQL</text>
+        <text x="160" y="49" font-family="Inter, sans-serif" font-size="6.0" fill="#5a5d63">Win Server 2019-2025, IIS, RDSH, Vault/SQL Server (Express blocked) [4][8]</text>
+
+        <text x="13" y="67" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#2b6e5c">2. Perimeter Edge Appliances</text>
+        <rect x="160" y="58" width="114" height="13" rx="1" fill="#2b6e5c"/><text x="217" y="67" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">BeyondTrust Primary</text>
+        <rect x="277" y="58" width="104" height="13" rx="1" fill="#3a8470"/><text x="329" y="67" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">ATLAS Traffic Cluster</text>
+        <text x="160" y="80" font-family="Inter, sans-serif" font-size="6.0" fill="#5a5d63">DMZ B-Series/VM appliances + SAN certs; Tier-3 PS multi-node clustering [7]</text>
+
+        <text x="13" y="98" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#2e5a88">3. Hybrid Cloud SaaS + Edge</text>
+        <rect x="160" y="89" width="122" height="13" rx="1" fill="#2e5a88"/><text x="221" y="98" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">Claroty xDome AWS/Aurora</text>
+        <rect x="285" y="89" width="96" height="13" rx="1" fill="#4672a0"/><text x="333" y="98" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">RSA-4096 Site Edge</text>
+        <text x="160" y="111" font-family="Inter, sans-serif" font-size="6.0" fill="#5a5d63">Multi-tenant cloud Access Manager + outbound TLS 1.2+ / SSH2 gateway [11]</text>
+
+        <text x="13" y="129" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#6d28d9">4. Cloud DevOps / DIY Bastion</text>
+        <rect x="160" y="120" width="114" height="13" rx="1" fill="#6d28d9"/><text x="217" y="129" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">Teleport Auth+Proxy+CA</text>
+        <rect x="277" y="120" width="104" height="13" rx="1" fill="#64748b"/><text x="329" y="129" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" fill="#fff">DIY OpenSSH + Guac</text>
+        <text x="160" y="142" font-family="Inter, sans-serif" font-size="6.0" fill="#5a5d63">gRPC certs (Teleport v16+ MAU/TPR) vs. manual OpenSSH/Guac scripting [17][18]</text>
+
+        <text x="13" y="160" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#c64405">5. Single-Tenant OT Open Core</text>
+        <rect x="160" y="151" width="130" height="13" rx="1" fill="#c64405"/><text x="225" y="160" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.5" font-weight="700" fill="#fff">2 Linux · PG18 · Valkey 8</text>
+        <text x="295" y="161" font-family="Inter, sans-serif" font-size="6.0" font-weight="700" fill="#c64405">Eigenia Airlock · VRRP &lt;30s [1]</text>
+
+        <rect x="400" y="4" width="276" height="176" rx="2" fill="#15171b"/>
+        <text x="412" y="19" font-family="JetBrains Mono, monospace" font-size="6.7" font-weight="700" fill="#f29c1f">SOURCE &amp; LICENSE TRANSPARENCY SPECTRUM</text>
+
+        <rect x="412" y="29" width="252" height="28" rx="1.5" fill="#232830" stroke="#c64405" stroke-width="1"/>
+        <text x="420" y="40" font-family="JetBrains Mono, monospace" font-size="6.2" font-weight="700" fill="#86efac">PERMISSIVE OPEN CORE (Apache-2.0 / BSD-3)</text>
+        <text x="420" y="51" font-family="Inter, sans-serif" font-size="6.2" fill="#e2e8f0">Eigenia Airlock (40,272 LOC · 53 SBOM) &amp; DIY OpenSSH/Guac [1][18]</text>
+
+        <rect x="412" y="64" width="252" height="32" rx="1.5" fill="#232830" stroke="#6d28d9" stroke-width="1"/>
+        <text x="420" y="75" font-family="JetBrains Mono, monospace" font-size="6.2" font-weight="700" fill="#c4b5fd">COMMERCIAL-CAPPED OPEN CORE (Teleport v16+)</text>
+        <text x="420" y="85" font-family="Inter, sans-serif" font-size="6.2" fill="#e2e8f0">Binaries free only if &lt;100 staff AND &lt;$10M rev; source AGPLv3 [17]</text>
+
+        <rect x="412" y="103" width="252" height="28" rx="1.5" fill="#232830" stroke="#5a5d63" stroke-width="1"/>
+        <text x="420" y="114" font-family="JetBrains Mono, monospace" font-size="6.2" font-weight="700" fill="#fca5a5">CLOSED PROPRIETARY BINARIES (0% Inspectable)</text>
+        <text x="420" y="125" font-family="Inter, sans-serif" font-size="6.2" fill="#e2e8f0">CyberArk, BeyondTrust, Delinea &amp; Claroty (black-box binaries) [4][7][8][11]</text>
+
+        <line x1="412" y1="139" x2="664" y2="139" stroke="#353942"/>
+        <text x="412" y="152" font-family="JetBrains Mono, monospace" font-size="6.1" font-weight="700" fill="#f29c1f">EIGENIA AIRLOCK EMPIRICAL CODEBASE AUDIT</text>
+        <text x="412" y="164" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#eceae4">18,925 Python LOC · 7 Alembic migrations · 25 PyPI deps</text>
+        <text x="412" y="174" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#86efac">CycloneDX 1.6 SBOM gate: 53 components, 0 copyleft [1][15]</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 2.</b> Structural topology and source-licensing classification across the five PAM architectural models and seven evaluated platforms.<sup class="cite">[1]</sup><sup class="cite">[4]</sup><sup class="cite">[7]</sup><sup class="cite">[8]</sup><sup class="cite">[11]</sup><sup class="cite">[17]</sup><sup class="cite">[18]</sup></p>
+    </div>
+
+    <p class="tbl-title"><b>Table 1 &middot;</b> Five Architectural Models: Infrastructure Requirements, Tenancy, Licensing &amp; Air-Gap Fit</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:18%">Architectural Model</th>
+          <th style="width:16%">Platforms Evaluated</th>
+          <th style="width:24%">OS, Database &amp; Hardware Prereqs</th>
+          <th style="width:15%">Tenancy &amp; HA</th>
+          <th style="width:14%">License / Audit</th>
+          <th style="width:13%">Air-Gap Fit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. Multi-Tier Enterprise Vault</strong></td>
+          <td>CyberArk PAM;<br/>Delinea Secret Server</td>
+          <td>Vault 8-60+ cores / 32-256GB RAM + PVWA/CPM/PSM Win 2019-2025<sup class="cite">[4]</sup>; or Win GUI + IIS 10 + paid MSSQL Std/Ent<sup class="cite">[8]</sup></td>
+          <td>Enterprise Vault / SaaS; DR Vault or MSSQL AlwaysOn</td>
+          <td>Closed binary; 0% inspectable source</td>
+          <td>Supported at high Win/DBA patch cost<sup class="cite">[4]</sup><sup class="cite">[8]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>2. Hardened Edge Appliance</strong></td>
+          <td>BeyondTrust PRA (+ Password Safe)</td>
+          <td>Hardened B-Series / Enterprise Virtual appliances + SAN wildcard SSL + SE review for ATLAS<sup class="cite">[7]</sup></td>
+          <td>Virtual Jumpspaces; Primary + Traffic node ATLAS HA<sup class="cite">[7]</sup></td>
+          <td>Closed appliance OS &amp; firmware</td>
+          <td>On-prem supported; DMZ patch cycles<sup class="cite">[5]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>3. Hybrid Cloud SaaS + Edge</strong></td>
+          <td>Claroty xDome SRA;<br/>CyberArk Priv Cloud</td>
+          <td>AWS/Aurora cloud Access Manager + TLS 1.2+ / SSH2 RSA-4096 local site edge nodes<sup class="cite">[11]</sup></td>
+          <td>Multi-tenant SaaS cloud + redundant site gateways<sup class="cite">[11]</sup></td>
+          <td>Closed proprietary cloud + edge</td>
+          <td>Constrained in true air-gaps vs. cloud SAC<sup class="cite">[11]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>4. Cloud DevOps / DIY Open Bastion</strong></td>
+          <td>Teleport Enterprise;<br/>DIY OpenSSH + Guac</td>
+          <td>Linux Auth/Proxy gRPC ring + reverse host agents<sup class="cite">[18]</sup>; or 2 Linux VMs running OpenSSH + <code>guacd</code><sup class="cite">[18]</sup></td>
+          <td>Multi-cluster or DIY keepalived Linux scripts</td>
+          <td>Teleport v16+ (&lt;100/$10M cap) / AGPLv3<sup class="cite">[17]</sup>; Apache-2.0 DIY</td>
+          <td>Self-hosted viable; DIY lacks compliance packs</td>
+        </tr>
+        <tr>
+          <td class="accent"><strong>5. Single-Tenant OT Open Core</strong></td>
+          <td class="accent">Eigenia Airlock</td>
+          <td>2 slim Linux hosts + PostgreSQL 18 + Valkey 8; 7 migrations; modular JSON Sector Packs<sup class="cite">[1]</sup></td>
+          <td class="accent">Strict single-tenant enclave; 2-node VRRP (&lt;30s RTO)<sup class="cite">[1]</sup></td>
+          <td class="accent">40,272 LOC Apache-2.0/BSD-3; 53 SBOM deps<sup class="cite">[1]</sup><sup class="cite">[15]</sup></td>
+          <td class="accent">100% Native (offline FIDO2 + Merkle CDT)<sup class="cite">[1]</sup></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="two">
+      <div class="card">
+        <h4>Single-Tenant Enclaves vs. Cloud-Coupled Control Planes<sup class="cite">[1]</sup><sup class="cite">[11]</sup><sup class="cite">[12]</sup></h4>
+        <p>
+          Cloud-managed platforms simplify multi-site administration when corporate WAN links are healthy. Inside
+          substations and water plants, however, external cloud coupling creates shared blast radius and interrupts
+          emergency access when storms sever external connectivity.
+        </p>
+      </div>
+      <div class="card">
+        <h4>Licensing Terms and Code Auditability<sup class="cite">[1]</sup><sup class="cite">[15]</sup><sup class="cite">[17]</sup><sup class="cite">[18]</sup></h4>
+        <p>
+          Teleport v16+ restricts free prebuilt binaries to organizations under 100 employees and $10M ARR (<code>AGPLv3</code>
+          source), while closed incumbents reveal zero source code. Permissive <code>Apache-2.0</code> builds like Eigenia
+          Airlock allow full security team inspection and CycloneDX 1.6 SBOM gating without copyleft entanglement.
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 2 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 3: WHAT PRIVILEGED ACCESS REALLY COSTS -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 3 &middot; LICENSING MECHANICS &amp; FIVE LAYERS OF OWNERSHIP COST</p>
+    <h2>3. What Privileged Access Really Costs: Licenses, Integrators &amp; Labor</h2>
+    <p>
+      Initial vendor quotes rarely reflect five-year expenditure. Real ownership cost stacks across five layers: recurring
+      software metering (by user, secret, resource, or endpoint), Year-1 implementation consulting, compounding 4%-8%
+      renewal escalators, required Windows/SQL/appliance compute, and dedicated internal administrator labor.<sup class="cite">[3]</sup><sup class="cite">[4]</sup><sup class="cite">[8]</sup><sup class="cite">[16]</sup>
+    </p>
+
+    <div class="three" style="margin-bottom:6px">
+      <div class="card">
+        <h4>1. CyberArk PAM<sup class="cite">[3]</sup><sup class="cite">[4]</sup><sup class="cite">[16]</sup></h4>
+        <p>
+          AWS Marketplace lists <strong>25 Standard Privilege Cloud users at $44,712/yr</strong> (<code>$1,788.48/u/yr</code>,
+          SaaS only).<sup class="cite">[3]</sup> Enterprise deployments reach $2.4k-$12k/u/yr, SI SOWs add 20%-100%, renewals carry 7%-8% uplifts,
+          and self-hosted Vault/PVWA/PSM fleets consume 1.0+ FTE.<sup class="cite">[4]</sup><sup class="cite">[16]</sup>
+        </p>
+      </div>
+      <div class="card">
+        <h4>2. BeyondTrust PRA<sup class="cite">[7]</sup><sup class="cite">[16]</sup></h4>
+        <p>
+          Metered by concurrent or named technicians ($500-$2,000+/u/yr) plus B-Series/VM appliances and Password Safe
+          packs ($30k-$110k+ entry).<sup class="cite">[16]</sup> ATLAS clustering requires Solutions Engineer review, Tier-3 PS,
+          and 4%-7% escalators.<sup class="cite">[7]</sup>
+        </p>
+      </div>
+      <div class="card">
+        <h4>3. Delinea Secret Server<sup class="cite">[8]</sup><sup class="cite">[16]</sup></h4>
+        <p>
+          Metered by privileged secrets and admin seats. Production on-premises installs prohibit SQL Express, mandating
+          paid <strong>Windows CALs + SQL Server Std/Ent</strong>, DBA upkeep for <code>db_owner</code> DDL updates,
+          and discovery scripts.<sup class="cite">[8]</sup>
+        </p>
+      </div>
+      <div class="card">
+        <h4>4. Claroty xDome SRA<sup class="cite">[11]</sup><sup class="cite">[16]</sup></h4>
+        <p>
+          Enterprise and AWS Marketplace bundles metered by site-size tier and managed OT asset count (10, 30, or hundreds of
+          PLCs/RTUs/HMIs) tied to AWS/Aurora cloud management.<sup class="cite">[11]</sup> Spend climbs quickly across distributed substations.<sup class="cite">[16]</sup>
+        </p>
+      </div>
+      <div class="card">
+        <h4>5. Teleport Enterprise<sup class="cite">[17]</sup><sup class="cite">[18]</sup></h4>
+        <p>
+          Usage-based <strong>MAUs (Monthly Active Users) + TPRs (Teleport Protected Resources)</strong> metered hourly across
+          servers, DBs, K8s, apps, and MCP nodes.<sup class="cite">[18]</sup> Community binaries cap free commercial use at &lt;100 staff AND &lt;$10M rev.<sup class="cite">[17]</sup>
+        </p>
+      </div>
+      <div class="card">
+        <h4>6. DIY OpenSSH + Guac &amp; Airlock<sup class="cite">[1]</sup><sup class="cite">[18]</sup></h4>
+        <p>
+          DIY incurs $0 license yet consumes ~<strong>0.30 FTE ($225k/5yr)</strong> maintaining LDAP/MFA plumbing,
+          recordings, and OS patches without OT soft-exits.<sup class="cite">[18]</sup> Eigenia Airlock with regional partner SLA holds 0.10 FTE ($214k/5yr).<sup class="cite">[1]</sup>
+        </p>
+      </div>
+    </div>
+
+    <div class="fig" style="margin-top:4px">
+      <svg viewBox="0 0 680 224" xmlns="http://www.w3.org/2000/svg">
+        <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="7.1" font-weight="700" fill="#15171b">STACKED FIVE-YEAR COST DECOMPOSITION BY COST LAYER (50 OPERATORS / 250 ASSETS)</text>
+        <rect x="8"   y="21" width="8" height="8" fill="#c64405"/><text x="19"  y="28" font-family="Inter, sans-serif" font-size="6.3" fill="#33363c">Y1 License</text>
+        <rect x="76"  y="21" width="8" height="8" fill="#f29c1f"/><text x="87"  y="28" font-family="Inter, sans-serif" font-size="6.3" fill="#33363c">Y1 SI Setup</text>
+        <rect x="148" y="21" width="8" height="8" fill="#2e5a88"/><text x="159" y="28" font-family="Inter, sans-serif" font-size="6.3" fill="#33363c">Y2-5 Renewals/Uplift</text>
+        <rect x="266" y="21" width="8" height="8" fill="#8b6236"/><text x="277" y="28" font-family="Inter, sans-serif" font-size="6.3" fill="#33363c">5-Yr OS/DB/Infra</text>
+        <rect x="366" y="21" width="8" height="8" fill="#15171b"/><text x="377" y="28" font-family="Inter, sans-serif" font-size="6.3" fill="#33363c">5-Yr Internal Admin FTE ($150k/yr)</text>
+
+        <!-- Plot x=[145..595] = 450px = $1,500,000 (scale = 0.0003). Median $635k = 335.5 -->
+        <line x1="145"   y1="36" x2="145"   y2="204" stroke="#dcd8d0" stroke-width="0.9"/>
+        <line x1="235"   y1="36" x2="235"   y2="204" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="325"   y1="36" x2="325"   y2="204" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="415"   y1="36" x2="415"   y2="204" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="505"   y1="36" x2="505"   y2="204" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="595"   y1="36" x2="595"   y2="204" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="335.5" y1="36" x2="335.5" y2="204" stroke="#c64405" stroke-width="1.0" stroke-dasharray="3,2"/>
+        <text x="338" y="44" font-family="JetBrains Mono, monospace" font-size="5.8" font-weight="700" fill="#c64405">MEDIAN $635k</text>
+
+        <text x="145" y="216" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$0</text>
+        <text x="235" y="216" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63" text-anchor="middle">$300k</text>
+        <text x="325" y="216" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63" text-anchor="middle">$600k</text>
+        <text x="415" y="216" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63" text-anchor="middle">$900k</text>
+        <text x="505" y="216" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63" text-anchor="middle">$1.2M</text>
+        <text x="595" y="216" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63" text-anchor="end">$1.5M</text>
+
+        <text x="8" y="54" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#64748b">Commodity Floor</text>
+        <rect x="145"   y="45" width="1.8"  height="12" fill="#8b6236"/>
+        <rect x="146.8" y="45" width="22.5" height="12" fill="#15171b"/>
+        <text x="174" y="54" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#475569" stroke="#fcfbfa" stroke-width="3" paint-order="stroke">$81,000 (1.0x · $0 SLA)</text>
+
+        <text x="8" y="74" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#c64405">Eigenia Airlock</text>
+        <rect x="145"   y="65" width="7.5"  height="12" fill="#c64405"/>
+        <rect x="152.5" y="65" width="2.4"  height="12" fill="#f29c1f"/>
+        <rect x="154.9" y="65" width="30.0" height="12" fill="#2e5a88"/>
+        <rect x="184.9" y="65" width="1.8"  height="12" fill="#8b6236"/>
+        <rect x="186.7" y="65" width="22.5" height="12" fill="#15171b"/>
+        <text x="214" y="74" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#c64405" stroke="#fcfbfa" stroke-width="3" paint-order="stroke">$214,000 (2.6x · Partner SLA)</text>
+
+        <text x="8" y="94" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#64748b">DIY OpenSSH + Guac</text>
+        <rect x="145"   y="85" width="4.5"  height="12" fill="#f29c1f"/>
+        <rect x="149.5" y="85" width="1.8"  height="12" fill="#8b6236"/>
+        <rect x="151.3" y="85" width="67.5" height="12" fill="#15171b"/>
+        <text x="224" y="94" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b" stroke="#fcfbfa" stroke-width="3" paint-order="stroke">$246,000 (3.0x · 91% FTE)</text>
+
+        <text x="8" y="114" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#8b6236">Delinea Secret Server</text>
+        <rect x="145"   y="105" width="16.5"  height="12" fill="#c64405"/>
+        <rect x="161.5" y="105" width="7.5"   height="12" fill="#f29c1f"/>
+        <rect x="169.0" y="105" width="72.0"  height="12" fill="#2e5a88"/>
+        <rect x="241.0" y="105" width="9.6"   height="12" fill="#8b6236"/>
+        <rect x="250.6" y="105" width="78.75" height="12" fill="#15171b"/>
+        <text x="340" y="114" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$614,500 (7.6x · Win/MSSQL + 0.35 FTE)</text>
+
+        <text x="8" y="134" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#2b6e5c">BeyondTrust PRA</text>
+        <rect x="145"   y="125" width="19.5" height="12" fill="#c64405"/>
+        <rect x="164.5" y="125" width="7.5"  height="12" fill="#f29c1f"/>
+        <rect x="172.0" y="125" width="85.5" height="12" fill="#2e5a88"/>
+        <rect x="257.5" y="125" width="5.4"  height="12" fill="#8b6236"/>
+        <rect x="262.9" y="125" width="67.5" height="12" fill="#15171b"/>
+        <text x="340" y="134" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$618,000 (7.6x · Seats + ATLAS)</text>
+
+        <text x="8" y="154" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#6d28d9">Teleport Enterprise</text>
+        <rect x="145"   y="145" width="21.0" height="12" fill="#c64405"/>
+        <rect x="166.0" y="145" width="6.0"  height="12" fill="#f29c1f"/>
+        <rect x="172.0" y="145" width="91.5" height="12" fill="#2e5a88"/>
+        <rect x="263.5" y="145" width="4.5"  height="12" fill="#8b6236"/>
+        <rect x="268.0" y="145" width="67.5" height="12" fill="#15171b"/>
+        <text x="340" y="154" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$635,000 (7.8x · MAU + TPR meters)</text>
+
+        <text x="8" y="174" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#2e5a88">Claroty xDome SRA</text>
+        <rect x="145"   y="165" width="25.5"  height="12" fill="#c64405"/>
+        <rect x="170.5" y="165" width="9.0"   height="12" fill="#f29c1f"/>
+        <rect x="179.5" y="165" width="111.0" height="12" fill="#2e5a88"/>
+        <rect x="290.5" y="165" width="4.5"   height="12" fill="#8b6236"/>
+        <rect x="295.0" y="165" width="56.25" height="12" fill="#15171b"/>
+        <text x="357" y="174" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="600" fill="#15171b">$687,500 (8.5x · Site + asset tiers)</text>
+
+        <text x="8" y="194" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#15171b">CyberArk PAM</text>
+        <rect x="145"   y="185" width="33.0"  height="12" fill="#c64405"/>
+        <rect x="178.0" y="185" width="19.5"  height="12" fill="#f29c1f"/>
+        <rect x="197.5" y="185" width="147.0" height="12" fill="#2e5a88"/>
+        <rect x="344.5" y="185" width="13.5"  height="12" fill="#8b6236"/>
+        <rect x="358.0" y="185" width="225.0" height="12" fill="#15171b"/>
+        <text x="588" y="194" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#c64405">$1,460,000</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 3.</b> Five-year cost decomposition showing how internal labor dominates DIY bastions (91% of spend) and CyberArk ($750k), whereas subscription renewals drive Claroty, BeyondTrust, and Teleport spend.<sup class="cite">[3]</sup><sup class="cite">[4]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup></p>
+    </div>
+
+    <div class="warm">
+      <h4>The Hidden Labor Cost of "Free" DIY Bastions</h4>
+      <p>
+        DIY OpenSSH and Apache Guacamole eliminate commercial license invoices, yet custom LDAP/MFA plumbing, SSH CA
+        scripts, upgrade QA, and manual compliance exports push five-year ownership to $246,000 (<code>3.0x</code> raw
+        primitives) while still leaving OT soft-exits and tamper-evident logging unbuilt.<sup class="cite">[18]</sup>
+      </p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 3 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 4: FIVE-YEAR TRAJECTORIES & FINANCIAL MODEL -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 4 &middot; CUMULATIVE FIVE-YEAR TRAJECTORIES &amp; FINANCIAL MODEL</p>
+    <h2>4. Compounding Renewal Curves &amp; Normalized Five-Year Financials</h2>
+    <p>
+      Comparing Year-1 contract quotes misses how costs separate after deployment. Annual 4% to 8% renewal escalators,
+      expansion across monitored assets, and full-time Vault or DBA administration cause budgets to diverge rapidly
+      from Year 2 onward.<sup class="cite">[3]</sup><sup class="cite">[8]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup>
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 680 206" xmlns="http://www.w3.org/2000/svg">
+        <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="7.0" font-weight="700" fill="#15171b">CUMULATIVE FIVE-YEAR TOTAL COST TRAJECTORY (YEARS 1-5 · USD · 50 USERS / 250 ASSETS)</text>
+
+        <line x1="72" y1="168.0" x2="520" y2="168.0" stroke="#15171b" stroke-width="0.9"/>
+        <line x1="72" y1="138.8" x2="520" y2="138.8" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="72" y1="109.6" x2="520" y2="109.6" stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="72" y1="80.4"  x2="520" y2="80.4"  stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="72" y1="51.2"  x2="520" y2="51.2"  stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+        <line x1="72" y1="22.0"  x2="520" y2="22.0"  stroke="#ece7df" stroke-width="0.8" stroke-dasharray="2,2"/>
+
+        <text x="66" y="170.5" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$0</text>
+        <text x="66" y="141.3" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$300k</text>
+        <text x="66" y="112.1" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$600k</text>
+        <text x="66" y="82.9"  text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$900k</text>
+        <text x="66" y="53.7"  text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$1.2M</text>
+        <text x="66" y="24.5"  text-anchor="end" font-family="JetBrains Mono, monospace" font-size="6.0" fill="#5a5d63">$1.5M</text>
+
+        <line x1="72"  y1="22" x2="72"  y2="171" stroke="#ece7df" stroke-width="0.7"/>
+        <line x1="184" y1="22" x2="184" y2="171" stroke="#ece7df" stroke-width="0.7"/>
+        <line x1="296" y1="22" x2="296" y2="171" stroke="#ece7df" stroke-width="0.7"/>
+        <line x1="408" y1="22" x2="408" y2="171" stroke="#ece7df" stroke-width="0.7"/>
+        <line x1="520" y1="22" x2="520" y2="171" stroke="#ece7df" stroke-width="0.7"/>
+        <text x="72"  y="181" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#15171b">Year 1</text>
+        <text x="184" y="181" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#15171b">Year 2</text>
+        <text x="296" y="181" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#15171b">Year 3</text>
+        <text x="408" y="181" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#15171b">Year 4</text>
+        <text x="520" y="181" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="6.4" fill="#15171b">Year 5</text>
+
+        <polyline fill="none" stroke="#15171b" stroke-width="2.0" points="72.0,135.5 184.0,108.9 296.0,81.8 408.0,54.1 520.0,25.9"/>
+        <circle cx="520.0" cy="25.9" r="3.0" fill="#15171b"/>
+        <polyline fill="none" stroke="#2e5a88" stroke-width="1.6" points="72.0,152.9 184.0,140.4 296.0,127.6 408.0,114.5 520.0,101.1"/>
+        <circle cx="520.0" cy="101.1" r="2.7" fill="#2e5a88"/>
+        <polyline fill="none" stroke="#6d28d9" stroke-width="1.6" stroke-dasharray="5,2" points="72.0,154.6 184.0,143.0 296.0,131.1 408.0,118.8 520.0,106.2"/>
+        <circle cx="520.0" cy="106.2" r="2.6" fill="#6d28d9"/>
+        <polyline fill="none" stroke="#2b6e5c" stroke-width="1.5" stroke-dasharray="3,2" points="72.0,154.5 184.0,143.3 296.0,131.7 408.0,119.9 520.0,107.8"/>
+        <circle cx="520.0" cy="107.8" r="2.5" fill="#2b6e5c"/>
+        <polyline fill="none" stroke="#8b6236" stroke-width="1.4" points="72.0,154.5 184.0,143.2 296.0,131.8 408.0,120.1 520.0,108.2"/>
+        <circle cx="520.0" cy="108.2" r="2.4" fill="#8b6236"/>
+        <polyline fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4,2" points="72.0,162.0 184.0,157.5 296.0,153.0 408.0,148.6 520.0,144.1"/>
+        <circle cx="520.0" cy="144.1" r="2.5" fill="#64748b"/>
+        <polyline fill="none" stroke="#c64405" stroke-width="2.1" points="72.0,163.2 184.0,159.2 296.0,155.2 408.0,151.2 520.0,147.2"/>
+        <circle cx="520.0" cy="147.2" r="3.0" fill="#c64405"/>
+        <polyline fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2,2" points="72.0,166.4 184.0,164.8 296.0,163.3 408.0,161.7 520.0,160.1"/>
+        <circle cx="520.0" cy="160.1" r="2.4" fill="#94a3b8"/>
+
+        <text x="530" y="28" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#15171b">CyberArk PAM $1,460.0k (18.0x)</text>
+
+        <line x1="520" y1="101.1" x2="528" y2="92" stroke="#2e5a88" stroke-width="0.7"/>
+        <text x="530" y="94"  font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#2e5a88">Claroty xDome $687.5k (8.5x)</text>
+        <line x1="520" y1="106.2" x2="528" y2="103" stroke="#6d28d9" stroke-width="0.7"/>
+        <text x="530" y="105" font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#6d28d9">Teleport $635.0k (7.8x)</text>
+        <line x1="520" y1="107.8" x2="528" y2="114" stroke="#2b6e5c" stroke-width="0.7"/>
+        <text x="530" y="116" font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#2b6e5c">BeyondTrust $618.0k (7.6x)</text>
+        <line x1="520" y1="108.2" x2="528" y2="125" stroke="#8b6236" stroke-width="0.7"/>
+        <text x="530" y="127" font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#8b6236">Delinea $614.5k (7.6x)</text>
+
+        <line x1="520" y1="144.1" x2="528" y2="141" stroke="#64748b" stroke-width="0.7"/>
+        <text x="530" y="143" font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#475569">DIY OpenSSH+Guac $246.0k (3.0x)</text>
+        <line x1="520" y1="147.2" x2="528" y2="152" stroke="#c64405" stroke-width="0.7"/>
+        <text x="530" y="154" font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#c64405">Eigenia Airlock $214.0k (2.6x)</text>
+        <line x1="520" y1="160.1" x2="528" y2="164" stroke="#94a3b8" stroke-width="0.7"/>
+        <text x="530" y="166" font-family="JetBrains Mono, monospace" font-size="6.0" font-weight="700" fill="#64748b">Commodity Floor $81.0k (1.0x)</text>
+
+        <text x="72" y="196" font-family="Inter, sans-serif" font-size="6.1" fill="#5a5d63">Y1 Outlays: Floor $16.2k · Airlock $49.2k · DIY $61.2k · Teleport $138.0k · BeyondTrust $138.6k · Delinea $138.9k · Claroty $155.5k · CyberArk $334.0k</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 4.</b> Cumulative five-year outlay across four cost bands: Commodity Floor ($81k), Permissive Open-Core &amp; DIY ($214k-$246k), Commercial Median Cluster ($614.5k-$687.5k), and Enterprise Vaults ($1,460k).<sup class="cite">[3]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup></p>
+    </div>
+
+    <p class="tbl-title"><b>Table 2 &middot;</b> Normalized Five-Year Cost Model (50 Operators / 250 Assets; $150k/yr Loaded FTE Basis)<sup class="cite">[16]</sup></p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:25%">Platform / Floor</th>
+          <th class="num" style="width:9%">Y1 Lic</th>
+          <th class="num" style="width:8%">Y1 SI</th>
+          <th class="num" style="width:10%">Y2-5 Ren</th>
+          <th class="num" style="width:8%">Infra</th>
+          <th class="num" style="width:10%">5-Yr FTE</th>
+          <th class="num" style="width:11%">5-Yr TCO</th>
+          <th class="num" style="width:9%">vs. Floor</th>
+          <th class="num" style="width:10%">vs. Median</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="background:#f8fafc">
+          <td><strong>Commodity Primitives Floor</strong> (Unpackaged)<sup class="cite">[2]</sup></td>
+          <td class="num">$0</td>
+          <td class="num">$0</td>
+          <td class="num">$0</td>
+          <td class="num">$6,000</td>
+          <td class="num">$75,000</td>
+          <td class="num"><strong>$81,000</strong></td>
+          <td class="num"><strong>1.0x</strong></td>
+          <td class="num">-87.2%</td>
+        </tr>
+        <tr>
+          <td class="accent"><strong>Eigenia Airlock</strong><sup class="cite">[1]</sup></td>
+          <td class="num">$25,000</td>
+          <td class="num">$8,000</td>
+          <td class="num">$100,000</td>
+          <td class="num">$6,000</td>
+          <td class="num">$75,000</td>
+          <td class="num accent"><strong>$214,000</strong></td>
+          <td class="num accent"><strong>2.6x</strong></td>
+          <td class="num accent">-66.3%</td>
+        </tr>
+        <tr>
+          <td><strong>DIY OpenSSH + Guacamole</strong><sup class="cite">[18]</sup></td>
+          <td class="num">$0</td>
+          <td class="num">$15,000</td>
+          <td class="num">$0</td>
+          <td class="num">$6,000</td>
+          <td class="num">$225,000</td>
+          <td class="num"><strong>$246,000</strong></td>
+          <td class="num"><strong>3.0x</strong></td>
+          <td class="num">-61.3%</td>
+        </tr>
+        <tr>
+          <td><strong>Delinea Secret Server</strong> (+MSSQL)<sup class="cite">[8]</sup></td>
+          <td class="num">$55,000</td>
+          <td class="num">$25,000</td>
+          <td class="num">$240,000</td>
+          <td class="num">$32,000</td>
+          <td class="num">$262,500</td>
+          <td class="num"><strong>$614,500</strong></td>
+          <td class="num"><strong>7.6x</strong></td>
+          <td class="num">-3.2%</td>
+        </tr>
+        <tr>
+          <td><strong>BeyondTrust PRA</strong> (+PwSafe)<sup class="cite">[7]</sup></td>
+          <td class="num">$65,000</td>
+          <td class="num">$25,000</td>
+          <td class="num">$285,000</td>
+          <td class="num">$18,000</td>
+          <td class="num">$225,000</td>
+          <td class="num"><strong>$618,000</strong></td>
+          <td class="num"><strong>7.6x</strong></td>
+          <td class="num">-2.7%</td>
+        </tr>
+        <tr style="background:#faf8f5">
+          <td><strong>Teleport Enterprise</strong> (Median)<sup class="cite">[17]</sup><sup class="cite">[18]</sup></td>
+          <td class="num">$70,000</td>
+          <td class="num">$20,000</td>
+          <td class="num">$305,000</td>
+          <td class="num">$15,000</td>
+          <td class="num">$225,000</td>
+          <td class="num"><strong>$635,000</strong></td>
+          <td class="num"><strong>7.8x</strong></td>
+          <td class="num"><strong>0.0%</strong></td>
+        </tr>
+        <tr>
+          <td><strong>Claroty xDome SRA</strong><sup class="cite">[11]</sup></td>
+          <td class="num">$85,000</td>
+          <td class="num">$30,000</td>
+          <td class="num">$370,000</td>
+          <td class="num">$15,000</td>
+          <td class="num">$187,500</td>
+          <td class="num"><strong>$687,500</strong></td>
+          <td class="num"><strong>8.5x</strong></td>
+          <td class="num">+8.3%</td>
+        </tr>
+        <tr>
+          <td><strong>CyberArk PAM</strong><sup class="cite">[3]</sup><sup class="cite">[4]</sup></td>
+          <td class="num">$110,000</td>
+          <td class="num">$65,000</td>
+          <td class="num">$490,000</td>
+          <td class="num">$45,000</td>
+          <td class="num">$750,000</td>
+          <td class="num"><strong>$1,460,000</strong></td>
+          <td class="num"><strong>18.0x</strong></td>
+          <td class="num" style="color:#b42318;font-weight:700">+129.9%</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="warm">
+      <h4>Regional Engineering Partners vs. Global Integrator Retainers</h4>
+      <p>
+        Against the $635,000 commercial market median, lean open-core OT deployments reduce five-year spend by roughly
+        66%, while still costing <code>2.6x</code> commodity hardware for real commercial value: regional OT partner SLAs,
+        declarative Sector Packs, cryptographic Merkle trails, and local operational support without multi-quarter
+        global integrator lock-in.<sup class="cite">[1]</sup><sup class="cite">[12]</sup><sup class="cite">[16]</sup>
+      </p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 4 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 5: DOCUMENTED VULNERABILITIES & PHYSICAL OT SAFETY -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 5 &middot; VULNERABILITY POSTURE &amp; CYBER-PHYSICAL SAFETY</p>
+    <h2>5. Security Advisories, Attack Surface &amp; Blind-Kill Risk in OT</h2>
+    <p>
+      Because privileged access systems sit directly in front of every sensitive host and controller, their own software
+      defects immediately become critical breach paths.<sup class="cite">[5]</sup><sup class="cite">[6]</sup><sup class="cite">[9]</sup> Equally serious in industrial environments, IT-centric session
+      termination cuts active TCP sockets mid-write when a timer expires or a command trips a filter.<sup class="cite">[1]</sup>
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 680 172" xmlns="http://www.w3.org/2000/svg">
+        <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="6.9" font-weight="700" fill="#15171b">VERIFIED 2024-2025 INCUMBENT CVE SURFACE vs. 5-STATE OT SOFT-EXIT GUARD [1][5][6][9][10]</text>
+        <rect x="8"   y="20" width="218" height="22" rx="1.5" fill="#fef2f2" stroke="#fca5a5" stroke-width="0.9"/>
+        <text x="14"  y="29.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#b91c1c">CVE-2024-12356 · CVSS 9.8 · CISA KEV</text>
+        <text x="14"  y="38.5" font-family="Inter, sans-serif" font-size="6.1" fill="#46494f">BeyondTrust PRA Unauth OS Cmd Injection (BOD 22-01)</text>
+
+        <rect x="233" y="20" width="218" height="22" rx="1.5" fill="#fff7ed" stroke="#fdba74" stroke-width="0.9"/>
+        <text x="239" y="29.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#9a3412">CVE-2024-12908 &amp; CVE-2024-25652</text>
+        <text x="239" y="38.5" font-family="Inter, sans-serif" font-size="6.1" fill="#46494f">Delinea URI Handler RCE &amp; Legacy Report Session Access</text>
+
+        <rect x="458" y="20" width="214" height="22" rx="1.5" fill="#fff7ed" stroke="#fdba74" stroke-width="0.9"/>
+        <text x="464" y="29.5" font-family="JetBrains Mono, monospace" font-size="6.4" font-weight="700" fill="#9a3412">CVE-2025-12810 &amp; CVE-2025-6943</text>
+        <text x="464" y="38.5" font-family="Inter, sans-serif" font-size="6.1" fill="#46494f">Delinea On-Prem RPC Rotation &amp; SQL Report Priv Flaws</text>
+
+        <text x="8" y="57" font-family="JetBrains Mono, monospace" font-size="6.5" font-weight="700" fill="#5a5d63">IT / DEVOPS / DIY BASTION TERMINATION: ABRUPT SOCKET DROP</text>
+        <rect x="8" y="62" width="194" height="28" rx="2" fill="#f5f3ef" stroke="#dcd8d0"/>
+        <text x="105" y="74" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#15171b">Active PLC / Relay Write</text>
+        <text x="105" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#5a5d63">Studio 5000 / SEL-451 / Chemical Dosing</text>
+        <path d="M 205 76 L 235 76" stroke="#c64405" stroke-width="1.3" marker-end="url(#ar)"/>
+        <rect x="238" y="62" width="194" height="28" rx="2" fill="#fdeceb" stroke="#f0b6b3"/>
+        <text x="335" y="74" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#b42318">Blind TTL Kill / Process Drop</text>
+        <text x="335" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#7a271a">No pause window · No authorizer check</text>
+        <path d="M 435 76 L 465 76" stroke="#c64405" stroke-width="1.3" marker-end="url(#ar)"/>
+        <rect x="468" y="62" width="204" height="28" rx="2" fill="#15171b"/>
+        <text x="570" y="74" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.1" font-weight="700" fill="#f29c1f">Controller Fault / Bricked Flash Risk</text>
+        <text x="570" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.9" fill="#dcd8d0">Unattended valve or substation bay outage</text>
+
+        <text x="8" y="106" font-family="JetBrains Mono, monospace" font-size="6.5" font-weight="700" fill="#c64405">EIGENIA AIRLOCK 5-STATE OT SOFT-EXIT GUARD: PHYSICAL CONTINUITY PRESERVED [1]</text>
+        <rect x="8"   y="112" width="122" height="33" rx="2" fill="#fdf1ea" stroke="#f2cbb5"/>
+        <text x="69"  y="125" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#15171b">1. Observe &amp; Warn</text>
+        <text x="69"  y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.8" fill="#5a5d63">3-tier Sentinel + logs</text>
+        <path d="M 131 128 L 141 128" stroke="#c64405" stroke-width="1.1"/>
+        <rect x="142" y="112" width="122" height="33" rx="2" fill="#fdf1ea" stroke="#f2cbb5"/>
+        <text x="203" y="125" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#15171b">2. Dual Warning</text>
+        <text x="203" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.8" fill="#5a5d63">Tech + Authorizer alerted</text>
+        <path d="M 265 128 L 275 128" stroke="#c64405" stroke-width="1.1"/>
+        <rect x="276" y="112" width="124" height="33" rx="2" fill="#fde3d2" stroke="#e9aa85"/>
+        <text x="338" y="125" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#c64405">3. Graceful Exit</text>
+        <text x="338" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.8" fill="#5a5d63">60s save/pause window</text>
+        <path d="M 401 128 L 411 128" stroke="#c64405" stroke-width="1.1"/>
+        <rect x="412" y="112" width="126" height="33" rx="2" fill="#15171b" stroke="#c64405" stroke-width="1.2"/>
+        <text x="475" y="125" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#ffffff">4. Step-Up Freeze</text>
+        <text x="475" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.8" fill="#f29c1f">Input locked; link alive</text>
+        <path d="M 539 128 L 549 128" stroke="#c64405" stroke-width="1.1"/>
+        <rect x="550" y="112" width="122" height="33" rx="2" fill="#f5f3ef" stroke="#15171b" stroke-width="1.0"/>
+        <text x="611" y="125" text-anchor="middle" font-family="Inter, sans-serif" font-size="7.0" font-weight="700" fill="#15171b">5. Gated E-Stop</text>
+        <text x="611" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="5.8" fill="#5a5d63">Human override only</text>
+
+        <text x="8" y="162" font-family="Inter, sans-serif" font-size="6.3" fill="#46494f">Step-Up Freeze isolates operator keystrokes while preserving live PLC/relay sockets so critical flash or loop writes finish safely.</text>
+        <defs><marker id="ar" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#c64405"/></marker></defs>
+      </svg>
+      <p class="figcap"><b>FIGURE 5.</b> Verified 2024-2025 commercial CVE surface contrasted with abrupt IT/DIY termination vs. Eigenia Airlock's 5-state OT Soft-Exit Guard.<sup class="cite">[1]</sup><sup class="cite">[5]</sup><sup class="cite">[6]</sup><sup class="cite">[9]</sup><sup class="cite">[10]</sup></p>
+    </div>
+
+    <p class="tbl-title"><b>Table 3 &middot;</b> Documented Security Advisories, Operational Exposure &amp; Supply-Chain Hygiene</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:14%">Record / CVE</th>
+          <th style="width:15%">Platform</th>
+          <th style="width:35%">Vulnerability / Operational Exposure Mechanism</th>
+          <th style="width:18%">Affected / Audited Scope</th>
+          <th style="width:18%">Severity / Governance</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>CVE-2024-12356</strong><br/><code>BT24-10</code></td>
+          <td>BeyondTrust PRA &amp; RS</td>
+          <td>Unauthenticated OS command injection (<code>CWE-77</code>) via malicious client request under site user context<sup class="cite">[5]</sup><sup class="cite">[6]</sup></td>
+          <td>PRA/RS <code>&lt;= 24.3.1</code>; cloud patched Dec 16, 2024; on-prem hotfix<sup class="cite">[5]</sup></td>
+          <td><span class="sev-crit">CVSS 9.8 CRIT</span><br/><strong>CISA KEV</strong> Dec 19, 2024 (BOD 22-01)<sup class="cite">[6]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>CVE-2024-12908</strong> &amp;<br/><strong>CVE-2024-25652</strong></td>
+          <td>Delinea Secret Server</td>
+          <td><code>sslauncher://</code> URI canonicalization client RCE + Custom Legacy Reports unauthorized active session access<sup class="cite">[9]</sup></td>
+          <td>v11.4 &amp; handler &lt;<code>6.0.3.27</code>; fixed <code>11.7.31</code><sup class="cite">[9]</sup></td>
+          <td><span class="sev-high">CLIENT RCE / AUTH</span><br/>Manual handler update &amp; RBAC limit<sup class="cite">[9]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>CVE-2025-12810</strong> &amp;<br/><strong>CVE-2025-6943</strong></td>
+          <td>Delinea On-Prem RPC/SQL</td>
+          <td>RPC rotation improper check-in after retry exhaustion + SQL report privilege flaw exposing restricted DB tables<sup class="cite">[10]</sup></td>
+          <td>Fixed in <code>11.9.47+</code> (RPC) &amp; <code>11.7.60+</code> (SQL)<sup class="cite">[10]</sup></td>
+          <td><span class="sev-high">VAULT INTEGRITY</span><br/>On-premises patch advisories<sup class="cite">[10]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>Cloud-DevOps Gap</strong></td>
+          <td>Teleport Enterprise</td>
+          <td>Reverse-tunnel agent model &amp; K8s/cloud proxy excel in DevOps, yet lack serial RS-232/485 or 5-state PLC soft-exits<sup class="cite">[18]</sup></td>
+          <td>Community binary capped (&lt;100 staff, &lt;$10M rev)<sup class="cite">[17]</sup></td>
+          <td><span class="sev-med">OT / AGPLV3 GAP</span><br/>Abrupt session kill on OT targets<sup class="cite">[17]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>Manual DIY Risk</strong></td>
+          <td>DIY OpenSSH + Guacamole</td>
+          <td>Lacks dual warnings, command deobfuscation, immutable Merkle audit chains, and NERC CIP/IEC 62443 reporting<sup class="cite">[18]</sup></td>
+          <td>Custom Linux + Apache Guacamole scripts<sup class="cite">[18]</sup></td>
+          <td><span class="sev-med">AUDIT / DRIFT RISK</span><br/>Unchecked key/script sprawl</td>
+        </tr>
+        <tr>
+          <td class="accent"><strong>CycloneDX 1.6 SBOM</strong></td>
+          <td class="accent">Eigenia Airlock<br/>(Commit <code>dcc0474</code>)</td>
+          <td>Inspectable 40,272 LOC; 3-tier AI deobfuscation (<code>base64</code>/<code>$IFS</code>/hex); OAuth 2.1 PKCE MCP guard; SIS <code>403</code> locks<sup class="cite">[1]</sup><sup class="cite">[15]</sup></td>
+          <td>53 SBOM components; 25 PyPI deps; 0 copyleft<sup class="cite">[1]</sup><sup class="cite">[15]</sup></td>
+          <td><span class="sev-ok">0 VIOLATIONS</span><br/>Continuous CI SBOM &amp; Air-Gap Native<sup class="cite">[1]</sup></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="two">
+      <div class="card">
+        <h4>Perimeter Attack Surface and Emergency Patching<sup class="cite">[5]</sup><sup class="cite">[6]</sup><sup class="cite">[9]</sup></h4>
+        <p>
+          Monolithic edge appliances and IIS/SOAP web vaults place large closed software stacks directly on internet-facing
+          or DMZ networks. When command-injection or auth-bypass flaws enter CISA's KEV catalog, plant teams face urgent
+          out-of-band maintenance windows across every facility.
+        </p>
+      </div>
+      <div class="card">
+        <h4>Why Session Termination Physics Differs in OT<sup class="cite">[1]</sup><sup class="cite">[18]</sup></h4>
+        <p>
+          Dropping a developer's SSH terminal merely costs unsaved shell history. Dropping an active socket during a
+          protective-relay write or chemical dosing update leaves field controllers in indeterminate states unless Step-Up
+          Freeze controls pause input cleanly without breaking link continuity.
+        </p>
+      </div>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 5 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 6: PROTOCOL COVERAGE, PROVENANCE & RESILIENCE RADAR -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 6 &middot; PROTOCOL PARITY, TELEMETRY &amp; MULTI-AXIS PROFILE</p>
+    <h2>6. Operational Protocol Coverage &amp; Critical-Infrastructure Resilience</h2>
+    <p>
+      Protocol coverage separates platforms built for corporate offices from those engineered for industrial operations.
+      Table 4 compares daily engineering transports, read-only database masking, SIEM telemetry provenance, and sector
+      compliance support across all seven implementations.<sup class="cite">[1]</sup><sup class="cite">[4]</sup><sup class="cite">[11]</sup><sup class="cite">[18]</sup>
+    </p>
+
+    <p class="tbl-title"><b>Table 4 &middot;</b> Operational Protocol, Telemetry Provenance, ITSM &amp; Compliance Matrix (7 Platforms)</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:15%">Platform</th>
+          <th style="width:15%">SSH / File Stage</th>
+          <th style="width:14%">Browser RDP / VNC</th>
+          <th style="width:15%">Serial &amp; HTTPS OT</th>
+          <th style="width:14%">Historian / DB</th>
+          <th style="width:14%">SIEM / Provenance</th>
+          <th style="width:13%">ITSM &amp; Reg Packs</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="accent"><strong>Eigenia Airlock</strong><br/>(Commit <code>dcc0474</code>)</td>
+          <td><code>asyncssh</code> + SHA-256 quarantine + Ed25519 CA<sup class="cite">[1]</sup></td>
+          <td>HTML5 (<code>guacd</code>) + 4-eyes &amp; Step-Up Freeze<sup class="cite">[1]</sup></td>
+          <td>Native RFC 2217 / Telnet WS + SSRF HTTPS Proxy<sup class="cite">[1]</sup></td>
+          <td>Masked read-only SQL Proxy (writes blocked)<sup class="cite">[1]</sup></td>
+          <td>OCSF v1.3, RFC 5424 TLS, CEF, OTLP + CDT Merkle<sup class="cite">[1]</sup><sup class="cite">[15]</sup></td>
+          <td>ServiceNow, Jira, Notion, GitHub + CIP/62443/AWIA<sup class="cite">[12]</sup><sup class="cite">[13]</sup><sup class="cite">[14]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>DIY OpenSSH + Guacamole</strong><sup class="cite">[18]</sup></td>
+          <td>OpenSSH keys / manual SCP scripts</td>
+          <td>Base <code>guacd</code> HTML5 (no 4-eyes / freeze)</td>
+          <td>Manual <code>ser2net</code> hacks; no SSRF lock</td>
+          <td>Raw SQL client; no inline masking</td>
+          <td>Plain local syslog / rsyslog text logs</td>
+          <td>None natively (custom scripts only)</td>
+        </tr>
+        <tr>
+          <td><strong>Teleport Enterprise</strong><sup class="cite">[17]</sup><sup class="cite">[18]</sup></td>
+          <td>Native Ed25519 short-lived certs (<code>tsh</code>)</td>
+          <td>Desktop Access (RDP) + Auth/Proxy gRPC<sup class="cite">[18]</sup></td>
+          <td>App HTTP proxy; <strong>zero Serial RS-232</strong><sup class="cite">[18]</sup></td>
+          <td>Wire DB proxies (PG/MySQL/MSSQL) + K8s pods<sup class="cite">[18]</sup></td>
+          <td>JSON / Fluentd / Cloud event streams</td>
+          <td>Slack, PagerDuty, Jira plugins</td>
+        </tr>
+        <tr>
+          <td><strong>Claroty xDome SRA</strong><sup class="cite">[11]</sup></td>
+          <td>Built-in OT file staging &amp; malware scan</td>
+          <td>Core HTML5 EWS workflow</td>
+          <td>Native Web HMI &amp; RSA-4096 jump tunnels<sup class="cite">[11]</sup></td>
+          <td>EWS / SQL access without inline mask</td>
+          <td>Cloud SIEM / Amazon Security Lake<sup class="cite">[11]</sup></td>
+          <td>ServiceNow + CIP / IEC 62443 OT workflows<sup class="cite">[12]</sup><sup class="cite">[13]</sup></td>
+        </tr>
+        <tr>
+          <td><strong>BeyondTrust PRA</strong><sup class="cite">[7]</sup></td>
+          <td>Native proxy + Jump Clients</td>
+          <td>Core HTML5 &amp; Jump Client</td>
+          <td>Web Jump + jump host tunnels</td>
+          <td>DB tunneling via jump endpoints</td>
+          <td>Syslog / SIEM connectors</td>
+          <td>ServiceNow / Jira + vendor audit</td>
+        </tr>
+        <tr>
+          <td><strong>CyberArk PAM</strong><sup class="cite">[4]</sup></td>
+          <td>PSMP + PSM SSH + Vault certs</td>
+          <td>PSM RDP / Win RDSH server farm<sup class="cite">[4]</sup></td>
+          <td>Selenium Web connectors; weak serial</td>
+          <td>Broad ERP / DB PSM connectors (Oracle/SAP)</td>
+          <td>PTA + Syslog/CEF (heavy setup)<sup class="cite">[4]</sup></td>
+          <td>ServiceNow / Jira + add-on audit</td>
+        </tr>
+        <tr>
+          <td><strong>Delinea Secret Server</strong><sup class="cite">[8]</sup></td>
+          <td>Web / Secret Launcher SSH</td>
+          <td>Proxy Launcher / Web RDP</td>
+          <td>Browser Password Filler only</td>
+          <td>Vault rotation; no inline SQL mask<sup class="cite">[8]</sup></td>
+          <td>Event Pipeline / Syslog / CEF</td>
+          <td>ServiceNow / Jira plugins</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="fig" style="margin-top:4px">
+      <svg viewBox="0 0 680 226" xmlns="http://www.w3.org/2000/svg">
+        <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="7.0" font-weight="700" fill="#15171b">CRITICAL-INFRASTRUCTURE CAPABILITY ENVELOPE (6-AXIS NORMALIZED RADAR · 0-10 SCALE)</text>
+
+        <polygon points="175.0,98.6 189.2,106.8 189.2,123.2 175.0,131.4 160.8,123.2 160.8,106.8" fill="none" stroke="#ece7df" stroke-width="0.7"/>
+        <polygon points="175.0,82.2 203.4,98.6 203.4,131.4 175.0,147.8 146.6,131.4 146.6,98.6" fill="none" stroke="#e4ded4" stroke-width="0.7"/>
+        <polygon points="175.0,65.8 217.6,90.4 217.6,139.6 175.0,164.2 132.4,139.6 132.4,90.4" fill="none" stroke="#dcd8d0" stroke-width="0.8"/>
+        <polygon points="175.0,49.4 231.8,82.2 231.8,147.8 175.0,180.6 118.2,147.8 118.2,82.2" fill="none" stroke="#dcd8d0" stroke-width="0.8"/>
+        <polygon points="175.0,33.0 246.0,74.0 246.0,156.0 175.0,197.0 104.0,156.0 104.0,74.0" fill="none" stroke="#b9b3a8" stroke-width="1.0"/>
+
+        <line x1="175.0" y1="115.0" x2="175.0" y2="33.0" stroke="#d5cfc6" stroke-width="0.8"/>
+        <line x1="175.0" y1="115.0" x2="246.0" y2="74.0" stroke="#d5cfc6" stroke-width="0.8"/>
+        <line x1="175.0" y1="115.0" x2="246.0" y2="156.0" stroke="#d5cfc6" stroke-width="0.8"/>
+        <line x1="175.0" y1="115.0" x2="175.0" y2="197.0" stroke="#d5cfc6" stroke-width="0.8"/>
+        <line x1="175.0" y1="115.0" x2="104.0" y2="156.0" stroke="#d5cfc6" stroke-width="0.8"/>
+        <line x1="175.0" y1="115.0" x2="104.0" y2="74.0" stroke="#d5cfc6" stroke-width="0.8"/>
+
+        <text x="177" y="98" font-family="JetBrains Mono, monospace" font-size="5.2" fill="#777">2</text>
+        <text x="177" y="82" font-family="JetBrains Mono, monospace" font-size="5.2" fill="#777">4</text>
+        <text x="177" y="65" font-family="JetBrains Mono, monospace" font-size="5.2" fill="#777">6</text>
+        <text x="177" y="49" font-family="JetBrains Mono, monospace" font-size="5.2" fill="#777">8</text>
+        <text x="177" y="33" font-family="JetBrains Mono, monospace" font-size="5.2" fill="#555">10</text>
+
+        <polygon points="175.0,98.6 233.2,81.4 234.7,149.4 175.0,195.4 164.3,121.2 121.7,84.2" fill="#64748b" fill-opacity="0.07" stroke="#64748b" stroke-width="1.3" stroke-dasharray="2,2"/>
+        <polygon points="175.0,78.1 192.8,104.8 190.6,124.0 175.0,147.8 143.0,133.5 116.8,81.4" fill="#15171b" fill-opacity="0.07" stroke="#15171b" stroke-width="1.4"/>
+        <polygon points="175.0,69.9 207.0,96.5 210.5,135.5 175.0,151.9 146.6,131.4 119.6,83.0" fill="#2b6e5c" fill-opacity="0.07" stroke="#2b6e5c" stroke-width="1.3" stroke-dasharray="4,2"/>
+        <polygon points="175.0,90.4 226.1,85.5 214.1,137.5 175.0,149.4 140.9,134.7 118.2,82.2" fill="#6d28d9" fill-opacity="0.08" stroke="#6d28d9" stroke-width="1.5" stroke-dasharray="5,2"/>
+        <polygon points="175.0,51.0 204.8,97.8 207.0,133.4 175.0,151.9 143.0,133.5 128.8,88.3" fill="#2e5a88" fill-opacity="0.10" stroke="#2e5a88" stroke-width="1.5"/>
+        <polygon points="175.0,36.3 241.8,76.5 241.0,153.1 175.0,193.7 109.7,152.7 112.5,78.9" fill="#c64405" fill-opacity="0.15" stroke="#c64405" stroke-width="2.1"/>
+
+        <text x="175.0" y="26"  text-anchor="middle" font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">OT Physical Safety</text>
+        <text x="252.0" y="69"  text-anchor="start"  font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Simplicity &amp;</text>
+        <text x="252.0" y="77"  text-anchor="start"  font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Auditability</text>
+        <text x="252.0" y="159" text-anchor="start"  font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">5-Yr TCO</text>
+        <text x="252.0" y="167" text-anchor="start"  font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Predictability</text>
+        <text x="175.0" y="209" text-anchor="middle" font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Supply-Chain Sovereignty</text>
+        <text x="98.0"  y="159" text-anchor="end"    font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Active AI &amp;</text>
+        <text x="98.0"  y="167" text-anchor="end"    font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Deobfuscation</text>
+        <text x="98.0"  y="69"  text-anchor="end"    font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Air-Gap HA</text>
+        <text x="98.0"  y="77"  text-anchor="end"    font-family="Inter, sans-serif" font-size="6.5" font-weight="700" fill="#15171b">Continuity</text>
+
+        <rect x="348" y="22" width="324" height="196" rx="2" fill="#ffffff" stroke="#e3dfd7"/>
+        <text x="358" y="36" font-family="JetBrains Mono, monospace" font-size="6.5" font-weight="700" fill="#15171b">RESILIENCE ENVELOPE &amp; ARCHITECTURAL TRADEOFFS</text>
+
+        <line x1="358" y1="49" x2="378" y2="49" stroke="#c64405" stroke-width="2.2"/>
+        <text x="383" y="51.5" font-family="Inter, sans-serif" font-size="6.6" font-weight="700" fill="#c64405">Eigenia Airlock (9.6 / 9.4 / 9.3 / 9.6 / 9.2 / 8.8)</text>
+
+        <line x1="358" y1="63" x2="378" y2="63" stroke="#64748b" stroke-width="1.4" stroke-dasharray="2,2"/>
+        <text x="383" y="65.5" font-family="Inter, sans-serif" font-size="6.6" font-weight="600" fill="#475569">DIY OpenSSH + Guac (2.0 / 8.2 / 8.4 / 9.8 / 1.5 / 7.5)</text>
+
+        <line x1="358" y1="77" x2="378" y2="77" stroke="#2e5a88" stroke-width="1.6"/>
+        <text x="383" y="79.5" font-family="Inter, sans-serif" font-size="6.6" font-weight="600" fill="#2e5a88">Claroty xDome SRA (7.8 / 4.2 / 4.5 / 4.5 / 4.5 / 6.5)</text>
+
+        <line x1="358" y1="91" x2="378" y2="91" stroke="#6d28d9" stroke-width="1.5" stroke-dasharray="5,2"/>
+        <text x="383" y="93.5" font-family="Inter, sans-serif" font-size="6.6" font-weight="600" fill="#6d28d9">Teleport Enterprise (3.0 / 7.2 / 5.5 / 4.2 / 4.8 / 8.0)</text>
+
+        <line x1="358" y1="105" x2="378" y2="105" stroke="#2b6e5c" stroke-width="1.4" stroke-dasharray="4,2"/>
+        <text x="383" y="107.5" font-family="Inter, sans-serif" font-size="6.6" font-weight="600" fill="#2b6e5c">BeyondTrust PRA (5.5 / 4.5 / 5.0 / 4.5 / 4.0 / 7.8)</text>
+
+        <line x1="358" y1="119" x2="378" y2="119" stroke="#15171b" stroke-width="1.5"/>
+        <text x="383" y="121.5" font-family="Inter, sans-serif" font-size="6.6" font-weight="600" fill="#15171b">CyberArk PAM (4.5 / 2.5 / 2.2 / 4.0 / 4.5 / 8.2)</text>
+
+        <line x1="358" y1="131" x2="662" y2="131" stroke="#e8e3db"/>
+        <text x="358" y="144" font-family="JetBrains Mono, monospace" font-size="6.2" font-weight="700" fill="#c64405">KEY OBSERVATIONS</text>
+        <text x="358" y="156" font-family="Inter, sans-serif" font-size="6.5" fill="#2b2e33">1. DIY OpenSSH+Guac scores high on license freedom (9.8) and</text>
+        <text x="358" y="165.5" font-family="Inter, sans-serif" font-size="6.5" fill="#2b2e33">   low fees (8.4), yet lacks OT safety (2.0) and AI inspection (1.5). <tspan font-family="JetBrains Mono, monospace" font-size="5.8" font-weight="700" fill="#c64405">[18]</tspan></text>
+        <text x="358" y="178" font-family="Inter, sans-serif" font-size="6.5" fill="#2b2e33">2. Teleport raises DevOps simplicity (7.2), while AGPLv3/caps</text>
+        <text x="358" y="187.5" font-family="Inter, sans-serif" font-size="6.5" fill="#2b2e33">   and missing serial bridges constrain plant OT coverage (3.0). <tspan font-family="JetBrains Mono, monospace" font-size="5.8" font-weight="700" fill="#c64405">[17][18]</tspan></text>
+        <text x="358" y="200" font-family="Inter, sans-serif" font-size="6.5" fill="#2b2e33">3. Eigenia Airlock sustains 8.8-9.6 across sovereignty, TCO,</text>
+        <text x="358" y="209.5" font-family="Inter, sans-serif" font-size="6.5" fill="#2b2e33">   OT soft-exits, AI deobfuscation, and air-gap HA continuity. <tspan font-family="JetBrains Mono, monospace" font-size="5.8" font-weight="700" fill="#c64405">[1]</tspan></text>
+      </svg>
+      <p class="figcap"><b>FIGURE 6.</b> Six-axis operational resilience radar illustrating trade-offs between sovereign OT design, cloud-native engineering, DIY bastions, and legacy enterprise suites.<sup class="cite">[1]</sup><sup class="cite">[16]</sup><sup class="cite">[17]</sup><sup class="cite">[18]</sup></p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 6 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 7: MATCHING ARCHITECTURE TO OPERATIONAL ENVIRONMENT -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 7 &middot; CAPABILITY MATRIX &amp; SCENARIO FIT</p>
+    <h2>7. Matching Architecture to Environment Across Four Operating Scenarios</h2>
+    <p>
+      Organizations rarely buy privileged access in a vacuum. A global bank running SAP and thousands of corporate
+      developers prioritizes different engineering strengths than a Kubernetes SaaS team, a cloud-connected industrial
+      conglomerate, or an air-gapped municipal utility. Applying four distinct priority profiles to the single capability
+      matrix in Table 5 produces four distinct architectural leaders.<sup class="cite">[1]</sup><sup class="cite">[4]</sup><sup class="cite">[11]</sup><sup class="cite">[18]</sup>
+    </p>
+
+    <p class="tbl-title"><b>Table 5 &middot;</b> Unweighted Ten-Dimension Capability Matrix Across All Seven Platforms (0-10 Scale)<sup class="cite">[1]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup></p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:32%">Capability Dimension (Inputs to Figure 7)</th>
+          <th class="num" style="width:10%">Airlock</th>
+          <th class="num" style="width:9%">DIY SSH</th>
+          <th class="num" style="width:10%">Teleport</th>
+          <th class="num" style="width:10%">Claroty</th>
+          <th class="num" style="width:10%">BeyondTrust</th>
+          <th class="num" style="width:10%">CyberArk</th>
+          <th class="num" style="width:9%">Delinea</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>D1. OT/ICS Physical Safety (Soft-Exits &amp; SIS Locks)</strong></td><td class="num accent">9.6</td><td class="num">2.0</td><td class="num">3.0</td><td class="num">7.8</td><td class="num">5.5</td><td class="num">4.5</td><td class="num">3.5</td></tr>
+        <tr><td><strong>D2. Simplicity, Low Footprint &amp; Code Auditability</strong></td><td class="num accent">9.4</td><td class="num">8.2</td><td class="num">7.2</td><td class="num">4.2</td><td class="num">4.5</td><td class="num">2.5</td><td class="num">4.0</td></tr>
+        <tr><td><strong>D3. 5-Yr TCO &amp; Renewal Fee Predictability</strong></td><td class="num accent">9.3</td><td class="num">8.4</td><td class="num">5.5</td><td class="num">4.5</td><td class="num">5.0</td><td class="num">2.2</td><td class="num">5.2</td></tr>
+        <tr><td><strong>D4. Licensing &amp; Supply-Chain Sovereignty</strong></td><td class="num">9.6</td><td class="num"><strong>9.8</strong></td><td class="num">4.2</td><td class="num">4.5</td><td class="num">4.5</td><td class="num">4.0</td><td class="num">4.0</td></tr>
+        <tr><td><strong>D5. Enterprise, ERP, K8s &amp; Protocol Breadth</strong></td><td class="num">7.6</td><td class="num">5.8</td><td class="num">9.0</td><td class="num">8.7</td><td class="num">8.6</td><td class="num"><strong>9.5</strong></td><td class="num">7.8</td></tr>
+        <tr><td><strong>D6. Active AI Inspection, Deobfuscation &amp; Graph Cuts</strong></td><td class="num accent">9.2</td><td class="num">1.5</td><td class="num">4.8</td><td class="num">4.5</td><td class="num">4.0</td><td class="num">4.5</td><td class="num">3.5</td></tr>
+        <tr><td><strong>D7. Identity, Certs, Workforce SSO &amp; Offline MFA</strong></td><td class="num">8.5</td><td class="num">5.5</td><td class="num">9.4</td><td class="num">8.1</td><td class="num">8.6</td><td class="num"><strong>9.6</strong></td><td class="num">9.0</td></tr>
+        <tr><td><strong>D8. SIEM, Provenance (CDT), ITSM &amp; Audit Bundles</strong></td><td class="num accent">9.3</td><td class="num">3.2</td><td class="num">7.4</td><td class="num">8.4</td><td class="num">7.8</td><td class="num">8.6</td><td class="num">7.5</td></tr>
+        <tr><td><strong>D9. Single-Tenant Air-Gap &amp; Practical HA Continuity</strong></td><td class="num accent">8.8</td><td class="num">7.5</td><td class="num">8.0</td><td class="num">6.5</td><td class="num">7.8</td><td class="num">8.2</td><td class="num">7.2</td></tr>
+        <tr><td><strong>D10. Ecosystem Maturity, Discovery &amp; Field Mileage</strong></td><td class="num">6.2</td><td class="num">5.8</td><td class="num">8.9</td><td class="num">9.3</td><td class="num">9.0</td><td class="num"><strong>9.8</strong></td><td class="num">8.8</td></tr>
+      </tbody>
+    </table>
+
+    <div class="fig" style="margin-top:4px">
+      <svg viewBox="0 0 680 248" xmlns="http://www.w3.org/2000/svg">
+        <text x="8" y="13" font-family="JetBrains Mono, monospace" font-size="7.0" font-weight="700" fill="#15171b">SCENARIO WEIGHTED SCORES ACROSS FOUR REAL-WORLD OPERATING ENVIRONMENTS (0-10 SCALE)</text>
+
+        <!-- Panel A: Corporate IT & Enterprise ERP -->
+        <rect x="6" y="21" width="330" height="106" rx="2" fill="#ffffff" stroke="#dcd8d0"/>
+        <text x="14" y="33" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#15171b">SCENARIO A · CORPORATE IT &amp; ENTERPRISE ERP</text>
+        <text x="14" y="42" font-family="Inter, sans-serif" font-size="5.8" fill="#5a5d63">Focus: ERP/Mainframe breadth D5(28%), Identity D7(24%), Ecosystem D10(24%)</text>
+        <text x="14" y="55" font-family="Inter, sans-serif" font-size="6.4" font-weight="700" fill="#15171b">CyberArk PAM</text><rect x="112" y="47.5" width="166.1" height="8.5" fill="#15171b"/><text x="283" y="54.5" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#15171b">8.74 (Lead)</text>
+        <text x="14" y="66.5" font-family="Inter, sans-serif" font-size="6.2" fill="#6d28d9">Teleport Ent.</text><rect x="112" y="59" width="160.5" height="8.5" fill="#6d28d9"/><text x="277" y="66" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">8.45</text>
+        <text x="14" y="78" font-family="Inter, sans-serif" font-size="6.2" fill="#2e5a88">Claroty xDome</text><rect x="112" y="70.5" width="154.3" height="8.5" fill="#2e5a88"/><text x="271" y="77.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">8.12</text>
+        <text x="14" y="89.5" font-family="Inter, sans-serif" font-size="6.2" fill="#2b6e5c">BeyondTrust PRA</text><rect x="112" y="82" width="154.1" height="8.5" fill="#2b6e5c"/><text x="271" y="89" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">8.11</text>
+        <text x="14" y="101" font-family="Inter, sans-serif" font-size="6.2" fill="#c64405">Eigenia Airlock</text><rect x="112" y="93.5" width="149.7" height="8.5" fill="#c64405"/><text x="266" y="100.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">7.88</text>
+        <text x="14" y="116" font-family="Inter, sans-serif" font-size="5.8" fill="#46494f">Also scored: Delinea 7.86, DIY OpenSSH 5.56. SAP/Oracle depth sustains CyberArk lead.</text>
+
+        <!-- Panel B: Cloud-Native DevOps & K8s -->
+        <rect x="344" y="21" width="330" height="106" rx="2" fill="#ffffff" stroke="#dcd8d0"/>
+        <text x="352" y="33" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#6d28d9">SCENARIO B · CLOUD-NATIVE DEVOPS &amp; K8S</text>
+        <text x="352" y="42" font-family="Inter, sans-serif" font-size="5.8" fill="#5a5d63">Focus: Short-lived certs D7(30%), K8s/Cloud D5(26%), Ecosystem D10(18%)</text>
+        <text x="352" y="55" font-family="Inter, sans-serif" font-size="6.4" font-weight="700" fill="#6d28d9">Teleport Ent.</text><rect x="450" y="47.5" width="160.5" height="8.5" fill="#6d28d9"/><text x="615" y="54.5" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#6d28d9">8.45 (Lead)</text>
+        <text x="352" y="66.5" font-family="Inter, sans-serif" font-size="6.2" fill="#15171b">CyberArk PAM</text><rect x="450" y="59" width="157.7" height="8.5" fill="#15171b"/><text x="612" y="66" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">8.30</text>
+        <text x="352" y="78" font-family="Inter, sans-serif" font-size="6.2" fill="#c64405">Eigenia Airlock</text><rect x="450" y="70.5" width="153.1" height="8.5" fill="#c64405"/><text x="608" y="77.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">8.06</text>
+        <text x="352" y="89.5" font-family="Inter, sans-serif" font-size="6.2" fill="#2b6e5c">BeyondTrust PRA</text><rect x="450" y="82" width="149.9" height="8.5" fill="#2b6e5c"/><text x="605" y="89" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">7.89</text>
+        <text x="352" y="101" font-family="Inter, sans-serif" font-size="6.2" fill="#2e5a88">Claroty xDome</text><rect x="450" y="93.5" width="148.0" height="8.5" fill="#2e5a88"/><text x="603" y="100.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">7.79</text>
+        <text x="352" y="116" font-family="Inter, sans-serif" font-size="5.8" fill="#46494f">Also scored: Delinea 7.69, DIY OpenSSH 5.93. K8s &amp; SPIFFE certs favor Teleport.</text>
+
+        <!-- Panel C: Cloud-Managed Commercial OT -->
+        <rect x="6" y="134" width="330" height="106" rx="2" fill="#ffffff" stroke="#dcd8d0"/>
+        <text x="14" y="146" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#2e5a88">SCENARIO C · CLOUD-MANAGED COMMERCIAL OT</text>
+        <text x="14" y="155" font-family="Inter, sans-serif" font-size="5.8" fill="#5a5d63">Focus: OT discovery D10(32%), Protocols D5(22%), Safety D1(18%), Audit D8(16%)</text>
+        <text x="14" y="168" font-family="Inter, sans-serif" font-size="6.4" font-weight="700" fill="#2e5a88">Claroty xDome</text><rect x="112" y="160.5" width="162.3" height="8.5" fill="#2e5a88"/><text x="279" y="167.5" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#2e5a88">8.54 (Lead)</text>
+        <text x="14" y="179.5" font-family="Inter, sans-serif" font-size="6.2" fill="#15171b">CyberArk PAM</text><rect x="112" y="172" width="160.0" height="8.5" fill="#15171b"/><text x="277" y="179" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">8.42</text>
+        <text x="14" y="191" font-family="Inter, sans-serif" font-size="6.2" fill="#2b6e5c">BeyondTrust PRA</text><rect x="112" y="183.5" width="151.4" height="8.5" fill="#2b6e5c"/><text x="268" y="190.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">7.97</text>
+        <text x="14" y="202.5" font-family="Inter, sans-serif" font-size="6.2" fill="#c64405">Eigenia Airlock</text><rect x="112" y="195" width="150.3" height="8.5" fill="#c64405"/><text x="267" y="202" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">7.91</text>
+        <text x="14" y="214" font-family="Inter, sans-serif" font-size="6.2" fill="#6d28d9">Teleport Ent.</text><rect x="112" y="206.5" width="144.4" height="8.5" fill="#6d28d9"/><text x="261" y="213.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">7.60</text>
+        <text x="14" y="229" font-family="Inter, sans-serif" font-size="5.8" fill="#46494f">Also scored: Delinea 7.37, DIY 4.72. Shared xDome discovery wins SaaS-first plants.</text>
+
+        <!-- Panel D: Sovereign Critical Infrastructure OT -->
+        <rect x="344" y="134" width="330" height="106" rx="2" fill="#fdf8f5" stroke="#f0cbb5"/>
+        <text x="352" y="146" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#c64405">SCENARIO D · SOVEREIGN CRITICAL INFRASTRUCTURE OT</text>
+        <text x="352" y="155" font-family="Inter, sans-serif" font-size="5.8" fill="#5a5d63">Focus: OT safety D1(14%), Simplicity/TCO D2-3(24%), Air-Gap/AI/SBOM balanced</text>
+        <text x="352" y="168" font-family="Inter, sans-serif" font-size="6.4" font-weight="700" fill="#c64405">Eigenia Airlock</text><rect x="450" y="160.5" width="169.1" height="8.5" fill="#c64405"/><text x="624" y="167.5" font-family="JetBrains Mono, monospace" font-size="6.3" font-weight="700" fill="#c64405">8.90 (Lead)</text>
+        <text x="352" y="179.5" font-family="Inter, sans-serif" font-size="6.2" fill="#2e5a88">Claroty xDome</text><rect x="450" y="172" width="122.9" height="8.5" fill="#2e5a88"/><text x="577" y="179" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">6.47</text>
+        <text x="352" y="191" font-family="Inter, sans-serif" font-size="6.2" fill="#6d28d9">Teleport Ent.</text><rect x="450" y="183.5" width="122.5" height="8.5" fill="#6d28d9"/><text x="577" y="190.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">6.45</text>
+        <text x="352" y="202.5" font-family="Inter, sans-serif" font-size="6.2" fill="#2b6e5c">BeyondTrust PRA</text><rect x="450" y="195" width="119.1" height="8.5" fill="#2b6e5c"/><text x="574" y="202" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">6.27</text>
+        <text x="352" y="214" font-family="Inter, sans-serif" font-size="6.2" fill="#15171b">CyberArk PAM</text><rect x="450" y="206.5" width="111.9" height="8.5" fill="#15171b"/><text x="566" y="213.5" font-family="JetBrains Mono, monospace" font-size="6.1" fill="#15171b">5.89</text>
+        <text x="352" y="229" font-family="Inter, sans-serif" font-size="5.8" fill="#46494f">Also scored: DIY 5.74, Delinea 5.73. Offline OT resilience &amp; TCO favor Airlock.</text>
+      </svg>
+      <p class="figcap"><b>FIGURE 7.</b> Weighted environment scores computed from Table 5: CyberArk leads Corporate ERP IT, Teleport leads Cloud DevOps, Claroty leads Cloud-Managed OT, and Eigenia Airlock leads Sovereign Critical Infrastructure OT.<sup class="cite">[1]</sup><sup class="cite">[4]</sup><sup class="cite">[11]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup></p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 7 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 8: EXECUTIVE DECISION GUIDE & PRE-RENEWAL DIAGNOSTIC -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 8 &middot; EXECUTIVE ALIGNMENT &amp; PRE-RENEWAL DIAGNOSTIC</p>
+    <h2>8. Aligning Finance, Security, Plant Engineering &amp; Audit Teams</h2>
+    <p>
+      PAM procurement fails when financial, security, controls engineering, and regulatory compliance teams evaluate the
+      same platform using disconnected checklists. Table 6 aligns every leadership discipline onto shared operational
+      facts, followed by five practical verification checks to run before your next contract cycle.<sup class="cite">[2]</sup><sup class="cite">[12]</sup><sup class="cite">[13]</sup><sup class="cite">[16]</sup>
+    </p>
+
+    <p class="tbl-title"><b>Table 6 &middot;</b> How Each Leadership Function Evaluates Privileged Access Architecture</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:18%">Leadership Function</th>
+          <th style="width:20%">Primary Concern</th>
+          <th style="width:21%">Decision Yardstick</th>
+          <th style="width:21%">Architectural Reality Observed</th>
+          <th style="width:20%">Recommended Governance Standard</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Board, CFO &amp; Procurement</strong></td>
+          <td>Five-year total cost &amp; renewal predictability</td>
+          <td>Variance vs. <strong>$635k Median</strong> &amp; multiple over <strong>$81k floor</strong><sup class="cite">[16]</sup></td>
+          <td>CyberArk (+130%) &amp; multi-tier vaults absorb FTEs; DIY hides $225k labor without SLAs</td>
+          <td>Require full 5-year loaded TCO (SI + OS/DB + FTEs + uplifts) in bids</td>
+        </tr>
+        <tr>
+          <td><strong>CISO &amp; Security Architecture</strong></td>
+          <td>Blast radius, SBOM hygiene &amp; AI/MCP defense</td>
+          <td>Source visibility, CycloneDX 1.6 SBOM &amp; CISA KEV record<sup class="cite">[1]</sup><sup class="cite">[6]</sup><sup class="cite">[15]</sup></td>
+          <td>DMZ edge appliances demand urgent patching; Teleport fits K8s; Airlock inspects MCP</td>
+          <td>Require CycloneDX SBOMs &amp; explicit cloud-decoupled fail-open</td>
+        </tr>
+        <tr>
+          <td><strong>Plant Controls &amp; OT Engineering</strong></td>
+          <td>Protecting relays &amp; valves during live work</td>
+          <td><strong>5-State Soft-Exit</strong> vs. blind disconnect &amp; storm LAN uptime<sup class="cite">[1]</sup><sup class="cite">[11]</sup></td>
+          <td>IT suites &amp; DIY sever live sockets; Claroty &amp; Eigenia Airlock prioritize OT workflows</td>
+          <td>Test Step-Up Freeze &amp; serial RTU continuity with engineers pre-cutover</td>
+        </tr>
+        <tr>
+          <td><strong>NERC CIP / IEC 62443 / Insurance Auditors</strong></td>
+          <td>Provable non-repudiation &amp; ESP enforcement</td>
+          <td>Tamper-evident Merkle trails &amp; sector rule packs<sup class="cite">[12]</sup><sup class="cite">[13]</sup><sup class="cite">[14]</sup><sup class="cite">[15]</sup></td>
+          <td>DIY bastion logging lacks proof chains; incumbents require paid audit add-ons</td>
+          <td>Verify offline cryptographic log validation &amp; read-only SIS locks</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="audit-box">
+      <div class="audit-hdr">
+        <h4>Five Questions to Audit Your PAM Stack Before Renewal</h4>
+        <span>30-MINUTE DIAGNOSTIC</span>
+      </div>
+      <p class="audit-sub">Work through these five checks across security, controls engineering, and procurement before signing a multi-year renewal.</p>
+      <div class="audit-item">
+        <div class="audit-num">01</div>
+        <div class="audit-body">
+          <strong>Separate Licensing Rent from Real Operational Labor:</strong> How much five-year spend funds Windows/SQL licenses, external SI retainers, internal admins, and 4%-8% uplifts instead of field risk reduction?<sup class="cite">[2]</sup><sup class="cite">[4]</sup><sup class="cite">[8]</sup><sup class="cite">[16]</sup>
+          <span class="audit-act"><b>Tomorrow's check:</b> Add 5-yr SI fees, internal FTE burn, and OS/DB licenses to your quote to compare against the $81k floor and $635k median.</span>
+        </div>
+      </div>
+      <div class="audit-item">
+        <div class="audit-num">02</div>
+        <div class="audit-body">
+          <strong>Verify Code &amp; License Sovereignty Before Trusting Domain Keys:</strong> Can your security engineers inspect software dependencies via CycloneDX SBOM without hitting commercial employee or revenue cliffs?<sup class="cite">[1]</sup><sup class="cite">[15]</sup><sup class="cite">[17]</sup>
+          <span class="audit-act"><b>Tomorrow's check:</b> Request a machine-readable SBOM, full server topology count, and licensing thresholds in writing.</span>
+        </div>
+      </div>
+      <div class="audit-item">
+        <div class="audit-num">03</div>
+        <div class="audit-body">
+          <strong>Test WAN Loss &amp; Perimeter Exposure Under Storm Conditions:</strong> Do substations remain recoverable if external cloud links drop during an outage or DMZ appliances enter urgent patching?<sup class="cite">[5]</sup><sup class="cite">[6]</sup><sup class="cite">[11]</sup>
+          <span class="audit-act"><b>Tomorrow's check:</b> Run a supervised break-glass OT access drill with corporate WAN disconnected to verify true local autonomy.</span>
+        </div>
+      </div>
+      <div class="audit-item">
+        <div class="audit-num">04</div>
+        <div class="audit-body">
+          <strong>Observe Live OT Session Termination Physics Firsthand:</strong> When a timer expires or an unsafe write occurs during Studio 5000 or relay programming, does your PAM drop the connection or freeze safely?<sup class="cite">[1]</sup><sup class="cite">[18]</sup>
+          <span class="audit-act"><b>Tomorrow's check:</b> Walk a live EWS or serial RTU session with controls engineering to inspect dual warnings and freeze-without-drop.</span>
+        </div>
+      </div>
+      <div class="audit-item">
+        <div class="audit-num">05</div>
+        <div class="audit-body">
+          <strong>Evaluate Obfuscation &amp; Autonomous Agent Controls Beyond Passwords:</strong> If running DIY OpenSSH/Guacamole, DevOps tools, or legacy vaults, what stops concealed shell commands or unscoped API agents?<sup class="cite">[1]</sup><sup class="cite">[15]</sup><sup class="cite">[18]</sup>
+          <span class="audit-act"><b>Tomorrow's check:</b> Replay one obfuscated command test and verify sub-second detection, SQL write-blocking, and Merkle chain output.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="warm">
+      <h4>Summary of Best-Fit Environments Across All Five Architectures</h4>
+      <p>
+        <strong>CyberArk PAM and Delinea Secret Server</strong> remain sound investments inside Fortune 500 corporate IT estates
+        needing SAP/Oracle/mainframe connectors and Windows endpoint discovery.<sup class="cite">[4]</sup><sup class="cite">[8]</sup> <strong>Teleport Enterprise</strong> excels for
+        cloud-native engineering teams standardizing Kubernetes and short-lived database certificates.<sup class="cite">[18]</sup> <strong>Claroty xDome SRA</strong>
+        serves industrial plants deeply integrated into Claroty's cloud OT asset platform.<sup class="cite">[11]</sup> <strong>DIY OpenSSH/Guacamole</strong>
+        fits small Linux labs without regulatory OT liability.<sup class="cite">[18]</sup> For air-gapped utilities, water districts, and sovereign OT
+        plants, <strong>Eigenia Airlock</strong> combines the lowest operational overhead (<code>2.6x</code>) with native soft-exits and SBOM proof.<sup class="cite">[1]</sup>
+      </p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 8 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- PAGE 9: TRANSITION PLAYBOOK, METHODOLOGY & PRIMARY REFERENCES [1]-[18] -->
+  <section class="page">
+    <header>
+      <span class="wm">JIM MCKENNEY</span>
+    </header>
+
+    <p class="eye">SECTION 9 &middot; TRANSITION PLAYBOOK, METHODOLOGY &amp; CITATIONS</p>
+    <h2>9. Build for Physical Truth. Match PAM Architecture to Reality.</h2>
+
+    <div class="cta-band">
+      <div>
+        <p class="cta-eyebrow">CALL TO ACTION &middot; FIRST-PRINCIPLES ARCHITECTURE</p>
+        <h4>Retire Rented Complexity. Build Around Irreducible Primitives.</h4>
+        <p>
+          Legacy PAM pricing was built on multi-server deployment friction and artificial scarcity. As transparent,
+          single-tenant architectures and automated compliance checks replace opaque middleware estates, security and
+          engineering leaders have an immediate opening to bring costs back toward physical reality while making critical
+          operations demonstrably safer at two in the morning.<sup class="cite">[1]</sup><sup class="cite">[2]</sup><sup class="cite">[16]</sup>
+        </p>
+      </div>
+      <div class="cta-card">
+        <div class="cta-card-lbl">FIRST-PRINCIPLES TRANSITION PLAYBOOK</div>
+        <ul class="cta-list">
+          <li>Audit five-year loaded TCO before every renewal</li>
+          <li>Match architecture to IT, K8s, Cloud OT, or Air-Gap fit</li>
+          <li>Mandate CycloneDX SBOMs &amp; 5-state OT soft-exits</li>
+          <li>Pilot single-tenant control on one live OT zone</li>
+        </ul>
+        <div class="cta-attr">Jim McKenney, MBA, BE, BA, GPEN, GSNA<br/>Critical Infrastructure &amp; OT Systems</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin:3px 0 5px">
+      <h4>Methodology &amp; Reproducibility Notes<sup class="cite">[1]</sup><sup class="cite">[2]</sup><sup class="cite">[16]</sup><sup class="cite">[18]</sup></h4>
+      <p>
+        All five-year TCO estimates model a 50-operator, 250-asset facility using a $150,000/yr loaded FTE rate, public
+        cloud/marketplace pricing tiers, and vendor-published system requirements. The Commodity Primitives Floor ($81,000 =
+        <code>1.0x</code>) sums two commodity Linux VMs ($6,000) and 0.10 FTE basic OS maintenance ($75,000) without SLA or
+        compliance packs. The Commercial Market Median ($635,000) equals the five-suite median across Delinea ($614.5k),
+        BeyondTrust ($618.0k), Teleport ($635.0k), Claroty ($687.5k), and CyberArk ($1,460.0k). Eigenia Airlock metrics reflect
+        direct inspection of repository commit <code>dcc0474</code> (Apache-2.0, 40,272 LOC). All Scenario A-D scores in Figure 7
+        compute deterministically from Table 5.
+      </p>
+    </div>
+
+    <div class="ref-hdr"><span>REFERENCES &amp; PRIMARY CITATIONS</span> [1]&ndash;[18]</div>
+    <div class="ref">
+      <p><span>[1]</span> McKenney, J. Empirical Codebase Audit of Eigenia Airlock (<code>One_PAM</code>, commit <code>dcc0474</code>): 40,272 LOC (18,925 backend Python LOC across 17 modules; 7 Alembic migrations), 5-state OT Soft-Exit Guard, OAuth 2.1 PKCE MCP proxy, and 2-node VRRP/PG18 HA (Nov 2026).</p>
+      <p><span>[2]</span> McKenney, J. <em>The Complexity Idiot Index: Why AI Is Repricing Software</em>, Critical Infrastructure &amp; Cyber-Physical Economics Whitepaper Series (Nov 2026).</p>
+      <p><span>[3]</span> Amazon Web Services Marketplace &amp; Procurement Benchmarks, <em>CyberArk Privilege Cloud Standard (25-User Annual Block: $44,712/yr USD; $1,788.48/user/yr SaaS entitlement only)</em>, 2025-2026.</p>
+      <p><span>[4]</span> CyberArk Software Ltd., <em>PAM Self-Hosted System Requirements</em>: Digital Vault (8-60+ cores, 32-256+ GB RAM, RAID-10), PVWA/IIS, CPM, and PSM Windows Server 2019/2022/2025 RDSH architecture guidelines.</p>
+      <p><span>[5]</span> BeyondTrust Corp., <em>Security Advisory BT24-10</em> (CVE-2024-12356, CWE-77): Unauthenticated OS command injection in Privileged Remote Access &amp; Remote Support &lt;= 24.3.1; cloud patch Dec 16, 2024 &amp; on-prem hotfixes.</p>
+      <p><span>[6]</span> NIST NVD &amp; CISA Known Exploited Vulnerabilities (KEV) Catalog, <em>CVE-2024-12356</em>: CVSS v3.1 Base Score 9.8 Critical (AV:N/AC:L/PR:N/UI:N); added Dec 19, 2024 under Binding Operational Directive 22-01.</p>
+      <p><span>[7]</span> BeyondTrust Documentation, <em>ATLAS Scaling Architecture &amp; B-Series / Virtual Appliance Sizing</em>: Primary &amp; Traffic Nodes, Tier-3 PS clustering, and SAN wildcard SSL certificate requirements.</p>
+      <p><span>[8]</span> Delinea Inc., <em>Secret Server On-Premises System Requirements</em>: Windows Server 2019-2025 GUI, IIS 10 (.NET 4.8+), paid SQL Server Std/Ent (Express disallowed in production), <code>SQL_Latin1_General_CP1_CI_AS</code>, <code>db_owner</code> DDL role.</p>
+      <p><span>[9]</span> NIST NVD &amp; Delinea Security Advisories, <em>CVE-2024-25652</em> (Secret Server 11.4 Custom Legacy Reports session access) &amp; <em>CVE-2024-12908</em> (<code>sslauncher://</code> protocol handler URI canonicalization RCE; fixed 11.7.31 / 6.0.3.27+).</p>
+      <p><span>[10]</span> Delinea Security Advisories &amp; CVE Records, <em>CVE-2025-12810</em> (On-Prem RPC password rotation check-in flaw on 11.8.1/11.9.6/11.9.25; fixed 11.9.47+) &amp; <em>CVE-2025-6943</em> (SQL report privilege flaw &lt;= 11.7.49; fixed 11.7.60+).</p>
+      <p><span>[11]</span> Claroty Ltd. &amp; AWS Case Architecture, <em>Claroty xDome Secure Access (SRA)</em>: AWS/Aurora cloud Access Manager, TLS v1.2+ user tunnel, local Site Edge gateway SSH2 RSA-4096 multiplexed transport, and Amazon Security Lake telemetry.</p>
+      <p><span>[12]</span> North American Electric Reliability Corporation (NERC), <em>CIP-003-9 (Security Management Controls)</em> &amp; <em>CIP-005-7 (Electronic Security Perimeter(s))</em> official reliability standards.</p>
+      <p><span>[13]</span> International Electrotechnical Commission (IEC), <em>IEC 62443-3-3: Industrial communication networks - Network and system security - Part 3-3: System security requirements and security levels</em>.</p>
+      <p><span>[14]</span> U.S. EPA &amp; Safe Drinking Water Act (SDWA §1433, enacted via America's Water Infrastructure Act of 2018 §2013), <em>Community Water System Risk and Resilience Assessments &amp; Emergency Response Plans</em>.</p>
+      <p><span>[15]</span> Technical &amp; Telemetry Standards Verified in Eigenia Airlock: OWASP CycloneDX v1.6 SBOM, OCSF v1.3, RFC 5424 TLS Syslog, RFC 6238 TOTP, and OAuth 2.1 PKCE (RFC 7636 S256).</p>
+      <p><span>[16]</span> Normalized Five-Year TCO Model (McKenney, Nov 2026): 50 operators, 250 assets, $150k/yr loaded FTE, Commodity Floor ($81k), and 5-suite Commercial Median ($635k).</p>
+      <p><span>[17]</span> Teleport (Gravitational Inc.), <em>Teleport Community Edition Licensing Terms (v16+)</em>: Free prebuilt binaries capped at &lt;100 employees AND &lt;$10M USD annual revenue; source governed under AGPLv3.</p>
+      <p><span>[18]</span> Teleport Enterprise Architecture &amp; OpenSSH/Guacamole Reference: MAU + TPR billing, Auth/Proxy gRPC CA certificates; Apache Guacamole (Apache-2.0 <code>guacd</code>) &amp; OpenSSH bastion engineering FTE benchmarks.</p>
+    </div>
+
+    <footer>
+      <div class="fr">
+        <span>Jim McKenney, MBA, BE, BA, GPEN, GSNA</span>
+        <span>Critical Infrastructure &amp; OT Systems &middot; Page 9 / 9</span>
+      </div>
+    </footer>
+  </section>
+
+</body>
+</html>

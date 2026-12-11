@@ -364,11 +364,10 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                   key={code}
                   type="button"
                   onClick={() => setLocale(code)}
-                  className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
-                    locale === code
+                  className={`rounded px-2 py-1 text-xs font-medium transition-colors ${locale === code
                       ? "bg-action text-white"
                       : "text-secondary hover:text-primary"
-                  }`}
+                    }`}
                 >
                   {LOCALE_LABELS[code]}
                 </button>

@@ -142,13 +142,12 @@ export function AirlockLiveGlassCard({
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <span
-                className={`inline-block size-2.5 rounded-full ${
-                  sessions.some((s) => s.frozen)
+                className={`inline-block size-2.5 rounded-full ${sessions.some((s) => s.frozen)
                     ? "bg-amber-400"
                     : sessions.length > 0
                       ? "bg-emerald-400 animate-pulse motion-reduce:animate-none"
                       : "bg-slate-400"
-                }`}
+                  }`}
               />
               Airlock Live Glass
             </CardTitle>
@@ -211,11 +210,10 @@ export function AirlockLiveGlassCard({
               ].map((step) => (
                 <div
                   key={step.label}
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
-                    step.done
+                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${step.done
                       ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
                       : "border-hairline bg-canvas/60 text-secondary"
-                  }`}
+                    }`}
                 >
                   <CheckCircle2 className="size-3.5 shrink-0" />
                   <span className="truncate font-medium">{step.label}</span>
@@ -306,11 +304,10 @@ export function AirlockLiveGlassCard({
               return (
                 <div
                   key={session.session_id}
-                  className={`flex flex-col justify-between gap-4 rounded-xl border p-5 transition-colors duration-300 ${
-                    isFrozen
+                  className={`flex flex-col justify-between gap-4 rounded-xl border p-5 transition-colors duration-300 ${isFrozen
                       ? "border-amber-500/70 bg-amber-500/5"
                       : "border-emerald-500/35 bg-subtle/80"
-                  }`}
+                    }`}
                 >
                   {/* Asset + Countdown Row */}
                   <div className="flex items-start justify-between gap-3">
@@ -344,13 +341,12 @@ export function AirlockLiveGlassCard({
 
                     <div className="flex flex-col items-end text-right">
                       <div
-                        className={`flex items-center gap-1.5 font-mono text-xl font-semibold tabular-nums ${
-                          isFrozen
+                        className={`flex items-center gap-1.5 font-mono text-xl font-semibold tabular-nums ${isFrozen
                             ? "text-amber-400"
                             : remSec <= 180
                               ? "text-amber-400"
                               : "text-primary"
-                        }`}
+                          }`}
                       >
                         <Clock className="size-4 text-muted" />
                         {formatCountdown(remSec)}

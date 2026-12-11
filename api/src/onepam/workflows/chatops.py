@@ -88,9 +88,7 @@ class ChatOpsDispatcher:
                                     "type": "TextBlock",
                                     "size": "Medium",
                                     "weight": "Bolder",
-                                    "text": (
-                                        f"Eigenia Airlock · Access Request ({request.asset_id})"
-                                    ),
+                                    "text": f"Eigenia Airlock · Access Request ({request.asset_id})",
                                 },
                                 {
                                     "type": "FactSet",
