@@ -9,15 +9,17 @@ import path from "node:path";
 
 const SCREENSHOTS_DIR = "/Users/jim/One_PAM/docs/sales-enablement/screenshots";
 const CHARTS_DIR = "/Users/jim/One_PAM/docs/sales-enablement/market-and-positioning/charts";
+const NANO_STILLS_DIR = "/Users/jim/One_PAM/docs/sales-enablement/videos/nano-banana-stills";
 
 /**
- * Load a PNG file from screenshots or charts directory as a base64 data URI.
+ * Load a PNG file from screenshots, charts, or Nano Banana stills directory as a base64 data URI.
  * Throws a descriptive error if the asset is missing.
  */
 export function loadAssetDataUri(filename) {
   const candidates = [
     path.join(SCREENSHOTS_DIR, filename),
     path.join(CHARTS_DIR, filename),
+    path.join(NANO_STILLS_DIR, filename),
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) {
@@ -221,6 +223,8 @@ function renderSceneBody(scene) {
  * Generates full 1920x1080 HTML for the Keynote visual canvas (scaled cleanly at 2x in Playwright).
  */
 export function buildSceneCanvasHtml(videoMeta, scene) {
+  const bgUri = scene.bgImage ? loadAssetDataUri(scene.bgImage) : null;
+  const scrimClass = scene.layout === "cta_finale" ? "scrim-finale" : "scrim-hero";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -250,9 +254,34 @@ export function buildSceneCanvasHtml(videoMeta, scene) {
       radial-gradient(800px 520px at 58% 18%, rgba(56, 189, 248, 0.10), transparent 60%),
       linear-gradient(160deg, #070b14 0%, #0b1120 55%, #070b14 100%);
   }
+  .cinema-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.44;
+    filter: saturate(1.08) contrast(1.04);
+    z-index: 0;
+    pointer-events: none;
+  }
+  .cinema-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .cinema-scrim.scrim-hero {
+    background:
+      linear-gradient(102deg, rgba(7, 11, 20, 0.92) 0%, rgba(7, 11, 20, 0.74) 48%, rgba(7, 11, 20, 0.52) 100%),
+      radial-gradient(960px 640px at 85% 20%, rgba(255, 79, 0, 0.12), transparent 65%);
+  }
+  .cinema-scrim.scrim-finale {
+    background: radial-gradient(ellipse at center, rgba(7, 11, 20, 0.72) 0%, rgba(7, 11, 20, 0.90) 82%);
+  }
   .grid-overlay {
     position: absolute;
     inset: 0;
+    z-index: 1;
     background-image:
       linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
@@ -591,6 +620,7 @@ export function buildSceneCanvasHtml(videoMeta, scene) {
 </head>
 <body>
   <div class="stage">
+    ${bgUri ? `<div class="cinema-bg" style="background-image: url('${bgUri}');"></div><div class="cinema-scrim ${scrimClass}"></div>` : ""}
     <div class="grid-overlay"></div>
     <div class="content">
       ${renderSceneBody(scene)}

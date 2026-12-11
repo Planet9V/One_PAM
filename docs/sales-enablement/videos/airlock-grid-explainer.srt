@@ -1,39 +1,39 @@
 1
-00:00:00,400 --> 00:00:07,234
+00:00:00,350 --> 00:00:07,184
 Electric cooperatives rely on remote relay engineers and battery integrators across dozens of substations.
 
 2
-00:00:07,234 --> 00:00:13,488
+00:00:07,184 --> 00:00:13,438
 Yet flat vendor VPNs fail NERC CIP audits, and blind disconnects risk bricking protective relays.
 
 3
-00:00:14,340 --> 00:00:20,408
+00:00:14,290 --> 00:00:20,358
 Eigenia Airlock Grid replaces inbound firewall rules with outbound-only substation tunnels.
 
 4
-00:00:20,408 --> 00:00:27,542
+00:00:20,358 --> 00:00:27,492
 Engineers reach protective relays, HMIs, and serial consoles cleanly without ever exposing a substation IP.
 
 5
-00:00:28,390 --> 00:00:31,624
+00:00:28,340 --> 00:00:31,574
 While vendors work, Live Glass watches every command.
 
 6
-00:00:31,624 --> 00:00:39,921
+00:00:31,574 --> 00:00:39,871
 If someone attempts a dangerous breaker trip or relay wipe, Soft-Freeze pauses the write cleanly so your operator stays in full control.
 
 7
-00:00:40,770 --> 00:00:51,617
+00:00:40,720 --> 00:00:51,567
 Every relay setting transfer is scanned for malware and cryptographically hashed before it touches substation hardware, producing signed NERC CIP and NIS2 audit binders in one click.
 
 8
-00:00:52,470 --> 00:01:03,863
+00:00:52,420 --> 00:01:03,813
 Generation and Transmission teams monitor up to fifty member co-ops from one read-only Fleet console—keeping keys isolated per co-op while escaping hundred-thousand-dollar IT PAM renewals.
 
 9
-00:01:04,710 --> 00:01:11,149
+00:01:04,660 --> 00:01:11,099
 Deploy as a signed offline bundle, container, or rugged edge node starting at eight hundred dollars a month.
 
 10
-00:01:11,149 --> 00:01:14,488
+00:01:11,099 --> 00:01:14,438
 Test Airlock Grid live today at demo dot eigenia dot nl.

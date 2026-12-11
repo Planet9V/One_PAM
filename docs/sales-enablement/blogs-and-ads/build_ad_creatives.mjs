@@ -7,14 +7,19 @@ const { chromium } = require("@playwright/test");
 
 const BASE_DIR = path.dirname(new URL(import.meta.url).pathname);
 const SCREENSHOTS_DIR = "/Users/jim/One_PAM/docs/sales-enablement/screenshots";
+const NANO_STILLS_DIR = "/Users/jim/One_PAM/docs/sales-enablement/videos/nano-banana-stills";
 const OUT_DIR = path.join(BASE_DIR, "creatives");
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 function loadDataUri(filename) {
-  const fullPath = path.join(SCREENSHOTS_DIR, filename);
-  if (!fs.existsSync(fullPath)) {
-    throw new Error(`Missing required screenshot: ${fullPath}`);
+  const candidates = [
+    path.join(SCREENSHOTS_DIR, filename),
+    path.join(NANO_STILLS_DIR, filename),
+  ];
+  const fullPath = candidates.find((p) => fs.existsSync(p));
+  if (!fullPath) {
+    throw new Error(`Missing required visual asset "${filename}". Checked: ${candidates.join(", ")}`);
   }
   const b64 = fs.readFileSync(fullPath).toString("base64");
   return `data:image/png;base64,${b64}`;
@@ -49,6 +54,7 @@ const CAMPAIGNS = [
     ],
     cta: "Try Live Glass · demo.eigenia.nl",
     domain: "airlock.eigenia.nl",
+    heroBg: loadDataUri("airlock-core-hero.png"),
     linkedinShot: SHOTS.siteCore,
     linkedinBezelLabel: "airlock.eigenia.nl/solutions · Sovereign Control",
     linkedinObjPos: "center top",
@@ -72,6 +78,7 @@ const CAMPAIGNS = [
     ],
     cta: "Launch Grid Demo · grid.eigenia.nl",
     domain: "grid.eigenia.nl",
+    heroBg: loadDataUri("airlock-grid-hero.png"),
     linkedinShot: SHOTS.siteGrid,
     linkedinBezelLabel: "grid.eigenia.nl · Electric Co-Ops & G&Ts",
     linkedinObjPos: "center top",
@@ -95,6 +102,7 @@ const CAMPAIGNS = [
     ],
     cta: "See Factory Airlock · factory.eigenia.nl",
     domain: "factory.eigenia.nl",
+    heroBg: loadDataUri("airlock-factory-hero.png"),
     linkedinShot: SHOTS.siteFactory,
     linkedinBezelLabel: "factory.eigenia.nl · Purdue L0–L4 Defense",
     linkedinObjPos: "center top",
@@ -118,6 +126,7 @@ const CAMPAIGNS = [
     ],
     cta: "Test Clearwell Demo · water.eigenia.nl",
     domain: "water.eigenia.nl",
+    heroBg: loadDataUri("airlock-water-hero.png"),
     linkedinShot: SHOTS.liveActive,
     linkedinBezelLabel: "Live Glass · Water Plant Clearwell Active",
     linkedinObjPos: "center top",
@@ -156,9 +165,26 @@ function buildLinkedinHtml(c) {
       radial-gradient(520px 380px at 14% 92%, rgba(16, 185, 129, 0.08), transparent 65%),
       linear-gradient(135deg, #0B0F19 0%, #0F172A 100%);
   }
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    background: url('${c.heroBg}') center / cover no-repeat;
+    opacity: 0.34;
+    filter: saturate(1.06) contrast(1.04);
+    z-index: 0;
+    pointer-events: none;
+  }
+  .hero-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, rgba(11, 15, 25, 0.92) 0%, rgba(11, 15, 25, 0.78) 50%, rgba(11, 15, 25, 0.58) 100%);
+    z-index: 1;
+    pointer-events: none;
+  }
   .grid-overlay {
     position: absolute;
     inset: 0;
+    z-index: 1;
     background-image:
       linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
       linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
@@ -358,6 +384,8 @@ function buildLinkedinHtml(c) {
 </head>
 <body>
   <div class="canvas">
+    <div class="hero-bg"></div>
+    <div class="hero-scrim"></div>
     <div class="grid-overlay"></div>
     <div class="left">
       <div>
@@ -430,9 +458,26 @@ function buildSquareHtml(c) {
       radial-gradient(540px 420px at 16% 18%, rgba(16, 185, 129, 0.08), transparent 64%),
       linear-gradient(160deg, #0B0F19 0%, #0F172A 100%);
   }
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    background: url('${c.heroBg}') center / cover no-repeat;
+    opacity: 0.34;
+    filter: saturate(1.06) contrast(1.04);
+    z-index: 0;
+    pointer-events: none;
+  }
+  .hero-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(11, 15, 25, 0.90) 0%, rgba(11, 15, 25, 0.74) 52%, rgba(11, 15, 25, 0.86) 100%);
+    z-index: 1;
+    pointer-events: none;
+  }
   .grid-overlay {
     position: absolute;
     inset: 0;
+    z-index: 1;
     background-image:
       linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
       linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
@@ -623,6 +668,8 @@ function buildSquareHtml(c) {
 </head>
 <body>
   <div class="canvas">
+    <div class="hero-bg"></div>
+    <div class="hero-scrim"></div>
     <div class="grid-overlay"></div>
     <div class="top">
       <div class="hdr-row">
