@@ -46,10 +46,10 @@ const CAMPAIGNS = [
     badge: "POST-$25B CYBERARK ELA ESCAPE",
     headline: "Escape the $1.46M Legacy PAM Tax.",
     subhead:
-      "Free Apache-2.0 software ($0 license). Focused Utilities, Manufacturing, Transit & Water packs—zero bloat.",
+      "100% free MPL-2.0 OT access & operations apps—SBOMs, AI dependency updates, plus Eigenia OneWay 24/7 diode.",
     stats: [
-      { label: "SOFTWARE", value: "Free Apache-2.0" },
-      { label: "CO-OP SETUP", value: "From ~$10K" },
+      { label: "SOFTWARE", value: "Free MPL-2.0" },
+      { label: "OT SETUP", value: "~$6K–$12K" },
       { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "Try Live Glass · demo.eigenia.nl",
@@ -70,10 +70,10 @@ const CAMPAIGNS = [
     badge: "NERC CIP-003 / 005 / 010 / 015",
     headline: "Zero-Standing Substation Access. Zero Bricked Relays.",
     subhead:
-      "Focused Utilities pack shrinks substation attack surface. Outbound tunnels, 4-eyes, and Soft-Freeze.",
+      "Focused Utilities pack shrinks OT & ops attack surface. Bundle Airlock + Eigenia OneWay for 24/7 telemetry.",
     stats: [
-      { label: "SOFTWARE", value: "Free Apache-2.0" },
-      { label: "INBOUND PORTS", value: "0 Open" },
+      { label: "SOFTWARE", value: "Free MPL-2.0" },
+      { label: "20 STAFF · 10 VND", value: "Install ~$10K" },
       { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "Launch Grid Demo · grid.eigenia.nl",
@@ -94,10 +94,10 @@ const CAMPAIGNS = [
     badge: "IEC 62443 · NIS2 · ZERO VPN",
     headline: "Kill Flat Vendor VPNs. Guard Every Line PLC.",
     subhead:
-      "Focused Manufacturing pack—zero IT bloat. Give machine builders one browser machine & inline malware scan.",
+      "Focused Manufacturing pack for OT & plant operations apps. Bundle Airlock + OneWay diode without open VPNs.",
     stats: [
-      { label: "SOFTWARE", value: "Free Apache-2.0" },
-      { label: "VENDOR VIEW", value: "1 Machine Only" },
+      { label: "SOFTWARE", value: "Free MPL-2.0" },
+      { label: "30 STAFF · 10 VND", value: "Install ~$12K" },
       { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "See Factory Airlock · factory.eigenia.nl",
@@ -118,10 +118,10 @@ const CAMPAIGNS = [
     badge: "AWIA §1433 · EPA CYB-4 READY",
     headline: "Clearwell & Lift-Station Safety on a Municipal Budget.",
     subhead:
-      "Focused Water pack keeps attack surface minimal. 4-eyes chemical dosing gates & cellular RTU Soft-Freeze.",
+      "Focused Water pack for OT & plant operations apps. Bundle Airlock + Eigenia OneWay for 24/7 monitoring.",
     stats: [
-      { label: "SOFTWARE", value: "Free Apache-2.0" },
-      { label: "DOSING GATE", value: "4-Eyes + Hold" },
+      { label: "SOFTWARE", value: "Free MPL-2.0" },
+      { label: "10 STAFF · 5 VND", value: "Install ~$6K" },
       { label: "SUPPORT", value: "From $800/mo" },
     ],
     cta: "Test Clearwell Demo · water.eigenia.nl",

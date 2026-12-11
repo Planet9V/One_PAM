@@ -61,11 +61,11 @@ _MUTATING_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
     dependencies=[Depends(require_permission("assets:read"))],
 )
 async def gateway_status(state: StateDep) -> dict[str, object]:
-    """Report native Apache-2.0 gateway capabilities and zero-GPLv3 KoKo retirement state."""
+    """Report native MPL-2.0 gateway capabilities and zero-GPLv3 KoKo retirement state."""
     ssh_gw = state.native_ssh_gateway
     return {
         "koko_retired": True,
-        "license_posture": "Apache-2.0",
+        "license_posture": "MPL-2.0",
         "active_sector_pack": state.active_pack.id if state.active_pack else "default_ci",
         "gateways": {
             "native_ssh_sftp": {

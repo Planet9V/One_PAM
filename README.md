@@ -1,10 +1,12 @@
 # Eigenia Airlock (`v2.6`)
 
-**AI-Guarded Privileged Access Management Built for Critical Infrastructure — Open-Core Apache-2.0**
+**AI-Guarded Privileged Access Management & Data Diode Architecture for Critical Infrastructure — 100% Open Source (`MPL-2.0`)**
 
 [Install to Jim's Home Lab](INSTALL_JIMS_HOME_LAB.md) · [Documentation Wiki & Training](wiki/Home.md) · [2-Page Technical Specification (PDF)](docs/product-sheet/Eigenia-Airlock-Product-Spec-Sheet.pdf) · [4-Page Sales Brochure (PDF)](docs/product-sheet/Eigenia-Airlock-Executive-One-Pager.pdf) · [Lab Evaluation Guide](docs/lab-evaluation/Airlock-Lab-Evaluation-Guide.md) · [Contributing](CONTRIBUTING.md)
 
-Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access across electric cooperatives, critical manufacturing plants, and water utilities. Deployed fully on-premise (including x86 workstations, Linux servers, Raspberry Pi 5 ARM64 HA pairs, Kubernetes Helm, or air-gapped bundles), it unifies multifactor identity, access-path isolation, Layer-7 OT & IT protocol brokering, visual approval workflows, built-in ticketing, and physical-safe AI guardrails inside a slim, Apache-2.0 control plane with zero GPLv3, AGPL, or SSPL dependencies.
+Eigenia Airlock secures contractor, engineer, and autonomous AI-agent access across electric cooperatives, critical manufacturing plants, transit corridors, and water utilities. Deployed fully on-premise or in dedicated single-tenant environments (Docker, `2 × Raspberry Pi 5` redundant rack HA, redundant x86 servers, your cloud tenant, or dedicated isolated cloud), it unifies multifactor identity, access-path isolation, Layer-7 OT & IT protocol brokering, visual approval workflows, built-in ticketing, and physical-safe AI guardrails inside a transparent **`MPL-2.0`** codebase with **zero hidden proprietary code**, full **CycloneDX 1.6 SBOMs**, and **proactive AI-assisted dependency updates**.
+
+Paired with **`Eigenia OneWay`** — our complementary unidirectional data diode for 24/7 outbound-only telemetry — operators get continuous 24/7 monitoring and Malcolm SOC visibility without leaving 24/7 inbound access paths open.
 
 ---
 
@@ -175,6 +177,6 @@ With `AIRLOCK_PRODUCTION_MODE=true`, the API refuses to start if `AIRLOCK_SEED_D
 
 ---
 
-## License
+## License & Attribution
 
-Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licensed under the **Mozilla Public License Version 2.0 (`MPL-2.0`)** — see [LICENSE](LICENSE), [NOTICE](NOTICE), [TRADEMARKS.md](TRADEMARKS.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Zero hidden proprietary code.

@@ -48,7 +48,7 @@ export function SolutionsHubView() {
                 Eigenia Airlock v2.6 — Sovereign OT &amp; IT Privileged Access
               </h1>
               <p className="text-xs text-muted">
-                Apache-2.0 Zero Standing Creds · Right-Click AI Provisioning · Zero ELA Rent
+                MPL-2.0 Zero Standing Creds · Right-Click AI Provisioning · Zero ELA Rent
               </p>
             </div>
           </div>

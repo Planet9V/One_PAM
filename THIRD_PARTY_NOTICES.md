@@ -1,6 +1,6 @@
 # Third-Party Open-Source Licenses & Attribution (`Eigenia Airlock / One_PAM`)
 
-Eigenia Airlock (`onepam-api`, `eigenia-airlock-web`) is licensed under the **Apache License 2.0** (`LICENSE`).
+Eigenia Airlock (`onepam-api`, `eigenia-airlock-web`) and **Eigenia OneWay** are licensed under the **Mozilla Public License Version 2.0 (`MPL-2.0`)** (`LICENSE`, `NOTICE`).
 This document records all runtime container images and core application dependencies for supply-chain transparency.
 
 ## Runtime Infrastructure Containers (`docker/docker-compose.yml`)

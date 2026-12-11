@@ -64,7 +64,7 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
         <p className="text-xs text-secondary">
           Palo Alto Networks closed its $25B acquisition of CyberArk in February 2026. Megacaps buy
           to push multi-product ELAs, forced cloud lock-in, and 7–12% annual uplifts. Model your
-          exact 5-year savings against transparent Apache-2.0 sovereignty below.
+          exact 5-year savings against transparent MPL-2.0 sovereignty below.
         </p>
       </CardHeader>
 
@@ -209,7 +209,7 @@ export function PamEscapeCalculator({ onAttachToPilot }: PamEscapeCalculatorProp
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-xs">
             <div className="flex items-center gap-2 text-muted">
               <LockOpen className="size-3.5 text-dutchOrange" />
-              <span>Full Apache-2.0 code · CycloneDX SBOM · Zero forced SaaS lock-in</span>
+              <span>Full MPL-2.0 code · CycloneDX SBOM · Proactive AI dependency updates</span>
             </div>
             {onAttachToPilot && (
               <Button type="button" size="sm" onClick={handleAttach}>

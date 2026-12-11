@@ -74,7 +74,7 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "Right-click any substation HMI/RTAC on the Access Map to provision & prove "
                 "6 live gates in 90s."
             ),
-            "100% Apache-2.0 zero-copyleft core, SEL RTAC serial bridge & offline air-gap bundles.",
+            "100% MPL-2.0 transparent open-source core, SEL RTAC serial bridge & offline air-gap bundles.",
         ],
         "tam_summary": SolutionTamSamSom(
             tam_usd="$62.4M ARR",

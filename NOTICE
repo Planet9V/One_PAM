@@ -1,0 +1,22 @@
+Eigenia Airlock & Eigenia OneWay
+Copyright (c) 2026 Eigenia B.V. (https://eigenia.nl)
+
+This product includes software developed by Eigenia B.V. as part of the
+Eigenia Airlock privileged access control plane and Eigenia OneWay
+unidirectional telemetry diode platform.
+
+Licensed under the Mozilla Public License Version 2.0 (MPL-2.0). See LICENSE.
+
+Mandatory Attribution & Source Transparency Notice:
+- Under MPL-2.0 Sections 3.1–3.4, every Covered Software file distributed in
+  Source or Executable Form must retain this NOTICE and original copyright
+  attribution, and any modifications to Covered Software files must be made
+  available in Source Code Form under MPL-2.0.
+- Full third-party component disclosures and CycloneDX 1.6 SBOMs are documented
+  in THIRD_PARTY_NOTICES.md and generated via
+  `scripts/generate_sbom_and_check_licenses.py`.
+
+Trademarks:
+- "Eigenia", "Eigenia Airlock", "Eigenia OneWay", and "Airlock Live Glass"
+  are trademarks of Eigenia B.V. See TRADEMARKS.md for permitted and prohibited
+  uses.

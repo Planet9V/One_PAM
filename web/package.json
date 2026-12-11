@@ -1,6 +1,7 @@
 {
   "name": "eigenia-airlock-web",
   "version": "2.5.0",
+  "license": "MPL-2.0",
   "private": true,
   "engines": {
     "node": ">=22"

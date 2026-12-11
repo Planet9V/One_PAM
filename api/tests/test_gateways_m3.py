@@ -176,7 +176,7 @@ def test_gateways_status_and_serial_ws_routes() -> None:
         assert st.status_code == 200
         body = st.json()
         assert body["koko_retired"] is True
-        assert body["license_posture"] == "Apache-2.0"
+        assert body["license_posture"] == "MPL-2.0"
         assert body["active_sector_pack"] == "electric_coop"
 
         with client.websocket_connect("/ws/serial/ser-1?zone=ot-substation") as ws:

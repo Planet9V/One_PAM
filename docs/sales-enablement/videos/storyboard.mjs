@@ -112,7 +112,7 @@ function renderSceneBody(scene) {
             <div class="metrics-row">${metricsHtml}</div>
           </div>
           <div class="hero-right">
-            ${renderGlassFrame(heroImg, scene.imageLabel || "eigenia.nl", scene.imageBadge || "APACHE-2.0", scene.badgeTone || "orange", "610px")}
+            ${renderGlassFrame(heroImg, scene.imageLabel || "eigenia.nl", scene.imageBadge || "MPL-2.0", scene.badgeTone || "orange", "610px")}
           </div>
         </div>
       `;
@@ -134,7 +134,7 @@ function renderSceneBody(scene) {
               <ul>${oldItems}</ul>
             </div>
             <div class="glass-card good">
-              <div class="card-kicker good">${esc(scene.newTitle || "EIGENIA AIRLOCK (APACHE-2.0)")}</div>
+              <div class="card-kicker good">${esc(scene.newTitle || "EIGENIA AIRLOCK (MPL-2.0)")}</div>
               <ul>${newItems}</ul>
             </div>
           </div>
@@ -254,9 +254,9 @@ function renderSceneBody(scene) {
           <h1 class="finale-title">${scene.headlineHtml}</h1>
           <p class="finale-sub">${esc(scene.subhead)}</p>
           <div class="finale-price-box">
-            <div class="oss-kicker">${esc(scene.ossTag || "FREE APACHE-2.0 OPEN-SOURCE SOFTWARE · ZERO SEAT OR SOFTWARE FEES")}</div>
+            <div class="oss-kicker">${esc(scene.ossTag || "100% FREE MPL-2.0 OPEN SOURCE · ZERO HIDDEN CODE · CYCLONEDX SBOM")}</div>
             <div class="price-main">${esc(scene.priceMain || "Install & Config from ~$10,000  ·  Support from $800 / mo")}</div>
-            <div class="price-sub">${esc(scene.priceSub || "Example: 20-employee, 10-vendor co-op · Focused Utilities, Manufacturing, Transit & Water packs")}</div>
+            <div class="price-sub">${esc(scene.priceSub || "Airlock + OneWay Data Diode Bundle · Utilities, Manufacturing, Transit & Water packs")}</div>
           </div>
           <div class="deploy-row">${pillars}</div>
           <div class="cta-row">

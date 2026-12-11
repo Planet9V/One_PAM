@@ -188,7 +188,7 @@ export function SolutionMicrositeView({
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="accent">Eigenia Airlock v2.6</Badge>
                       <Badge variant="info">{verticalCopy.complianceBadge}</Badge>
-                      <Badge variant="success">Apache-2.0 Zero ELA Lock-In</Badge>
+                      <Badge variant="success">MPL-2.0 Zero ELA Lock-In</Badge>
                     </div>
                     <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
                       {detail.tagline}

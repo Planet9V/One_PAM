@@ -165,7 +165,7 @@ export function AirlockCommercialFooter() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-4 text-dutchOrange" />
           <span className="font-semibold text-primary">Eigenia B.V. — Eigenia Airlock v2.6</span>
-          <span>· Apache-2.0 Sovereign OT/IT Privileged Access Control</span>
+          <span>· MPL-2.0 Sovereign OT/IT Privileged Access Control</span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <Link href="/solutions/electric-coop" className="hover:text-primary">
@@ -191,7 +191,7 @@ export function AirlockCommercialFooter() {
             rel="noreferrer"
             className="hover:text-primary"
           >
-            GitHub (Apache-2.0)
+            GitHub (MPL-2.0)
           </a>
           <a href="mailto:security@eigenia.nl" className="hover:text-primary">
             security@eigenia.nl
