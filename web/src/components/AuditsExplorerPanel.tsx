@@ -28,14 +28,19 @@ import {
   exportComplianceBundle,
   storageFileDownloadUrl,
 } from "@/lib/api";
+import {
+  formatAuditEventHuman,
+  formatHumanTimestamp,
+  friendlySiteName,
+} from "@/lib/workflowStudio";
 
-const FRAMEWORKS: ComplianceFramework[] = [
-  "NIS2",
-  "ISO27001",
-  "SOC2",
-  "NERC_CIP",
-  "IEC62443",
-  "AWIA_EPA",
+const FRAMEWORK_OPTIONS: Array<{ id: ComplianceFramework; label: string }> = [
+  { id: "NIS2", label: "NIS2 (EU Critical Infrastructure)" },
+  { id: "NERC_CIP", label: "NERC CIP (Bulk Electric)" },
+  { id: "IEC62443", label: "IEC 62443 (Industrial OT)" },
+  { id: "AWIA_EPA", label: "AWIA / EPA (Water Systems)" },
+  { id: "ISO27001", label: "ISO 27001" },
+  { id: "SOC2", label: "SOC 2 Type II" },
 ];
 
 export function AuditsExplorerPanel() {
@@ -96,12 +101,13 @@ export function AuditsExplorerPanel() {
   return (
     <AirlockPanel
       icon={<ShieldCheck className="size-4 text-dutchOrange" />}
-      title="Audit Chain Explorer, Compliance Exports & Encrypted Artifacts"
-      description="Inspect HMAC/SHA-256 hash-chained audit events, export signed NIS2/NERC CIP/IEC 62443 bundles, and download verified session recordings."
+      title="Evidence Binder"
+      description="Tamper-proof record of every contractor session, approval, and pause — export regulator-ready proof in one click."
       badges={
         chainStatus ? (
           <Badge variant={chainStatus.valid ? "success" : "danger"}>
-            {chainStatus.valid ? "Chain Valid" : "Chain Tampered"} · {chainStatus.total_events} events
+            {chainStatus.valid ? "Evidence Integrity Verified" : "Chain Mismatch"} ·{" "}
+            {chainStatus.total_events} records
           </Badge>
         ) : undefined
       }
@@ -109,12 +115,12 @@ export function AuditsExplorerPanel() {
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Signed Compliance Evidence Export</CardTitle>
+            <CardTitle className="text-sm">Signed Compliance Package</CardTitle>
           </CardHeader>
           <CardContent className="gap-4">
             <div className="flex flex-wrap items-end gap-3">
-              <Field className="w-56">
-                <FieldLabel>Compliance Framework</FieldLabel>
+              <Field className="w-64">
+                <FieldLabel>Compliance Standard</FieldLabel>
                 <Select
                   value={framework}
                   onValueChange={(v) => setFramework(v as ComplianceFramework)}
@@ -123,9 +129,9 @@ export function AuditsExplorerPanel() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {FRAMEWORKS.map((fw) => (
-                      <SelectItem key={fw} value={fw}>
-                        {fw}
+                    {FRAMEWORK_OPTIONS.map((fw) => (
+                      <SelectItem key={fw.id} value={fw.id}>
+                        {fw.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -138,12 +144,12 @@ export function AuditsExplorerPanel() {
                 disabled={exportLoading}
                 onClick={() => void handlePreviewBundle()}
               >
-                Preview Signed Bundle
+                Preview Package
               </Button>
               <Button asChild type="button" size="sm">
                 <a href={downloadAuditExportUrl(framework, "json")} download>
                   <Download className="size-3.5" data-icon="inline-start" />
-                  Download Signed JSON
+                  Export Evidence Package
                 </a>
               </Button>
             </div>
@@ -152,7 +158,7 @@ export function AuditsExplorerPanel() {
               <div className="flex flex-wrap items-center gap-2 rounded border border-hairline bg-subtle p-3 text-xs">
                 <CheckCircle2 className="size-4 text-success" />
                 <span className="text-secondary">
-                  Audit chain verified · Latest seal:{" "}
+                  Cryptographic chain intact · Latest seal:{" "}
                   <span className="font-mono text-primary">
                     {chainStatus.head_hash.slice(0, 16)}…
                   </span>
@@ -177,13 +183,13 @@ export function AuditsExplorerPanel() {
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">
-              Hash-Chained Audit Ledger ({filteredEvents.length})
+              Activity Evidence Timeline ({filteredEvents.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="gap-4">
             <div className="grid gap-3 md:grid-cols-3">
               <Input
-                placeholder="Filter by actor, action, zone, target, or hash..."
+                placeholder="Search by person, event, facility, or reference..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 className="md:col-span-2"
@@ -207,27 +213,31 @@ export function AuditsExplorerPanel() {
               isLoading={eventsQuery.isLoading}
               error={eventsQuery.error}
               isEmpty={filteredEvents.length === 0}
-              emptyLabel="No matching audit events recorded."
+              emptyLabel="No matching evidence records found."
               onRetry={() => eventsQuery.refetch()}
             >
               <div className="flex flex-col gap-2">
                 {filteredEvents.slice(0, 50).map((ev) => {
                   const isOpen = expandedId === ev.id;
+                  const human = formatAuditEventHuman(ev.action);
                   return (
                     <div
                       key={ev.id}
-                      className="flex flex-col gap-2 rounded border border-hairline bg-subtle p-3 text-xs"
+                      className="flex flex-col gap-2 rounded-lg border border-hairline bg-subtle p-3.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="accent">{ev.event_category}</Badge>
-                          <span className="font-mono font-semibold text-primary">{ev.action}</span>
-                          <span className="text-muted">
-                            actor={ev.actor} · target={ev.target} · zone={ev.zone}
-                          </span>
+                          <Badge variant={human.tone}>{human.label}</Badge>
+                          <span className="font-medium text-primary">{ev.actor}</span>
+                          {ev.target && (
+                            <span className="text-secondary">on {ev.target}</span>
+                          )}
+                          <Badge variant="info">{friendlySiteName(ev.zone)}</Badge>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] text-muted">{ev.occurred_at}</span>
+                          <span className="text-[11px] text-muted">
+                            {formatHumanTimestamp(ev.occurred_at)}
+                          </span>
                           <Button
                             type="button"
                             size="sm"
@@ -239,17 +249,21 @@ export function AuditsExplorerPanel() {
                             ) : (
                               <ChevronRight className="size-3.5" />
                             )}
-                            Payload
+                            Proof &amp; Payload
                           </Button>
                         </div>
                       </div>
-                      <span className="truncate font-mono text-[10px] text-muted">
-                        prev={ev.prev_hash.slice(0, 14)} → hash={ev.event_hash}
-                      </span>
                       {isOpen && (
-                        <pre className="overflow-auto rounded border border-hairline bg-surface p-2 font-mono text-[11px] text-secondary">
-                          {JSON.stringify(ev.payload, null, 2)}
-                        </pre>
+                        <div className="space-y-2 rounded border border-hairline bg-surface p-2.5">
+                          <div className="flex flex-wrap gap-3 font-mono text-[10px] text-muted">
+                            <span>event={ev.action}</span>
+                            <span>prev={ev.prev_hash.slice(0, 14)}…</span>
+                            <span>hash={ev.event_hash.slice(0, 24)}…</span>
+                          </div>
+                          <pre className="overflow-auto font-mono text-[11px] text-secondary">
+                            {JSON.stringify(ev.payload, null, 2)}
+                          </pre>
+                        </div>
                       )}
                     </div>
                   );

@@ -570,3 +570,118 @@ export function friendlySiteName(zoneOrPath: string): string {
   if (z.includes("eu") || z.includes("prod") || z.includes("corp")) return "Enterprise Systems";
   return zoneOrPath || "Protected Site";
 }
+
+const AUDIT_ACTION_LABELS: Record<
+  string,
+  { label: string; tone: "success" | "warning" | "danger" | "info" }
+> = {
+  LIVE_GLASS_SOFT_FREEZE: {
+    label: "Session Paused Safely (Outputs Held)",
+    tone: "warning",
+  },
+  LIVE_GLASS_EXTEND_WINDOW: {
+    label: "Access Window Extended (+15 Min)",
+    tone: "info",
+  },
+  LIVE_GLASS_DEMO_STARTED: {
+    label: "Live Vendor Session Opened",
+    tone: "info",
+  },
+  UNLOCK_SESSION: {
+    label: "Session Resumed After Approval",
+    tone: "success",
+  },
+  EMERGENCY_STOP: {
+    label: "Emergency Stop Executed",
+    tone: "danger",
+  },
+  PAUSE_SOFT_EXIT: {
+    label: "Safe-Exit Grace Countdown Extended",
+    tone: "warning",
+  },
+  JIT_REQUESTED: {
+    label: "Temporary Access Requested",
+    tone: "info",
+  },
+  JIT_APPROVED: {
+    label: "Access Request Approved",
+    tone: "success",
+  },
+  JIT_DENIED: {
+    label: "Access Request Declined",
+    tone: "warning",
+  },
+  JIT_REVOKED: {
+    label: "Access Pass Revoked Early",
+    tone: "danger",
+  },
+  TICKET_CREATED: {
+    label: "Work Order Opened",
+    tone: "info",
+  },
+  TICKET_CLOSED: {
+    label: "Work Order Closed & Linked",
+    tone: "success",
+  },
+  LOGIN_SUCCESS: {
+    label: "Operator Signed In",
+    tone: "success",
+  },
+  LOGIN_FAILED: {
+    label: "Sign-In Attempt Rejected",
+    tone: "warning",
+  },
+  WORKFLOW_SAVED: {
+    label: "Approval Rule Saved",
+    tone: "info",
+  },
+  ASSET_CREATED: {
+    label: "Protected Machine Registered",
+    tone: "info",
+  },
+  GUEST_SHARE_ISSUED: {
+    label: "Single-Use Vendor Invite Issued",
+    tone: "info",
+  },
+};
+
+/**
+ * Translate raw backend audit action codes into plain-English Evidence Binder headlines.
+ */
+export function formatAuditEventHuman(action: string): {
+  label: string;
+  tone: "success" | "warning" | "danger" | "info";
+} {
+  const key = (action || "").trim().toUpperCase();
+  if (key in AUDIT_ACTION_LABELS) {
+    return AUDIT_ACTION_LABELS[key];
+  }
+  const readable = (action || "Platform Event")
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const tone =
+    key.includes("FAIL") || key.includes("DENY") || key.includes("BLOCK") || key.includes("KILL")
+      ? "danger"
+      : key.includes("FREEZE") || key.includes("PAUSE") || key.includes("WARN")
+        ? "warning"
+        : key.includes("APPROV") || key.includes("UNLOCK") || key.includes("SUCCESS")
+          ? "success"
+          : "info";
+  return { label: readable, tone };
+}
+
+/**
+ * Format an ISO-8601 timestamp into a crisp human-readable local date/time string.
+ */
+export function formatHumanTimestamp(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  return new Date(ms).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}

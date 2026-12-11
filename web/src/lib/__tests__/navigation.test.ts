@@ -34,21 +34,19 @@ describe("Role-aware primary navigation and jargon guardrails", () => {
     ]);
   });
 
-  it("shows SystemAdmin all 7 consolidated hubs", () => {
+  it("shows SystemAdmin all 5 consolidated rooms", () => {
     const admin = makePrincipal("SystemAdmin");
     const visibleItems = PRIMARY_NAV_GROUPS.flatMap((group) =>
       group.items.filter((item) => isPrimaryNavAllowed(item, admin, true))
     );
 
-    expect(visibleItems).toHaveLength(7);
+    expect(visibleItems).toHaveLength(5);
     expect(visibleItems.map((i) => i.id)).toEqual([
       "overview",
       "workspace",
       "requests",
-      "sessions",
       "workflows",
-      "admin-assets",
-      "admin-users",
+      "sessions",
     ]);
   });
 
@@ -58,21 +56,19 @@ describe("Role-aware primary navigation and jargon guardrails", () => {
     expect(isSectionAllowed("sandbox", admin, true)).toBe(false);
     expect(isSectionAllowed("sandbox", admin, false)).toBe(true);
 
-    const prodTabs = getSectionTabs("sessions", admin, true);
-    const devTabs = getSectionTabs("sessions", admin, false);
+    const prodTabs = getSectionTabs("workflows", admin, true);
+    const devTabs = getSectionTabs("workflows", admin, false);
     expect(prodTabs.some((tab) => tab.id === "sandbox")).toBe(false);
     expect(devTabs.some((tab) => tab.id === "sandbox")).toBe(true);
   });
 
-  it("returns valid sub-tabs for every consolidated multi-view hub", () => {
+  it("returns valid sub-tabs for every consolidated multi-view room", () => {
     const admin = makePrincipal("SystemAdmin");
     const sections = [
       "workspace",
       "requests",
-      "sessions",
       "workflows",
-      "admin-assets",
-      "admin-users",
+      "sessions",
     ] as const;
 
     for (const section of sections) {

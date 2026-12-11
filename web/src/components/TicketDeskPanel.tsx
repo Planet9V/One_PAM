@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ClipboardCheck, Plus, Search, Ticket, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, MonitorPlay, Plus, Search, Ticket, XCircle } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -26,6 +26,7 @@ import {
   useTicketsQuery,
 } from "@/hooks/useAirlockQueries";
 import { TicketRecord } from "@/lib/api";
+import { friendlySiteName } from "@/lib/workflowStudio";
 
 function ticketStatusVariant(status: string): "success" | "warning" | "danger" | "info" | "default" {
   switch (status.toLowerCase()) {
@@ -68,7 +69,14 @@ export function TicketDeskPanel() {
   const [closeComment, setCloseComment] = useState("");
 
   const requesterName = principal?.username || "operator";
-  const selectedAsset = assets.find((a) => a.id === assetId);
+  const effectiveAssetId =
+    assets.some((a) => a.id === assetId) ? assetId : (assets[0]?.id ?? assetId);
+  const selectedAsset = assets.find((a) => a.id === effectiveAssetId);
+  const assetNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of assets) map.set(a.id, a.name);
+    return map;
+  }, [assets]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,7 +90,7 @@ export function TicketDeskPanel() {
       const created = await createTicket.mutateAsync({
         title: title.trim(),
         requester: requesterName,
-        asset_id: assetId,
+        asset_id: effectiveAssetId,
         zone: selectedAsset?.zone || "ot-scada",
         priority,
         reason: reason.trim() || "OT maintenance work order",
@@ -172,15 +180,15 @@ export function TicketDeskPanel() {
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>Target System</FieldLabel>
-                  <Select value={assetId} onValueChange={setAssetId}>
+                  <FieldLabel>Target Machine</FieldLabel>
+                  <Select value={effectiveAssetId} onValueChange={setAssetId}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {assets.map((a) => (
                         <SelectItem key={a.id} value={a.id}>
-                          {a.name} ({a.zone})
+                          {a.name} · {friendlySiteName(a.zone)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -231,7 +239,7 @@ export function TicketDeskPanel() {
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by Ticket #, requester, system, or zone..."
+              placeholder="Filter by Ticket #, requester, machine, or site..."
               className="pl-8"
             />
           </div>
@@ -288,14 +296,26 @@ export function TicketDeskPanel() {
                       )}
                     </div>
                     <span className="text-[11px] text-muted">
-                      Requested by {rec.requester} · System: {rec.asset_id || "General"} · Zone:{" "}
-                      {rec.zone}
+                      Requested by {rec.requester} · Machine:{" "}
+                      {rec.asset_id ? (assetNameMap.get(rec.asset_id) ?? rec.asset_id) : "General"} ·{" "}
+                      {friendlySiteName(rec.zone)}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {rec.status !== "closed" && (
                       <>
+                        {rec.asset_id && (
+                          <Button asChild size="sm" variant="outline">
+                            <Link
+                              href={`/workspace?asset=${encodeURIComponent(rec.asset_id)}`}
+                              className="cursor-pointer"
+                            >
+                              <MonitorPlay className="size-3.5" data-icon="inline-start" />
+                              Open Machine
+                            </Link>
+                          </Button>
+                        )}
                         <Button asChild size="sm" variant="outline">
                           <Link href="/requests" className="cursor-pointer">
                             <ClipboardCheck className="size-3.5" data-icon="inline-start" />

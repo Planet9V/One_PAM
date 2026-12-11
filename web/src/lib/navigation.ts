@@ -172,53 +172,59 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/workspace",
         labelKey: "tabWorkspace",
         iconName: "connect",
-        matches: ["workspace", "gateways"],
-        requiredPermissions: ["sessions:connect", "assets:read"],
+        matches: [
+          "workspace",
+          "gateways",
+          "graph",
+          "admin-assets",
+          "admin-vault",
+          "admin-labs",
+          "packs",
+          "fleet",
+        ],
+        requiredPermissions: [
+          "sessions:connect",
+          "assets:read",
+          "assets:write",
+          "vault:read",
+          "graph:onboard",
+        ],
       },
       {
         id: "requests",
         href: "/requests",
         labelKey: "tabRequests",
         iconName: "requests",
-        matches: ["requests", "tickets", "approvals"],
+        matches: ["approvals", "requests", "tickets"],
         requiredPermissions: ["jit:request", "jit:decide", "tickets:read"],
-      },
-      {
-        id: "sessions",
-        href: "/sessions",
-        labelKey: "tabSessions",
-        iconName: "activity",
-        matches: ["sessions", "audits", "sentinel", "sandbox"],
-        requiredPermissions: ["sessions:read", "audits:read", "sentinel:read"],
       },
     ],
   },
   {
-    groupKey: "navGroupAdmin",
+    groupKey: "navGroupGovern",
     items: [
       {
         id: "workflows",
         href: "/workflows",
         labelKey: "tabWorkflows",
         iconName: "workflows",
-        matches: ["workflows", "policies", "graph", "onboarding"],
+        matches: ["workflows", "policies", "onboarding", "sentinel", "sandbox"],
         requiredPermissions: ["workflows:write", "assets:write", "jit:decide", "auth:manage"],
       },
       {
-        id: "admin-assets",
-        href: "/admin/assets",
-        labelKey: "tabAdminAssets",
-        iconName: "systems",
-        matches: ["admin-assets", "admin-vault", "admin-labs", "packs", "fleet"],
-        requiredPermissions: ["assets:write", "vault:read", "vault:write", "graph:onboard"],
-      },
-      {
-        id: "admin-users",
-        href: "/admin/users",
-        labelKey: "tabAdminUsers",
-        iconName: "people",
-        matches: ["admin-users", "admin-identity", "identity", "admin-leads"],
-        requiredPermissions: ["auth:manage"],
+        id: "sessions",
+        href: "/sessions",
+        labelKey: "tabSessions",
+        iconName: "activity",
+        matches: [
+          "sessions",
+          "audits",
+          "admin-users",
+          "admin-identity",
+          "identity",
+          "admin-leads",
+        ],
+        requiredPermissions: ["sessions:read", "audits:read", "auth:manage"],
       },
     ],
   },
@@ -323,54 +329,53 @@ const HUB_DEFINITIONS: Array<{
   tabs: HubTabDefinition[];
 }> = [
   {
-    matches: ["workspace", "gateways"],
+    matches: [
+      "workspace",
+      "gateways",
+      "graph",
+      "admin-assets",
+      "admin-vault",
+      "admin-labs",
+      "packs",
+      "fleet",
+    ],
     tabs: [
-      { id: "workspace", href: "/workspace", label: "My Systems & Terminal" },
-      { id: "gateways", href: "/gateways", label: "OT Consoles & Virtual Lab" },
+      { id: "workspace", href: "/workspace", label: "My Systems" },
+      { id: "gateways", href: "/gateways", label: "OT Consoles & Labs" },
+      { id: "graph", href: "/graph", label: "Access Map" },
+      { id: "admin-assets", href: "/admin/assets", label: "Protected Systems" },
+      { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault" },
+      { id: "admin-labs", href: "/admin/labs", label: "Virtual Labs" },
+      { id: "fleet", href: "/fleet", label: "Multi-Site Fleet" },
+      { id: "packs", href: "/packs", label: "Industry Templates" },
     ],
   },
   {
-    matches: ["requests", "tickets", "approvals"],
+    matches: ["approvals", "requests", "tickets"],
     tabs: [
-      { id: "requests", href: "/requests", label: "Request Access & Passes" },
-      { id: "tickets", href: "/tickets", label: "Work Orders" },
       { id: "approvals", href: "/approvals", label: "Approvals & Live Sessions" },
+      { id: "tickets", href: "/tickets", label: "Work Orders" },
+      { id: "requests", href: "/requests", label: "Request Access & Passes" },
     ],
   },
   {
-    matches: ["sessions", "audits", "sentinel", "sandbox"],
+    matches: ["workflows", "policies", "onboarding", "sentinel", "sandbox"],
     tabs: [
-      { id: "sessions", href: "/sessions", label: "Session History" },
-      { id: "audits", href: "/audits", label: "Audit Trail" },
-      { id: "sentinel", href: "/sentinel", label: "Security & Reports" },
+      { id: "workflows", href: "/workflows", label: "Approval Workflows" },
+      { id: "policies", href: "/policies", label: "Access Rules" },
+      { id: "onboarding", href: "/onboarding", label: "Rollout Checklist" },
+      { id: "sentinel", href: "/sentinel", label: "Security & Guardrails" },
       { id: "sandbox", href: "/sandbox", label: "Safety Test Sandbox" },
     ],
   },
   {
-    matches: ["workflows", "policies", "graph", "onboarding"],
+    matches: ["sessions", "audits", "admin-users", "admin-identity", "identity", "admin-leads"],
     tabs: [
-      { id: "workflows", href: "/workflows", label: "Approval Workflows" },
-      { id: "policies", href: "/policies", label: "Access Rules" },
-      { id: "graph", href: "/graph", label: "Access Map" },
-      { id: "onboarding", href: "/onboarding", label: "Rollout Checklist" },
-    ],
-  },
-  {
-    matches: ["admin-assets", "admin-vault", "admin-labs", "packs", "fleet"],
-    tabs: [
-      { id: "admin-assets", href: "/admin/assets", label: "Protected Systems" },
-      { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault" },
-      { id: "admin-labs", href: "/admin/labs", label: "Virtual Labs" },
-      { id: "packs", href: "/packs", label: "Industry Templates" },
-      { id: "fleet", href: "/fleet", label: "Multi-Site Fleet" },
-    ],
-  },
-  {
-    matches: ["admin-users", "admin-identity", "identity", "admin-leads"],
-    tabs: [
+      { id: "sessions", href: "/sessions", label: "Session Replays" },
+      { id: "audits", href: "/audits", label: "Evidence Binder" },
       { id: "admin-users", href: "/admin/users", label: "Users & Roles" },
       { id: "admin-identity", href: "/admin/identity", label: "SSO & Directories" },
-      { id: "identity", href: "/identity", label: "Sign-In & MFA Policies" },
+      { id: "identity", href: "/identity", label: "Sign-In & MFA" },
       { id: "admin-leads", href: "/admin/leads", label: "Pilot Leads" },
     ],
   },
@@ -394,56 +399,64 @@ export function getSectionHeading(activeSection: AirlockSection): {
     case "overview":
       return {
         title: "Home",
-        description: "Quick access to your systems, open tickets, and active security status.",
+        description: "Live visibility over contractor windows, access approvals, and plant readiness.",
       };
     case "workspace":
     case "gateways":
       return {
-        title: "Connect",
-        description: "Open recorded terminals, substation HMIs, and OT device consoles without handling raw passwords.",
+        title: "Machines",
+        description: "Open recorded terminals, substation HMIs, and OT consoles in one click without shared passwords.",
       };
     case "requests":
     case "tickets":
     case "approvals":
       return {
-        title: "Work Orders & Access Requests",
-        description: "Open or track work orders, request time-bound access, issue vendor passes, and review approvals.",
+        title: "Approvals & Orders",
+        description: "Supervise live vendor sessions, approve access requests, and track maintenance work orders.",
+      };
+    case "audits":
+      return {
+        title: "Evidence Binder",
+        description: "Tamper-proof record of every contractor session, approval, and pause — ready for compliance review.",
       };
     case "sessions":
-    case "audits":
+      return {
+        title: "Evidence & People",
+        description: "Search recorded sessions, verify the audit binder, and manage operators and sign-in policies.",
+      };
     case "sentinel":
     case "sandbox":
       return {
-        title: "Activity & Audits",
-        description: "Search recorded sessions, verify immutable logs, and export compliance reports.",
+        title: "Rules & Safety",
+        description: "Test command guardrails and inspect AI safety oversight before turning access live.",
       };
     case "workflows":
     case "policies":
     case "graph":
     case "onboarding":
       return {
-        title: "Workflows & Tickets",
-        description: "Configure 4-eyes approval workflows, work-order ticketing rules, and system access paths.",
+        title: "Rules & Safety",
+        description: "Design 4-eyes approval workflows, command rules, access maps, and rollout checklists.",
       };
     case "admin-assets":
     case "admin-vault":
     case "packs":
     case "fleet":
       return {
-        title: "Systems & Vault",
-        description: "Manage protected servers, substation devices, rotated credentials, and site templates.",
+        title: "Machines & Vault",
+        description: "Register protected systems, manage rotated vault credentials, and inspect regional sites.",
       };
     case "admin-labs":
       return {
         title: "Virtual OT Labs & Demo Control",
-        description: "Activate, deactivate, tune live process parameters, load scenario presets, and manage PAM guardrails across Energy, Water, Transportation, and Chemical labs.",
+        description: "Activate, deactivate, tune live process parameters, and load scenario presets across Energy, Water, Transit, and Chemical labs.",
       };
     case "admin-users":
     case "admin-identity":
     case "identity":
     case "admin-leads":
       return {
-        title: "People & Access",
+        title: "Evidence & People",
         description: "Manage operators, roles, enterprise SSO connections, MFA rules, and incoming pilot requests.",
       };
     case "admin-settings":

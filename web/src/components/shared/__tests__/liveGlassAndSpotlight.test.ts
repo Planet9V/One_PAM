@@ -8,7 +8,9 @@ import {
 } from "@/lib/api";
 import {
   classifySpotlightIntent,
+  formatAuditEventHuman,
   formatCountdown,
+  formatHumanTimestamp,
   friendlySiteName,
 } from "@/lib/workflowStudio";
 
@@ -152,5 +154,20 @@ describe("Airlock Live Glass & Spotlight helpers", () => {
     expect(synced.phase).toBe("STEP_UP_FREEZE");
     expect(synced.frozen_reason).toBe("Holding during tank check");
     expect(synced.window_extensions).toBe(1);
+  });
+
+  it("translates raw audit action codes into plain-English Evidence Binder events", () => {
+    expect(formatAuditEventHuman("LIVE_GLASS_SOFT_FREEZE")).toEqual({
+      label: "Session Paused Safely (Outputs Held)",
+      tone: "warning",
+    });
+    expect(formatAuditEventHuman("EMERGENCY_STOP").tone).toBe("danger");
+    expect(formatAuditEventHuman("JIT_APPROVED").tone).toBe("success");
+    expect(formatAuditEventHuman("CUSTOM_RELAY_CHECK")).toEqual({
+      label: "Custom Relay Check",
+      tone: "info",
+    });
+    expect(formatHumanTimestamp("not-a-date")).toBe("not-a-date");
+    expect(formatHumanTimestamp("2026-12-10T18:30:00Z").length).toBeGreaterThan(4);
   });
 });
