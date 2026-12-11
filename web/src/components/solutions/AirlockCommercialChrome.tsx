@@ -165,7 +165,9 @@ export function AirlockCommercialFooter() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-4 text-dutchOrange" />
           <span className="font-semibold text-primary">Eigenia B.V. — Eigenia Airlock v2.6</span>
-          <span>· MPL-2.0 100% Open Source · Airlock + Eigenia OneWay Bundle · CycloneDX SBOM</span>
+          <span>
+            · MPL-2.0 100% Open Source · Airlock + Eigenia OneWay + Cyber Digital Twin (CDT)
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <Link href="/solutions/electric-coop" className="hover:text-primary">
@@ -177,6 +179,14 @@ export function AirlockCommercialFooter() {
           <Link href="/solutions/water-utility" className="hover:text-primary">
             Water
           </Link>
+          <a
+            href={`${DEMO_SANDBOX_URL}/audits`}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-primary"
+          >
+            Cyber Digital Twin (CDT)
+          </a>
           <a
             href={`${DEMO_SANDBOX_URL}/graph`}
             target="_blank"

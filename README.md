@@ -73,7 +73,7 @@ Navigation adapts automatically by operator role (see the complete 29-page site 
 
 | Layer | Capabilities in Airlock `v2.6` |
 | :--- | :--- |
-| **Control Plane & UI** | FastAPI async control plane + Next.js App Router UI (TypeScript, Tailwind CSS, React Flow, 6 EU locales), role-first `/workspace`, 4-stage `/workflows`, `/tickets`, `/concierge`, and `/fleet` multi-node rollup |
+| **Control Plane & UI** | FastAPI async control plane + Next.js App Router UI (TypeScript, Tailwind CSS, React Flow, **Three.js** WebGL for interactive **Eigenia Cyber Digital Twin** 3D facility walkthroughs, 6 EU locales), role-first `/workspace`, 4-stage `/workflows`, `/tickets`, `/concierge`, and `/fleet` multi-node rollup |
 | **Identity, MFA & Federation** | FIDO2/WebAuthn passkeys, TOTP with replay guard, RFC 7643/7644 SCIM 2.0 instant kill-switch, pinned OIDC PKCE, SAML 2.0 XMLDSig, LDAPS, RADIUS, CAS, and single-use Guest Vendor Airlock (`/share`) |
 | **Vault & Cryptography** | AES-256-GCM envelope vault, OpenBao integration, automated target-first password/key rotation (Linux SSH, AD LDAPS, Cisco IE, PostgreSQL, MSSQL), and optional **FIPS 140-3** profile (`PBKDF2` 600k + KAT self-tests) |
 | **AI Sentinel, Concierge & Search** | 3-Tier AI command Sentinel + toggleable **Airlock Concierge** + `pgvector` HNSW transcript embeddings supporting local **Ollama / vLLM / LM Studio** or cloud **OpenRouter / OpenAI / Anthropic / Gemini / Azure** |

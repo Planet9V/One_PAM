@@ -2,25 +2,20 @@
 
 import React from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Building2,
-  FileText,
-  Globe,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
-import {
-  AirlockCommercialFooter,
-  AirlockHeroVisual,
-  CommercialThemeToggle,
-} from "@/components/solutions/AirlockCommercialChrome";
+import { ArrowRight, Building2, FileText, Globe, Layers } from "lucide-react";
+import { AirlockCommercialFooter } from "@/components/solutions/AirlockCommercialChrome";
 import {
   OneWayDiodeBundleSection,
   SectorSizingBenchmarksSection,
   SovereignDeploymentAndPacksSection,
 } from "@/components/solutions/AirlockSovereigntyShowcase";
+import { BeforeAfterScrubber } from "@/components/solutions/BeforeAfterScrubber";
+import { CommercialCinemaHero } from "@/components/solutions/CommercialCinemaHero";
+import { CyberDigitalTwinStage3D } from "@/components/solutions/CyberDigitalTwinStage3D";
+import {
+  COMMERCIAL_STORIES,
+  type CommercialVerticalSlug,
+} from "@/components/solutions/commercialStoryConfig";
 import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
 import { DataState } from "@/components/shared/DataState";
 import { Badge } from "@/components/ui/badge";
@@ -38,201 +33,217 @@ const FRAMEWORK_LABELS: Record<string, string> = {
   AWIA_EPA: "AWIA / EPA",
 };
 
+const VERTICAL_CARD_MEDIA: Record<string, { img: string; alt: string }> = {
+  "electric-coop": {
+    img: "/images/solutions/airlock-grid-hero.png",
+    alt: "High-voltage electric cooperative substation behind obsidian acoustic glass",
+  },
+  "critical-manufacturing": {
+    img: "/images/solutions/airlock-factory-hero.png",
+    alt: "Industrial automation robotics cell observation gallery",
+  },
+  "water-utility": {
+    img: "/images/solutions/airlock-water-hero.png",
+    alt: "Municipal water treatment clearwell basin behind glass",
+  },
+};
+
+function scrollToElement(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+}
+
+/**
+ * Commercial landing hub for airlock.eigenia.nl combining Concept A nocturnal storytelling,
+ * multi-sector 3D Cyber Digital Twin walkthroughs, Before/After scrubber, and OT benchmarks.
+ */
 export function SolutionsHubView() {
   const solutionsQuery = useSolutionsQuery();
   const solutions = solutionsQuery.data ?? [];
+  const story = COMMERCIAL_STORIES.hub;
 
   return (
-    <div className="min-h-screen bg-canvas text-primary">
-      <header className="border-b border-hairline bg-surface">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="size-5 text-dutchOrange" />
-            <div>
-              <h1 className="text-base font-bold tracking-tight">
-                Eigenia Airlock v2.6 — Sovereign OT &amp; IT Privileged Access
-              </h1>
-              <p className="text-xs text-muted">
-                MPL-2.0 Zero Standing Creds · Right-Click AI Provisioning · Zero ELA Rent
+    <div className="min-h-screen bg-[#090b0e] text-[#f7f3ed]">
+      <CommercialCinemaHero
+        profile={story}
+        navLinks={[
+          { label: "Industry Sites", href: "#sectors" },
+          { label: "Before & After", href: "#story" },
+          { label: "3D Cyber Digital Twin", href: "#cdt-stage" },
+          { label: "Pricing & Deploy", href: "#economics" },
+        ]}
+        onPrimaryCta={() => scrollToElement("cdt-stage")}
+        onSecondaryCta={() => scrollToElement("story")}
+      />
+
+      {/* Sector Photography Showcase */}
+      <section id="sectors" className="border-b border-hairline bg-[#0b0d12] py-20">
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#e5a952]">
+                PURPOSE-BUILT INDUSTRY EDITIONS · SMALLER ATTACK SURFACE
               </p>
+              <h2 className="mt-2 font-serif text-4xl font-normal leading-tight tracking-tight sm:text-5xl">
+                Choose your operational world. Leave generic enterprise bloat behind.
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href={solutionArtifactUrl("electric-coop", "product-spec.pdf")}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <FileText className="size-3.5" data-icon="inline-start" />
+                  Spec Sheet PDF
+                </a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href={solutionArtifactUrl("electric-coop", "brochure.pdf")}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <FileText className="size-3.5" data-icon="inline-start" />
+                  4-Page Brochure PDF
+                </a>
+              </Button>
+              <Button asChild size="sm">
+                <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
+                  Launch Live /graph Sandbox
+                </a>
+              </Button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <CommercialThemeToggle />
-            <Button asChild variant="outline" size="sm">
-              <a
-                href={solutionArtifactUrl("electric-coop", "product-spec.pdf")}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <FileText className="size-3.5" data-icon="inline-start" />
-                Spec Sheet PDF
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <a
-                href={solutionArtifactUrl("electric-coop", "brochure.pdf")}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <FileText className="size-3.5" data-icon="inline-start" />
-                Brochure PDF
-              </a>
-            </Button>
-            <Button asChild size="sm">
-              <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
-                <ShieldCheck className="size-3.5" data-icon="inline-start" />
-                Launch Live Demo (/graph)
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/login">Operator Sign In</Link>
-            </Button>
+
+          <div className="mt-10">
+            <DataState
+              isLoading={solutionsQuery.isLoading}
+              error={solutionsQuery.error}
+              isEmpty={solutions.length === 0}
+              emptyLabel="No Airlock business variations returned from backend."
+              onRetry={() => solutionsQuery.refetch()}
+            >
+              <div className="grid gap-6 md:grid-cols-3">
+                {solutions.map((item) => {
+                  const media =
+                    VERTICAL_CARD_MEDIA[item.slug as CommercialVerticalSlug] ??
+                    VERTICAL_CARD_MEDIA["electric-coop"];
+                  return (
+                    <Card
+                      key={item.slug}
+                      className="group flex flex-col justify-between overflow-hidden border-white/10 bg-[#12151b] transition hover:-translate-y-1 hover:border-[#e5a952]/50"
+                    >
+                      <div>
+                        <div className="relative aspect-[16/10] w-full overflow-hidden bg-black">
+                          <img
+                            src={media.img}
+                            alt={media.alt}
+                            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#12151b] via-transparent to-transparent" />
+                          <div className="absolute left-3 top-3 flex gap-1.5">
+                            <Badge variant="accent">MPL-2.0</Badge>
+                            <Badge variant="success">Zero Standing Creds</Badge>
+                          </div>
+                        </div>
+
+                        <CardHeader className="pb-2">
+                          <CardTitle className="flex items-center gap-2 font-serif text-2xl font-normal text-white">
+                            <Building2 className="size-4 text-dutchOrange" />
+                            {item.brand_name}
+                          </CardTitle>
+                          <p className="text-xs font-semibold text-[#e5a952]">
+                            {item.vertical_title}
+                          </p>
+                          <p className="text-xs leading-relaxed text-zinc-300">{item.tagline}</p>
+                        </CardHeader>
+                      </div>
+
+                      <CardContent className="flex flex-col gap-4 pt-2 text-xs">
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.compliance_frameworks.map((fw) => (
+                            <Badge key={fw} variant="info">
+                              {FRAMEWORK_LABELS[fw] ?? fw}
+                            </Badge>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button asChild className="flex-1" size="sm">
+                            <Link href={`/solutions/${item.slug}`}>
+                              <Globe className="size-3.5" data-icon="inline-start" />
+                              Explore {item.brand_name.replace(/^Eigenia\s+/i, "")}
+                              <ArrowRight className="size-3.5" data-icon="inline-end" />
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <a
+                              href={solutionArtifactUrl(item.slug, "slides.html")}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Layers className="size-3.5" data-icon="inline-start" />
+                              Deck
+                            </a>
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </DataState>
           </div>
         </div>
-      </header>
+      </section>
 
-      <main className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-8">
-        <Card className="border-hairline bg-surface">
-          <CardContent className="grid items-center gap-6 pt-6 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-6">
-              <Badge variant="accent">MPL-2.0 100% OPEN-SOURCE OT/IT PAM · v2.6</Badge>
-              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                Shed $600k–$1.46M Legacy PAM Rent &amp; Consulting Bloat in 30 Days.
-              </h2>
-              <p className="text-sm text-secondary">
-                100% transparent MPL-2.0 software ($0 license—we only sell installation,
-                configuration &amp; support). Purpose-built packs for Utilities, Manufacturing,
-                Transit &amp; Water deploy in under 15 minutes across Docker, ~$1K dual Raspberry Pi 5
-                rack HA, redundant hardware, or dedicated single-tenant cloud, and pair with{" "}
-                <strong className="text-primary">Eigenia OneWay</strong> for 24/7 outbound telemetry
-                without 24/7 inbound access.
-              </p>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button asChild size="sm">
-                  <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
-                    <Sparkles className="size-3.5" data-icon="inline-start" />
-                    Try Right-Click AI Wizard Live
-                  </a>
-                </Button>
-                <Badge variant="success">6-Gate Live Readiness Cert</Badge>
-              </div>
-            </div>
-            <div className="lg:col-span-6">
-              <AirlockHeroVisual />
-            </div>
-          </CardContent>
-        </Card>
+      <BeforeAfterScrubber spec={story.beforeAfter} />
 
-        <DataState
-          isLoading={solutionsQuery.isLoading}
-          error={solutionsQuery.error}
-          isEmpty={solutions.length === 0}
-          emptyLabel="No Airlock business variations returned from backend."
-          onRetry={() => solutionsQuery.refetch()}
-        >
-          <div className="grid gap-5 md:grid-cols-3">
-            {solutions.map((item) => (
-              <Card key={item.slug} className="flex flex-col justify-between border-hairline bg-surface">
-                <CardHeader className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="accent">v2.6 Sovereign</Badge>
-                    <Badge variant="success">Zero Standing Creds</Badge>
-                  </div>
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Building2 className="size-4 text-dutchOrange" />
-                    {item.brand_name}
-                  </CardTitle>
-                  <p className="text-xs font-semibold text-secondary">{item.vertical_title}</p>
-                  <p className="text-xs text-muted">{item.tagline}</p>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4 text-xs">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded border border-hairline bg-subtle p-2.5">
-                      <span className="text-muted">Deploy Speed</span>
-                      <p className="font-mono font-semibold text-primary">&lt; 15 min · 90s AI</p>
-                    </div>
-                    <div className="rounded border border-hairline bg-subtle p-2.5">
-                      <span className="text-muted">Pre-Wired Scope</span>
-                      <p className="font-mono font-semibold text-primary">
-                        {item.asset_count} Assets · {item.zone_count} Zones
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {item.compliance_frameworks.map((fw) => (
-                      <Badge key={fw} variant="info">
-                        {FRAMEWORK_LABELS[fw] ?? fw}
-                      </Badge>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    <Button asChild className="flex-1" size="sm">
-                      <Link href={`/solutions/${item.slug}`}>
-                        <Globe className="size-3.5" data-icon="inline-start" />
-                        Explore {item.brand_name.replace(/^Eigenia\s+/i, "")}
-                        <ArrowRight className="size-3.5" data-icon="inline-end" />
-                      </Link>
-                    </Button>
-                    <Button asChild variant="outline" size="sm">
-                      <a
-                        href={solutionArtifactUrl(item.slug, "slides.html")}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <Layers className="size-3.5" data-icon="inline-start" />
-                        Deck
-                      </a>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+      <CyberDigitalTwinStage3D defaultScene={story.defaultCdtScene} allowSceneSwitcher />
+
+      {/* Editorial Photography Spread */}
+      <section className="border-b border-hairline bg-[#090b0e] py-20">
+        <div className="mx-auto max-w-7xl px-6">
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#e5a952]">
+            {story.vignettesEyebrow}
+          </p>
+          <h2 className="mt-2 max-w-2xl font-serif text-4xl font-normal leading-tight tracking-tight sm:text-5xl">
+            {story.vignettesTitle}
+          </h2>
+          <div className="mt-10 grid gap-7 md:grid-cols-2">
+            {story.vignettes.map((vig) => (
+              <article
+                key={vig.title}
+                className="group overflow-hidden rounded-2xl border border-white/10 bg-[#12151b] transition hover:-translate-y-1 hover:border-[#e5a952]/45"
+              >
+                <div className="aspect-[16/10] overflow-hidden">
+                  <img
+                    src={vig.imageSrc}
+                    alt={vig.imageAlt}
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-7">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#e5a952]">
+                    {vig.eyebrow}
+                  </p>
+                  <h3 className="mt-2 font-serif text-3xl font-normal text-white">{vig.title}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-zinc-300">{vig.description}</p>
+                </div>
+              </article>
             ))}
           </div>
-        </DataState>
+        </div>
+      </section>
 
+      {/* OneWay Diode, Benchmarks, Deployments & Calculator */}
+      <section id="economics" className="mx-auto flex max-w-7xl flex-col gap-8 px-6 py-16">
         <OneWayDiodeBundleSection />
-
         <SectorSizingBenchmarksSection />
-
         <SovereignDeploymentAndPacksSection />
-
         <PamEscapeCalculator />
+      </section>
 
-        <Card className="border-hairline bg-surface">
-          <CardHeader>
-            <CardTitle className="text-base">
-              3-Step Playbook: Shed Legacy PAM Lock-In Without Disrupting Operations
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-3 text-xs">
-            <div className="rounded border border-hairline bg-subtle p-3.5">
-              <Badge variant="info">DAY 1</Badge>
-              <p className="mt-2 font-bold text-primary">10-Minute Passive Sync</p>
-              <p className="mt-1 text-muted">
-                Import your existing OT/IT inventory read-only from Claroty, Dragos, Nozomi, NetBox,
-                or ServiceNow with zero active scanning.
-              </p>
-            </div>
-            <div className="rounded border border-hairline bg-subtle p-3.5">
-              <Badge variant="accent">DAYS 2–14</Badge>
-              <p className="mt-2 font-bold text-primary">Right-Click Provision &amp; Shadow Pilot</p>
-              <p className="mt-1 text-muted">
-                Right-click critical HMIs &amp; RTACs on the Access Map to configure 4-eyes JIT,
-                prove the 6 live gates, and run Airlock beside your old PAM/VPN.
-              </p>
-            </div>
-            <div className="rounded border border-hairline bg-subtle p-3.5">
-              <Badge variant="success">DAYS 15–30</Badge>
-              <p className="mt-2 font-bold text-primary">Soft-Exit Drill &amp; Cancel Old ELA</p>
-              <p className="mt-1 text-muted">
-                Verify WAN-down break-glass &amp; zero-drop Step-Up Freeze with controls engineers,
-                hand the 5-year savings sheet to your CFO, and exit legacy renewals cleanly.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </main>
       <AirlockCommercialFooter />
     </div>
   );
