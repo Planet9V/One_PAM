@@ -1,6 +1,7 @@
 /**
  * Pure configuration and storytelling data for Concept A Nocturnal Cinema heroes,
- * Before/After scrubbers, Live Glass previews, and Cyber Digital Twin (CDT) 3D stages.
+ * Swiss PAM + Data Diode engineering diagrams, real Cyber Digital Twin 3D engines,
+ * product demo clips, and downloadable whitepaper collateral.
  */
 
 export type CommercialVerticalSlug =
@@ -8,7 +9,34 @@ export type CommercialVerticalSlug =
   | "critical-manufacturing"
   | "water-utility";
 
-export type CdtSceneSlug = CommercialVerticalSlug;
+export type CdtModelId = "coop-ref-dl" | "brw-ref-001" | "bess-ref-001";
+
+export interface RealCdtModelSpec {
+  id: CdtModelId;
+  shortLabel: string;
+  title: string;
+  statsLabel: string;
+  embedUrl: string;
+  standaloneUrl: string;
+  cdtPitch: string;
+}
+
+export interface DemoClipSpec {
+  id: string;
+  title: string;
+  description: string;
+  videoSrc: string;
+}
+
+export interface DownloadableDocumentSpec {
+  id: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  href: string;
+  actionLabel: string;
+  external?: boolean;
+}
 
 export interface LiveGlassPreviewSpec {
   assetTitle: string;
@@ -19,24 +47,6 @@ export interface LiveGlassPreviewSpec {
   standingText: string;
 }
 
-export interface BeforeAfterSpec {
-  eyebrow: string;
-  headline: string;
-  lede: string;
-  beforeTag: string;
-  beforeTitle: string;
-  beforeBullets: readonly string[];
-  beforeStatLabel: string;
-  beforeStatValue: string;
-  beforeStatNote: string;
-  afterTag: string;
-  afterTitle: string;
-  afterBullets: readonly string[];
-  afterStatLabel: string;
-  afterStatValue: string;
-  afterStatNote: string;
-}
-
 export interface EditorialVignetteSpec {
   eyebrow: string;
   title: string;
@@ -45,35 +55,13 @@ export interface EditorialVignetteSpec {
   imageAlt: string;
 }
 
-export interface CdtEquipmentNodeSpec {
-  id: string;
-  label: string;
-  zoneLabel: string;
-  modelUrl: string;
-  position: readonly [number, number, number];
-  accentHex: string;
-  targetScale: number;
-}
-
-export interface CdtCameraChapterSpec {
-  id: string;
-  shortTag: string;
-  title: string;
-  subtitle: string;
-  pathwayTitle: string;
-  pathwayBadge: string;
-  cameraPosition: readonly [number, number, number];
-  lookAt: readonly [number, number, number];
-}
-
-export interface CdtSceneBlueprint {
-  slug: CdtSceneSlug;
-  tabLabel: string;
-  facilityTitle: string;
-  cdtSummary: string;
-  cdtMetricBadge: string;
-  equipment: readonly CdtEquipmentNodeSpec[];
-  chapters: readonly CdtCameraChapterSpec[];
+export interface SectorBenchmarkSummary {
+  slug: CommercialVerticalSlug | "hub";
+  sizingLabel: string;
+  installBenchmark: string;
+  supportBenchmark: string;
+  packName: string;
+  scopeSummary: string;
 }
 
 export interface CommercialStoryProfile {
@@ -90,283 +78,126 @@ export interface CommercialStoryProfile {
   heroImageSrc: string;
   heroImageAlt: string;
   heroVideoSrc: string;
-  defaultCdtScene: CdtSceneSlug;
+  defaultCdtModelId: CdtModelId;
   liveGlass: LiveGlassPreviewSpec;
-  beforeAfter: BeforeAfterSpec;
-  vignettesTitle: string;
+  benchmark: SectorBenchmarkSummary;
   vignettesEyebrow: string;
+  vignettesTitle: string;
   vignettes: readonly [EditorialVignetteSpec, EditorialVignetteSpec];
 }
 
-/** Curated Cyber Digital Twin (CDT) 3D `.glb` scenes grounded in authentic OT equipment models. */
-export const CDT_SCENE_BLUEPRINTS: Record<CdtSceneSlug, CdtSceneBlueprint> = {
-  "electric-coop": {
-    slug: "electric-coop",
-    tabLabel: "Grid · Electric Substation",
-    facilityTitle: "Substation 04 · Relay House & Transformer Yard",
-    cdtSummary:
-      "Stream Merkle-chained Airlock session provenance directly into Eigenia Cyber Digital Twin (CDT) to simulate blast-radius and N-1 feeder consequence live.",
-    cdtMetricBadge: "NERC CIP-015 · CDT Provenance Active",
-    equipment: [
-      {
-        id: "edge",
-        label: "Vendor Switchyard Edge",
-        zoneLabel: "Purdue L4 · Vendor",
-        modelUrl: "/models/cdt/ot-network-switch.glb",
-        position: [-4.4, 0, 0.2],
-        accentHex: "#94a3b8",
-        targetScale: 1.5,
-      },
-      {
-        id: "airlock",
-        label: "Airlock DMZ Relay Broker",
-        zoneLabel: "Purdue L3.5 · Airlock",
-        modelUrl: "/models/cdt/ot-scada-workstation.glb",
-        position: [-1.1, 0, 0.1],
-        accentHex: "#e05a10",
-        targetScale: 1.8,
-      },
-      {
-        id: "rtac",
-        label: "SEL-3555 RTAC & Bay Transformer",
-        zoneLabel: "Purdue L2/L0 · Protected OT",
-        modelUrl: "/models/cdt/ot-transformer.glb",
-        position: [2.7, 0, 0.0],
-        accentHex: "#10b981",
-        targetScale: 2.3,
-      },
-      {
-        id: "oneway",
-        label: "Eigenia OneWay Optical Diode",
-        zoneLabel: "Outbound 24/7 Diode",
-        modelUrl: "/models/cdt/ot-rtu-unit.glb",
-        position: [0.8, 0, -2.6],
-        accentHex: "#34d399",
-        targetScale: 1.4,
-      },
-    ],
-    chapters: [
-      {
-        id: "edge",
-        shortTag: "01 · VENDOR EDGE",
-        title: "FIDO2 + 4-Eyes Auth",
-        subtitle: "Zero shared VPN logins",
-        pathwayTitle: "Purdue L4 · Vendor Passkey & Work-Order Approval",
-        pathwayBadge: "GATE 1–2",
-        cameraPosition: [-5.8, 3.8, 6.4],
-        lookAt: [-2.8, 0.7, 0.1],
-      },
-      {
-        id: "dmz",
-        shortTag: "02 · AIRLOCK DMZ",
-        title: "90s Broker + SFTP CDR",
-        subtitle: "Hashes every .cid/.scd",
-        pathwayTitle: "Purdue L3.5 · Outbound airlock-edge & SFTP Malware Scan",
-        pathwayBadge: "GATE 3–4",
-        cameraPosition: [-1.2, 4.2, 6.8],
-        lookAt: [-0.8, 0.8, 0.0],
-      },
-      {
-        id: "asset",
-        shortTag: "03 · SEL-3555 & BAY",
-        title: "Soft-Freeze Protection",
-        subtitle: "Never bricks relays",
-        pathwayTitle: "Purdue L2 · DNP3/IEC 61850 Step-Up Soft-Freeze Guard",
-        pathwayBadge: "GATE 5–6",
-        cameraPosition: [4.8, 4.0, 6.2],
-        lookAt: [2.5, 0.9, 0.0],
-      },
-      {
-        id: "diode",
-        shortTag: "04 · ONEWAY DIODE",
-        title: "24/7 Outbound Feed",
-        subtitle: "0% inbound return path",
-        pathwayTitle: "Eigenia OneWay · Continuous G&T SOC & CDT Merkle Sync",
-        pathwayBadge: "DIODE ON",
-        cameraPosition: [1.6, 5.4, 5.2],
-        lookAt: [0.5, 0.5, -1.2],
-      },
-    ],
+/** Authentic standalone Cyber Digital Twin (CDT) 3D full-facility HTML engines. */
+export const REAL_CDT_MODELS: readonly RealCdtModelSpec[] = [
+  {
+    id: "coop-ref-dl",
+    shortLabel: "Electric Co-op (PAM + Diode)",
+    title: "REF Electric Cooperative · Large Distribution with DER, BESS, PAM (Z5) & Diode (Z6)",
+    statsLabel: "Z5 PAM Broker · Z6 Data Diode · Before/After Tour",
+    embedUrl: "/cdt-twins/coop-ref-dl/index.html?embed=1",
+    standaloneUrl: "/cdt-twins/coop-ref-dl/index.html",
+    cdtPitch:
+      "Models Zone-5 Airlock PAM and Zone-6 Eigenia OneWay Data Diode directly inside a live utility switchyard, DER & BESS twin.",
   },
-  "critical-manufacturing": {
-    slug: "critical-manufacturing",
-    tabLabel: "Factory · Purdue L1–L4 Cell",
-    facilityTitle: "Plant IDMZ · PLC Assembly Cell & GuardLogix SIS",
-    cdtSummary:
-      "Connect Eigenia Airlock OEM machine-builder sessions straight to your Eigenia Cyber Digital Twin (CDT) to verify downtime risk and NIS2 chain of custody.",
-    cdtMetricBadge: "IEC 62443 · CDT Consequence Twin",
-    equipment: [
-      {
-        id: "edge",
-        label: "OEM Remote Jump Switch",
-        zoneLabel: "Purdue L3.5 · OEM Edge",
-        modelUrl: "/models/cdt/ot-network-switch.glb",
-        position: [-4.4, 0, 0.2],
-        accentHex: "#94a3b8",
-        targetScale: 1.5,
-      },
-      {
-        id: "airlock",
-        label: "Studio 5000 / EWS Airlock Broker",
-        zoneLabel: "Purdue L3 · Airlock DMZ",
-        modelUrl: "/models/cdt/ot-plc-cabinet.glb",
-        position: [-1.1, 0, 0.1],
-        accentHex: "#e05a10",
-        targetScale: 1.9,
-      },
-      {
-        id: "line",
-        label: "Robotics Conveyor & Safety SIS",
-        zoneLabel: "Purdue L2/L1 · Production Line",
-        modelUrl: "/models/cdt/ot-belt-conveyor.glb",
-        position: [2.8, 0, 0.0],
-        accentHex: "#10b981",
-        targetScale: 2.5,
-      },
-      {
-        id: "oneway",
-        label: "Eigenia OneWay Plant Diode",
-        zoneLabel: "Outbound 24/7 Diode",
-        modelUrl: "/models/cdt/ot-rtu-unit.glb",
-        position: [0.8, 0, -2.6],
-        accentHex: "#34d399",
-        targetScale: 1.4,
-      },
-    ],
-    chapters: [
-      {
-        id: "edge",
-        shortTag: "01 · OEM VENDOR",
-        title: "SCIM 2.0 Passkey Entry",
-        subtitle: "Replaces TeamViewer/VPN",
-        pathwayTitle: "Purdue L4 · Single-Use Vendor Airlock + Entra/Okta Sync",
-        pathwayBadge: "GATE 1–2",
-        cameraPosition: [-5.8, 3.8, 6.4],
-        lookAt: [-2.8, 0.7, 0.1],
-      },
-      {
-        id: "dmz",
-        shortTag: "02 · PLC AIRLOCK",
-        title: "EWS RDP + SFTP CDR",
-        subtitle: "Blocks disguised binaries",
-        pathwayTitle: "Purdue L3.5 · Guacamole Browser RDP & SFTP Malware Quarantine",
-        pathwayBadge: "GATE 3–4",
-        cameraPosition: [-1.2, 4.2, 6.8],
-        lookAt: [-0.8, 0.8, 0.0],
-      },
-      {
-        id: "asset",
-        shortTag: "03 · SAFETY SIS",
-        title: "Purdue L1 Read-Only Lock",
-        subtitle: "Zero $500k/hr halts",
-        pathwayTitle: "Purdue L1/L2 · Safety Instrumented System Write Block & Freeze",
-        pathwayBadge: "GATE 5–6",
-        cameraPosition: [4.8, 4.0, 6.2],
-        lookAt: [2.5, 0.8, 0.0],
-      },
-      {
-        id: "diode",
-        shortTag: "04 · ONEWAY DIODE",
-        title: "24/7 Historian + CDT",
-        subtitle: "Zero inbound return path",
-        pathwayTitle: "Eigenia OneWay · Outbound AVEVA PI, SOC & CDT Provenance",
-        pathwayBadge: "DIODE ON",
-        cameraPosition: [1.6, 5.4, 5.2],
-        lookAt: [0.5, 0.5, -1.2],
-      },
-    ],
+  {
+    id: "brw-ref-001",
+    shortLabel: "Process Plant (136 Assets)",
+    title: "REF Process Manufacturing Facility (136 Assets · 106 Interfaces · 18 Fault Paths)",
+    statsLabel: "136 Assets · 106 Interfaces · 31 Network Nodes",
+    embedUrl: "/cdt-twins/brw-ref-001/brw-ref-001-animated.html?embed=1",
+    standaloneUrl: "/cdt-twins/brw-ref-001/brw-ref-001-animated.html",
+    cdtPitch:
+      "Streams Merkle-chained Airlock OEM session provenance directly onto industrial plant equipment and fault trees.",
   },
-  "water-utility": {
-    slug: "water-utility",
-    tabLabel: "Water · Treatment & Lift RTU",
-    facilityTitle: "Clearwell Treatment Plant & Chemical Dosing SCADA",
-    cdtSummary:
-      "Mirror every cellular lift-station RTU and chemical dosing intervention into Eigenia Cyber Digital Twin (CDT) for instant AWIA §1433 & EPA CYB-4 audit clarity.",
-    cdtMetricBadge: "AWIA §1433 / EPA CYB-4 · CDT Twin",
-    equipment: [
-      {
-        id: "edge",
-        label: "Cellular Lift-Station Gateway",
-        zoneLabel: "Purdue L4 · Vendor",
-        modelUrl: "/models/cdt/ot-rtu-unit.glb",
-        position: [-4.4, 0, 0.2],
-        accentHex: "#94a3b8",
-        targetScale: 1.5,
-      },
-      {
-        id: "airlock",
-        label: "VTScada / Airlock Dosing Gate",
-        zoneLabel: "Purdue L3.5 · 4-Eyes Lock",
-        modelUrl: "/models/cdt/ot-control-valve.glb",
-        position: [-1.1, 0, 0.1],
-        accentHex: "#e05a10",
-        targetScale: 1.8,
-      },
-      {
-        id: "plant",
-        label: "Clearwell Filtration & Dosing Basin",
-        zoneLabel: "Purdue L2/L0 · Life-Safety OT",
-        modelUrl: "/models/cdt/ot-water-treatment.glb",
-        position: [2.7, 0, 0.0],
-        accentHex: "#10b981",
-        targetScale: 2.5,
-      },
-      {
-        id: "oneway",
-        label: "Eigenia OneWay LIMS Diode",
-        zoneLabel: "Outbound 24/7 Diode",
-        modelUrl: "/models/cdt/ot-network-switch.glb",
-        position: [0.8, 0, -2.6],
-        accentHex: "#34d399",
-        targetScale: 1.4,
-      },
-    ],
-    chapters: [
-      {
-        id: "edge",
-        shortTag: "01 · CELLULAR RTU",
-        title: "Outbound TLS/443 Tunnel",
-        subtitle: "Zero open cellular IPs",
-        pathwayTitle: "Remote Pump & Lift Stations · Outbound airlock-edge Bridge",
-        pathwayBadge: "GATE 1–2",
-        cameraPosition: [-5.8, 3.8, 6.4],
-        lookAt: [-2.8, 0.7, 0.1],
-      },
-      {
-        id: "dmz",
-        shortTag: "02 · 4-EYES GATE",
-        title: "Chemical Dosing Approval",
-        subtitle: "Dual-operator lock",
-        pathwayTitle: "Purdue L3.5 · Mandatory Superintendent Sign-Off + LIMS Read-Only",
-        pathwayBadge: "GATE 3–4",
-        cameraPosition: [-1.2, 4.2, 6.8],
-        lookAt: [-0.8, 0.8, 0.0],
-      },
-      {
-        id: "asset",
-        shortTag: "03 · CLEARWELL",
-        title: "Modbus Coil Protection",
-        subtitle: "Blocks chlorine spikes",
-        pathwayTitle: "Purdue L2 · Live Setpoint Tampering Guard & Step-Up Soft-Freeze",
-        pathwayBadge: "GATE 5–6",
-        cameraPosition: [4.8, 4.0, 6.2],
-        lookAt: [2.5, 0.8, 0.0],
-      },
-      {
-        id: "diode",
-        shortTag: "04 · ONEWAY DIODE",
-        title: "24/7 SCADA + CDT Feed",
-        subtitle: "Zero inbound return path",
-        pathwayTitle: "Eigenia OneWay · Continuous Regional Water Authority & CDT Sync",
-        pathwayBadge: "DIODE ON",
-        cameraPosition: [1.6, 5.4, 5.2],
-        lookAt: [0.5, 0.5, -1.2],
-      },
-    ],
+  {
+    id: "bess-ref-001",
+    shortLabel: "Utility BESS & Grid (195 Assets)",
+    title: "REF Utility Battery Storage & Substation Control (195 Assets · 458 Interfaces)",
+    statsLabel: "195 Assets · 458 Interfaces · 15 VLANs",
+    embedUrl: "/cdt-twins/bess-ref-001/bess-ref-001-animated.html?embed=1",
+    standaloneUrl: "/cdt-twins/bess-ref-001/bess-ref-001-animated.html",
+    cdtPitch:
+      "Proves how outbound-only telemetry keeps battery & water SCADA observable 24/7 while inbound access remains zero-standing.",
   },
-};
+];
 
-/** Full Concept A storytelling profiles for the commercial hub and each vertical subdomain. */
+/** Real captured Airlock application video clips stored under web/public/media/videos/. */
+export const DEMO_VIDEO_CLIPS: readonly DemoClipSpec[] = [
+  {
+    id: "live-glass-freeze",
+    title: "Airlock Live Glass · Pause Safely (Soft-Freeze) & +15 Min",
+    description:
+      "Actual capture from demo.eigenia.nl showing an operator holding an active OT command safely without dropping the PLC/relay socket, then extending cleanly.",
+    videoSrc: "/media/videos/demo-live-glass-freeze.mp4",
+  },
+  {
+    id: "access-map-wizard",
+    title: "Access Map & Choke Points · 90-Second Right-Click Provisioning",
+    description:
+      "Right-click any OT asset on the blast-radius graph to model 4-eyes approval paths, run all 6 live readiness gates, and eliminate standing credentials.",
+    videoSrc: "/media/videos/demo-access-map.mp4",
+  },
+];
+
+/** Downloadable executive collateral & Jim McKenney research whitepapers. */
+export const DOWNLOADABLE_LIBRARY_ITEMS: readonly DownloadableDocumentSpec[] = [
+  {
+    id: "spec-v26",
+    category: "PRODUCT SPEC SHEET · v2.6 (2 PAGES)",
+    title: "Eigenia Airlock v2.6 Technical Specification",
+    subtitle:
+      "Protocols (SSH/SFTP AV/CDR, RDP, Serial, Modbus/DNP3/OPC-UA/IEC 61850), 5 deployments, MPL-2.0 SBOM & verified benchmarks.",
+    href: "/downloads/Eigenia-Airlock-v2.6-Technical-Specification.pdf",
+    actionLabel: "Download PDF",
+  },
+  {
+    id: "brochure-v26",
+    category: "EXECUTIVE SALES BROCHURE · v2.6 (4 PAGES)",
+    title: "Eigenia Airlock v2.6 Product & Sales Brochure",
+    subtitle:
+      "Role-first operator workflow, focused Utilities/Manufacturing/Transit/Water packs, Soft-Exits, OneWay Diode & service economics.",
+    href: "/downloads/Eigenia-Airlock-v2.6-Product-Sales-Brochure-4Page.pdf",
+    actionLabel: "Download PDF",
+  },
+  {
+    id: "diode-pam-sheet",
+    category: "ARCHITECTURE BRIEF · 3 PAGES",
+    title: "Data Diode + PAM: Two Paths That Never Meet",
+    subtitle:
+      "Engineering reference: 'Data leaves by physics, people enter by appointment' — how Eigenia OneWay and Airlock isolate suppliers.",
+    href: "/downloads/Eigenia-Diode-PAM-Architecture-Sheet.pdf",
+    actionLabel: "Download PDF",
+  },
+  {
+    id: "pam-comparison-wp",
+    category: "RESEARCH WHITEPAPER · JIM MCKENNEY",
+    title: "PAM Comparison Whitepaper (With Airlock): 5-Yr TCO & Risk",
+    subtitle:
+      "Line-by-line cost, CVE, CISA KEV & physical-safety comparison across CyberArk (PANW), BeyondTrust, Teleport, Delinea & Claroty.",
+    href: "/downloads/PAM-Comparison-Whitepaper-With-Airlock-Jim-McKenney.pdf",
+    actionLabel: "Download PDF",
+  },
+  {
+    id: "complexity-idiot-index",
+    category: "RESEARCH WHITEPAPER · JIM MCKENNEY",
+    title: "The Complexity Idiot Index: Commodity Floor vs. Legacy Rent",
+    subtitle:
+      "First-principles economic derivation showing how legacy PAM inflates 8x–18x above underlying infrastructure reality.",
+    href: "/downloads/Complexity-Idiot-Index-Whitepaper-Jim-McKenney.pdf",
+    actionLabel: "Download PDF",
+  },
+  {
+    id: "interactive-wp",
+    category: "INTERACTIVE EDITION · EIGENIA.NL",
+    title: "Interactive Web Whitepaper: The Architecture of Privileged Access",
+    subtitle:
+      "Explore interactive TCO charts, CVE tables, and architectural derivations directly in the browser on eigenia.nl.",
+    href: "https://eigenia.nl/airlock/whitepaper",
+    actionLabel: "Open Interactive",
+    external: true,
+  },
+];
+
+/** Complete Concept A + Warm Editorial stories for hub and all 3 commercial sectors. */
 export const COMMERCIAL_STORIES: Record<
   "hub" | CommercialVerticalSlug,
   CommercialStoryProfile
@@ -379,15 +210,16 @@ export const COMMERCIAL_STORIES: Record<
     headlineLead: "Protect what keeps the lights and water on—",
     headlineItalic: "without vendor lock-in.",
     heroLede:
-      "When a relay engineer, OEM machine builder, or SCADA contractor needs inside critical operations, give them a single glass airlock in 90 seconds—not permanent VPN keys or a $1.46M CyberArk ELA.",
-    primaryCtaLabel: "Explore 3D Cyber Digital Twin",
-    secondaryCtaLabel: "See Before & After",
+      "Data leaves by physics. People enter by appointment. Give engineers and suppliers a single glass airlock in 90 seconds—backed by real Cyber Digital Twin proof, zero standing credentials, and $0 MPL-2.0 software.",
+    primaryCtaLabel: "Explore Architecture & Diagrams",
+    secondaryCtaLabel: "Walk 3D Cyber Digital Twin",
     quietTrustNote:
-      "100% Open-Source MPL-2.0 ($0 Software) · Zero Hidden Proprietary Code · Eigenia OneWay + Cyber Digital Twin",
+      "100% Open-Source MPL-2.0 ($0 Software) · Zero Hidden Code · CycloneDX SBOM + Eigenia OneWay + Cyber Digital Twin",
     heroImageSrc: "/images/solutions/airlock-core-hero.png",
-    heroImageAlt: "Dark obsidian architectural security airlock corridor with warm Dutch-orange perimeter glass",
+    heroImageAlt:
+      "Dark obsidian architectural security airlock corridor with warm Dutch-orange perimeter glass",
     heroVideoSrc: "/media/videos/airlock-core-bg.mp4",
-    defaultCdtScene: "electric-coop",
+    defaultCdtModelId: "coop-ref-dl",
     liveGlass: {
       assetTitle: "Water Plant Clearwell & Substation RTAC",
       vendorLine: "Contractor: M. Lindholm (SCADA OEM) · Approved by Plant Manager",
@@ -396,35 +228,17 @@ export const COMMERCIAL_STORIES: Record<
       initialSeconds: 18 * 60 + 42,
       standingText: "0% standing creds",
     },
-    beforeAfter: {
-      eyebrow: "POST-FEB 2026 PANW-CYBERARK ($25B) CONSOLIDATION ESCAPE",
-      headline: "Drag to see what changes when you shed $1.46M PAM rent & flat VPNs.",
-      lede: "Compare multi-tier legacy PAM ELAs and six-month consulting bloat against 100% open-source Eigenia Airlock + Eigenia OneWay unidirectional telemetry.",
-      beforeTag: "BEFORE · LEGACY PAM + FLAT VPN",
-      beforeTitle: "Always-on exposure. Forced ELA uplifts.",
-      beforeBullets: [
-        "Shared vendor VPN credentials open to lateral OT ransomware",
-        "7–12% annual PANW/CyberArk uplifts & heavy Windows/SQL estates",
-        "Blind session kills risk bricking live relays or halting lines",
-        "24/7 inbound port exposure just to ship SCADA or SIEM logs",
-      ],
-      beforeStatLabel: "LEGACY 5-YR TCO (50 OPERATORS · 250 ASSETS)",
-      beforeStatValue: "$1,460,000",
-      beforeStatNote: "+ 6 months consulting + closed black-box binaries",
-      afterTag: "AFTER · EIGENIA AIRLOCK + ONEWAY DIODE",
-      afterTitle: "90-second JIT entry. Zero standing access.",
-      afterBullets: [
-        "$0 MPL-2.0 software — commission in <15 min on Docker, ~$1K Pi 5 HA, or cloud",
-        "Right-click any OT asset to configure & test 6 live gates in 90s",
-        "Eigenia OneWay streams 24/7 outbound telemetry with 0% inbound path",
-        "Full source inspection, CycloneDX 1.6 SBOMs & AI dependency updates",
-      ],
-      afterStatLabel: "INDICATIVE COMMISSIONING BENCHMARKS",
-      afterStatValue: "$6K – $12K",
-      afterStatNote: "Water ~$6K · Co-op ~$10K · Plant ~$12K · Support from $800/mo",
+    benchmark: {
+      slug: "hub",
+      sizingLabel: "Scoped to real OT & operations-supporting apps",
+      installBenchmark: "$6,000 – $12,000",
+      supportBenchmark: "From $800 / mo",
+      packName: "Utilities · Manufacturing · Transit · Water Packs",
+      scopeSummary:
+        "Indicative installation across sectors (Water ~$6K / ~10 staff, 5 vendors; Co-op ~$10K / ~20 staff, 10 vendors; Manufacturing ~$12K / ~30 staff, 10 vendors). Software license is always $0 (MPL-2.0).",
     },
     vignettesEyebrow: "BUILT FOR 2:00 AM ACCOUNTABILITY",
-    vignettesTitle: "Human calm above. Surgical Cyber Digital Twin proof underneath.",
+    vignettesTitle: "Human calm above. Surgical engineering proof underneath.",
     vignettes: [
       {
         eyebrow: "PLAIN-ENGLISH LIVE GLASS",
@@ -438,7 +252,7 @@ export const COMMERCIAL_STORIES: Record<
         eyebrow: "OWN YOUR HARDWARE & CODE",
         title: "From ~$1K rack-mounted dual Pi 5 HA to dedicated cloud.",
         description:
-          "Run Docker Compose ($0 HW), redundant Pi 5 blades (~$1,000), enterprise servers ($7,000+), your own cloud tenant, or dedicated single-tenant cloud—with zero hidden proprietary modules.",
+          "Run Docker ($0 HW), redundant Pi 5 blades (~$1,000), enterprise servers ($7,000+), your own cloud tenant, or dedicated single-tenant cloud—zero hidden proprietary code.",
         imageSrc: "/images/solutions/sovereign-rack-appliance.jpg",
         imageAlt: "1U anodized dual-node Raspberry Pi 5 rack appliance with fiber telemetry link",
       },
@@ -452,15 +266,15 @@ export const COMMERCIAL_STORIES: Record<
     headlineLead: "Your substation shouldn't belong to",
     headlineItalic: "your vendor.",
     heroLede:
-      "At 2:14 AM during an ice storm, your relay vendor needs inside SEL-3555 now. Grant a single-use glass airlock in 90 seconds—hold unsafe breaker trips without bricking the relay, and leave zero standing access behind.",
-    primaryCtaLabel: "Inspect 3D Substation Twin",
-    secondaryCtaLabel: "See Before & After",
+      "At 2:14 AM during an ice storm, your relay vendor needs inside SEL-3555 now. Grant a single-use glass airlock in 90 seconds—hold unsafe breaker trips without bricking the relay, and stream 24/7 outbound data via Eigenia OneWay.",
+    primaryCtaLabel: "Inspect 3D Co-op Cyber Twin",
+    secondaryCtaLabel: "View Diode + PAM Architecture",
     quietTrustNote:
       "100% Open-Source MPL-2.0 ($0 Software) · Co-op Benchmark ~$10,000 Install (~20 Staff, 10 Vendors) + From $800/mo",
     heroImageSrc: "/images/solutions/airlock-grid-hero.png",
     heroImageAlt: "High-voltage electric cooperative substation bay behind dark acoustic glass at dusk",
     heroVideoSrc: "/media/videos/airlock-grid-bg.mp4",
-    defaultCdtScene: "electric-coop",
+    defaultCdtModelId: "coop-ref-dl",
     liveGlass: {
       assetTitle: "Substation 04 · SEL-3555 RTAC",
       vendorLine: "Contractor: Henrik V. (Relay OEM) · Authorized by Co-op GM",
@@ -469,32 +283,14 @@ export const COMMERCIAL_STORIES: Record<
       initialSeconds: 18 * 60 + 42,
       standingText: "0% standing creds",
     },
-    beforeAfter: {
-      eyebrow: "NERC CIP-003 / 005 / 010 / 015 WITHOUT $1.46M BLOAT",
-      headline: "Drag to see what changes when you shed flat VPNs & PANW-CyberArk ELAs.",
-      lede: "Compare a rural distribution co-op trapped in legacy PAM overhead against Eigenia Airlock + Eigenia OneWay outbound telemetry.",
-      beforeTag: "BEFORE · LEGACY VPN + ENTERPRISE PAM",
-      beforeTitle: "Always-on risk. Six months to deploy.",
-      beforeBullets: [
-        "Shared substation VPN logins violate CIP-005 intermediate system isolation",
-        "7–12% annual PANW/CyberArk ELA uplifts + heavy Windows/SQL fleet",
-        "Blind session kills risk bricking SEL protective relays mid-flash",
-        "No live link to substation Cyber Digital Twin consequence modeling",
-      ],
-      beforeStatLabel: "LEGACY 5-YR TCO (50 OPS · 250 ASSETS)",
-      beforeStatValue: "$1,460,000",
-      beforeStatNote: "+ 6 months consulting + black-box proprietary agents",
-      afterTag: "AFTER · EIGENIA AIRLOCK GRID + ONEWAY",
-      afterTitle: "90-second JIT entry. Zero inbound ports.",
-      afterBullets: [
-        "Outbound TLS/443 airlock-edge proxies SSH, EWS RDP & RFC 2217 Serial",
-        "Soft-Freeze pauses unsafe DNP3/IEC 61850 actions without dropping link",
-        "Eigenia OneWay streams 24/7 telemetry to G&T SOC & CDT with 0% inbound path",
-        "100% open MPL-2.0 code + CycloneDX SBOM + proactive AI updates",
-      ],
-      afterStatLabel: "CO-OP BENCHMARK (~20 STAFF · 10 VENDORS)",
-      afterStatValue: "~$10,000",
-      afterStatNote: "$0 MPL-2.0 software · Commissioning + From $800/mo support",
+    benchmark: {
+      slug: "electric-coop",
+      sizingLabel: "Typical Co-op (~20 employees · 10 vendors)",
+      installBenchmark: "~$10,000",
+      supportBenchmark: "From $800 / mo",
+      packName: "Electric Co-op Utilities Pack (minimal attack surface)",
+      scopeSummary:
+        "Scoped to substation EMS/SCADA, SEL RTACs, protective relays, DERMS & operations-supporting apps. Software license is always $0 (MPL-2.0)—we only charge for commissioning and ongoing support.",
     },
     vignettesEyebrow: "DESIGNED FOR CO-OP GMS & RELAY ENGINEERS",
     vignettesTitle: "One calm control room. Any sovereign hardware footprint.",
@@ -503,7 +299,7 @@ export const COMMERCIAL_STORIES: Record<
         eyebrow: "FOR GENERAL MANAGERS & SUBSTATION ENGINEERS",
         title: "Glass clarity instead of 400 security alerts.",
         description:
-          "Right-click any RTAC or EMS HMI on the Access Map to model 4-eyes approval and prove 6 live safety gates in 90 seconds. NERC CIP-003/005/010/015 evidence bundles export automatically.",
+          "Right-click any RTAC or EMS HMI on the Access Map to model 4-eyes approval and prove 6 live safety gates in 90 seconds. NERC CIP-003/005/010/015 audit bundles export automatically.",
         imageSrc: "/images/solutions/grid-control-room.jpg",
         imageAlt: "Modern substation control room overlooking rural twilight transformer yard",
       },
@@ -526,14 +322,15 @@ export const COMMERCIAL_STORIES: Record<
     headlineItalic: "without owning your plant.",
     heroLede:
       "When a robotics cell stops at 3:00 AM, every hour costs $50k–$500k. Give OEM engineers 90-second browser access into Studio 5000 or TIA Portal while GuardLogix Safety SIS stays hardware-locked read-only.",
-    primaryCtaLabel: "Inspect 3D Plant Twin",
-    secondaryCtaLabel: "See Before & After",
+    primaryCtaLabel: "Inspect 3D Plant Cyber Twin",
+    secondaryCtaLabel: "View Diode + PAM Architecture",
     quietTrustNote:
       "100% Open-Source MPL-2.0 ($0 Software) · Plant Benchmark ~$12,000 Install (~30 Staff, 10 Vendors) + From $800/mo",
     heroImageSrc: "/images/solutions/airlock-factory-hero.png",
-    heroImageAlt: "Dark architectural observation gallery overlooking precision industrial robotics cells",
+    heroImageAlt:
+      "Dark architectural observation gallery overlooking precision industrial robotics cells",
     heroVideoSrc: "/media/videos/airlock-factory-bg.mp4",
-    defaultCdtScene: "critical-manufacturing",
+    defaultCdtModelId: "brw-ref-001",
     liveGlass: {
       assetTitle: "Line 03 IDMZ · Studio 5000 OEM EWS",
       vendorLine: "Contractor: K. Weber (Robotics OEM) · Approved by Controls Director",
@@ -542,43 +339,25 @@ export const COMMERCIAL_STORIES: Record<
       initialSeconds: 22 * 60 + 15,
       standingText: "0% standing creds",
     },
-    beforeAfter: {
-      eyebrow: "IEC 62443 & EU NIS2 WITHOUT TEAMVIEWER SPRAWL",
-      headline: "Drag to replace OEM AnyDesk & $1.46M PAM bloat with Purdue containment.",
-      lede: "Compare exposed OEM jump boxes and multi-month PAM consultants against 90-second IDMZ provisioning and Eigenia OneWay plant historian streaming.",
-      beforeTag: "BEFORE · OEM TEAMVIEWER + LEGACY PAM",
-      beforeTitle: "Shared passwords. Blind PLC downloads.",
-      beforeBullets: [
-        "Disguised contractor laptops bridge ransomware straight to Purdue L2",
-        "No SFTP firmware CDR scan or read-only lock on GuardLogix SIS",
-        "$618k–$1.46M legacy PAM licenses push bloated IT UI onto controls teams",
-        "Zero real-time Cyber Digital Twin visibility across cell boundaries",
-      ],
-      beforeStatLabel: "ONE ACCIDENTAL LINE HALT + LEGACY PAM",
-      beforeStatValue: "$500k / hr",
-      beforeStatNote: "+ $618k–$1.46M 5-yr incumbent PAM contract",
-      afterTag: "AFTER · EIGENIA AIRLOCK FACTORY + ONEWAY",
-      afterTitle: "Safety SIS locked. SFTP firmware scanned.",
-      afterBullets: [
-        "10-minute passive Claroty/Dragos/Nozomi import into PostgreSQL ltree cells",
-        "SCIM 2.0 instant OEM kill-switch when contractor rotation ends",
-        "Eigenia OneWay streams AVEVA PI & SOC telemetry outbound with zero inbound path",
-        "100% open MPL-2.0 code + CycloneDX SBOM + AI dependency updates",
-      ],
-      afterStatLabel: "PLANT BENCHMARK (~30 STAFF · 10 VENDORS)",
-      afterStatValue: "~$12,000",
-      afterStatNote: "$0 MPL-2.0 software · Commissioning + From $800/mo support",
+    benchmark: {
+      slug: "critical-manufacturing",
+      sizingLabel: "Typical Plant (~30 employees · 10 vendors)",
+      installBenchmark: "~$12,000",
+      supportBenchmark: "From $800 / mo",
+      packName: "Manufacturing Sector Pack (Purdue L1–L4 + Safety SIS Lock)",
+      scopeSummary:
+        "Scoped to SCADA/HMI, DCS/PLC EWS, SFTP firmware AV/CDR staging, AVEVA PI historians & operations-supporting apps. Software license is always $0 (MPL-2.0).",
     },
     vignettesEyebrow: "BUILT FOR CONTROLS DIRECTORS & PLANT CISOS",
     vignettesTitle: "Zero unapproved firmware touches your line.",
     vignettes: [
       {
-        eyebrow: "PASSIVE DISCOVERY TO LIVE ACCESS IN 90S",
+        eyebrow: "PURDUE CONTAINMENT WITHOUT BLOAT",
         title: "Smaller attack surface, focused operator UI.",
         description:
-          "The Manufacturing Sector Pack exposes strictly what plant engineers need—EWS browser RDP/VNC, SFTP CDR quarantine, and GuardLogix SIS locks—removing unnecessary enterprise clutter.",
-        imageSrc: "/images/solutions/airlock-factory-hero.png",
-        imageAlt: "Precision automated assembly cells seen behind dark industrial gallery glass",
+          "The Manufacturing Pack exposes strictly what plant engineers use—EWS browser RDP/VNC, SFTP CDR quarantine, and GuardLogix SIS locks—removing unnecessary enterprise clutter.",
+        imageSrc: "/images/solutions/factory-control-room.jpg",
+        imageAlt: "Precision manufacturing engineering gallery overlooking robotic cells at twilight",
       },
       {
         eyebrow: "FIVE SOVEREIGN DEPLOYMENTS",
@@ -599,14 +378,14 @@ export const COMMERCIAL_STORIES: Record<
     headlineItalic: "a shared password.",
     heroLede:
       "Public works teams protect drinking water—on municipal budgets. Put 4-eyes approval in front of every chlorine setpoint and cellular lift-station RTU, ready for AWIA §1433 and EPA Sanitary Surveys.",
-    primaryCtaLabel: "Inspect 3D Treatment Twin",
-    secondaryCtaLabel: "See Before & After",
+    primaryCtaLabel: "Inspect 3D Utility Cyber Twin",
+    secondaryCtaLabel: "View Diode + PAM Architecture",
     quietTrustNote:
       "100% Open-Source MPL-2.0 ($0 Software) · Water Benchmark ~$6,000 Install (~10 Staff, 5 Vendors) + From $800/mo",
     heroImageSrc: "/images/solutions/airlock-water-hero.png",
     heroImageAlt: "Municipal water treatment clearwell basin seen behind dark architectural glass",
     heroVideoSrc: "/media/videos/airlock-water-bg.mp4",
-    defaultCdtScene: "water-utility",
+    defaultCdtModelId: "bess-ref-001",
     liveGlass: {
       assetTitle: "Clearwell 01 · Chlorine Dosing HMI",
       vendorLine: "Contractor: R. Alvarez (SCADA Support) · 4-Eyes Approved",
@@ -615,32 +394,14 @@ export const COMMERCIAL_STORIES: Record<
       initialSeconds: 16 * 60 + 10,
       standingText: "0% standing creds",
     },
-    beforeAfter: {
-      eyebrow: "AWIA §1433 & EPA CYB-4 ON PUBLIC-WORKS ECONOMICS",
-      headline: "Drag to replace public-IP cellular RTUs & $150k/yr PAM quotes.",
-      lede: "Compare exposed lift-station modems and overpriced enterprise PAM against 4-eyes chemical dosing safety and Eigenia OneWay outbound telemetry.",
-      beforeTag: "BEFORE · EXPOSED CELLULAR RTUS + PAM BLOAT",
-      beforeTitle: "Open pump stations. Unaffordable enterprise fees.",
-      beforeBullets: [
-        "Cellular lift-station modems exposed or managed with shared passwords",
-        "Zero real-time guardrails on chlorine/fluoride Modbus coil writes",
-        "$150k+/yr incumbent PAM contracts starve municipal treatment budgets",
-        "Manual spreadsheet scraping before every EPA Sanitary Survey CYB-4",
-      ],
-      beforeStatLabel: "LEGACY 5-YR MUNICIPAL PAM TCO",
-      beforeStatValue: "$618,000+",
-      beforeStatNote: "+ annual license uplifts + cloud lock-in",
-      afterTag: "AFTER · EIGENIA AIRLOCK WATER + ONEWAY",
-      afterTitle: "4-eyes dosing gate. Turnkey EPA proof.",
-      afterBullets: [
-        "Outbound TLS/443 lift-station edge tunnels—zero open cellular IPs",
-        "Real-time chemical dosing lock + read-only LIMS water quality SQL proxy",
-        "Eigenia OneWay streams SCADA telemetry outbound with 0% inbound risk",
-        "100% open MPL-2.0 code + CycloneDX SBOM + AI dependency updates",
-      ],
-      afterStatLabel: "WATER UTILITY BENCHMARK (~10 STAFF · 5 VENDORS)",
-      afterStatValue: "~$6,000",
-      afterStatNote: "$0 MPL-2.0 software · Commissioning + From $800/mo support",
+    benchmark: {
+      slug: "water-utility",
+      sizingLabel: "Typical Water Utility (~10 employees · 5 vendors)",
+      installBenchmark: "~$6,000",
+      supportBenchmark: "From $800 / mo",
+      packName: "Water Utility Sector Pack (4-Eyes Dosing + Lift-Station Edge)",
+      scopeSummary:
+        "Scoped to treatment SCADA, chlorine/fluoride dosing HMIs, cellular lift-station RTUs, LIMS SQL & operations-supporting apps. Software license is always $0 (MPL-2.0).",
     },
     vignettesEyebrow: "BUILT FOR WATER DIRECTORS & SCADA SUPERINTENDENTS",
     vignettesTitle: "Life-safety protection built for municipal budgets.",
@@ -650,8 +411,8 @@ export const COMMERCIAL_STORIES: Record<
         title: "Turnkey AWIA §1433 & EPA CYB-4 audit binders.",
         description:
           "Every remote vendor intervention is linked to a Ticket Desk work order, Passkey/TOTP MFA, signed video replay, and Eigenia Cyber Digital Twin provenance.",
-        imageSrc: "/images/solutions/airlock-water-hero.png",
-        imageAlt: "Water treatment facility clearwell and filtration gallery at twilight",
+        imageSrc: "/images/solutions/water-control-room.jpg",
+        imageAlt: "Municipal water treatment SCADA control room overlooking filtration hall",
       },
       {
         eyebrow: "FIVE SOVEREIGN DEPLOYMENTS",

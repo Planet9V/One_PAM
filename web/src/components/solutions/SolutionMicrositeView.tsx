@@ -1,96 +1,59 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Download,
   ExternalLink,
-  FileSpreadsheet,
-  Send,
   ShieldCheck,
 } from "lucide-react";
 import { AirlockCommercialFooter } from "@/components/solutions/AirlockCommercialChrome";
-import {
-  OneWayDiodeBundleSection,
-  SovereignDeploymentAndPacksSection,
-} from "@/components/solutions/AirlockSovereigntyShowcase";
-import { BeforeAfterScrubber } from "@/components/solutions/BeforeAfterScrubber";
 import { CommercialCinemaHero } from "@/components/solutions/CommercialCinemaHero";
-import { CyberDigitalTwinStage3D } from "@/components/solutions/CyberDigitalTwinStage3D";
 import {
   COMMERCIAL_STORIES,
   type CommercialVerticalSlug,
 } from "@/components/solutions/commercialStoryConfig";
+import { EngineeringDiodePamDiagram } from "@/components/solutions/EngineeringDiodePamDiagram";
 import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
+import { RealCyberDigitalTwinEmbed } from "@/components/solutions/RealCyberDigitalTwinEmbed";
+import { SoftExitAndProductProof } from "@/components/solutions/SoftExitAndProductProof";
+import { SovereignEconomicsPaper } from "@/components/solutions/SovereignEconomicsPaper";
+import { WhitepaperDownloadLibrary } from "@/components/solutions/WhitepaperDownloadLibrary";
 import { DataState } from "@/components/shared/DataState";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   useSolutionDetailQuery,
   useSubmitSolutionLeadMutation,
 } from "@/hooks/useAirlockQueries";
 import { solutionArtifactUrl, type SolutionDetailItem } from "@/lib/api";
 
-const DEMO_SANDBOX_URL =
-  process.env.NEXT_PUBLIC_DEMO_SANDBOX_URL || "https://demo.eigenia.nl";
-
-const VERTICAL_COPY: Record<
-  CommercialVerticalSlug,
-  {
-    orgPlaceholder: string;
-    emailPlaceholder: string;
-    siteCountLabel: string;
-    notesPlaceholder: string;
-  }
-> = {
-  "electric-coop": {
-    orgPlaceholder: "Valley Electric Co-op",
-    emailPlaceholder: "alex@coop-utility.org",
-    siteCountLabel: "Substations / Sites",
-    notesPlaceholder: "SEL-3555 RTAC + DNP3 + NERC CIP-005 + CDT Twin pilot",
-  },
-  "critical-manufacturing": {
-    orgPlaceholder: "Midwest Precision Manufacturing",
-    emailPlaceholder: "ops@precision-mfg.com",
-    siteCountLabel: "Plants / Production Lines",
-    notesPlaceholder: "Rockwell/Siemens EWS + OpenPLC Modbus + IEC 62443 + CDT Twin pilot",
-  },
-  "water-utility": {
-    orgPlaceholder: "Metro Water & Wastewater Authority",
-    emailPlaceholder: "scada@metrowater.gov",
-    siteCountLabel: "Treatment Plants / Pump Stations",
-    notesPlaceholder: "VTScada / Ignition HMI + cellular RTUs + AWIA §1433 + CDT Twin pilot",
-  },
-};
-
-const FRAMEWORK_LABELS: Record<string, string> = {
-  NERC_CIP: "NERC CIP",
-  IEC62443: "IEC 62443",
-  AWIA_EPA: "AWIA / EPA",
-};
-
-function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+interface SolutionMicrositeViewProps {
+  slug: string;
+  initialData?: SolutionDetailItem | null;
 }
 
 /**
- * Industry-native vertical microsite view (grid.eigenia.nl, factory.eigenia.nl,
- * water.eigenia.nl) pairing Concept A cinema storytelling with live 3D Cyber Digital Twin proof.
+ * Full-story vertical microsite for Grid (`electric-coop`), Factory (`critical-manufacturing`),
+ * and Water (`water-utility`): Nocturnal Cinema hero + Live Glass -> Warm Gallery Paper Swiss
+ * engineering diagrams -> real CDT 3D twin -> Soft-Exit & proof -> Sovereign Economics +
+ * 5-Yr Escape Calculator -> Executive PDF library -> collapsible blueprint & 30-day pilot.
  */
 export function SolutionMicrositeView({
   slug,
-  initialData = null,
-}: {
-  slug: string;
-  initialData?: SolutionDetailItem | null;
-}) {
+  initialData,
+}: SolutionMicrositeViewProps) {
+  const story =
+    slug in COMMERCIAL_STORIES
+      ? COMMERCIAL_STORIES[slug as CommercialVerticalSlug]
+      : COMMERCIAL_STORIES.hub;
+
   const detailQuery = useSolutionDetailQuery(slug, initialData);
-  const submitLead = useSubmitSolutionLeadMutation(slug);
+  const leadMutation = useSubmitSolutionLeadMutation(slug);
   const pilotFormRef = useRef<HTMLDivElement | null>(null);
 
   const [organization, setOrganization] = useState("");
@@ -99,385 +62,418 @@ export function SolutionMicrositeView({
   const [roleTitle, setRoleTitle] = useState("");
   const [siteCount, setSiteCount] = useState("1");
   const [notes, setNotes] = useState("");
-  const [leadNotice, setLeadNotice] = useState("");
-  const [leadError, setLeadError] = useState("");
 
-  const detail = detailQuery.data;
-  const resolvedSlug: CommercialVerticalSlug =
-    slug === "critical-manufacturing" || slug === "water-utility" ? slug : "electric-coop";
-  const story = COMMERCIAL_STORIES[resolvedSlug];
-  const verticalCopy = VERTICAL_COPY[resolvedSlug];
-
-  function scrollToPilot(preNote?: string) {
-    if (preNote) {
-      setNotes((prev) => (prev.trim() ? prev : preNote));
-    }
-    pilotFormRef.current?.scrollIntoView({ behavior: "smooth" });
+  function scrollToSection(sectionId: string) {
+    if (typeof document === "undefined") return;
+    document
+      .getElementById(sectionId)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  async function handleSubmitLead(e: React.FormEvent) {
+  function scrollToPilot(noteOverride?: string) {
+    if (noteOverride) {
+      setNotes((prev) =>
+        prev.trim() ? `${prev.trim()}\n${noteOverride}` : noteOverride
+      );
+    }
+    pilotFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function handlePilotSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLeadNotice("");
-    setLeadError("");
-    try {
-      const created = await submitLead.mutateAsync({
+    if (!organization.trim() || !contactName.trim() || !email.trim()) return;
+    leadMutation.mutate(
+      {
         organization: organization.trim(),
         contact_name: contactName.trim(),
         email: email.trim(),
-        role_title: roleTitle.trim() || detail?.buyer_persona || "OT Security Lead",
-        site_count: Math.max(1, Number(siteCount) || 1),
-        notes: notes.trim(),
-      });
-      setLeadNotice(
-        `Pilot evaluation registered (ID: ${created.id}) for ${created.organization}.`
-      );
-      setOrganization("");
-      setContactName("");
-      setEmail("");
-      setNotes("");
-    } catch (err) {
-      setLeadError(err instanceof Error ? err.message : String(err));
-    }
+        role_title: roleTitle.trim() || story.benchmark.packName,
+        site_count: Math.max(1, Number.parseInt(siteCount, 10) || 1),
+        notes: notes.trim() || `Requested 30-day shadow pilot via ${story.domainHost}`,
+      },
+      {
+        onSuccess: () => {
+          setOrganization("");
+          setContactName("");
+          setEmail("");
+          setRoleTitle("");
+          setSiteCount("1");
+        },
+      }
+    );
   }
 
+  const navLinks = [
+    { label: "Architecture", href: "#architecture" },
+    { label: "3D Cyber Twin", href: "#cdt-stage" },
+    { label: "Soft-Exit & Proof", href: "#proof" },
+    { label: "Economics", href: "#economics" },
+    { label: "Whitepapers", href: "#downloads" },
+    { label: "All Sectors", href: "/solutions" },
+  ] as const;
+
+  const detail = detailQuery.data;
+
   return (
-    <div className="min-h-screen bg-[#090b0e] text-[#f7f3ed]">
+    <div className="min-h-screen bg-[#faf8f5] text-[#181614]">
+      {/* Act 1: Nocturnal Cinema Hero + Interactive Live Glass */}
       <CommercialCinemaHero
         profile={story}
-        backHref="/solutions"
-        navLinks={[
-          { label: "The Story", href: "#story" },
-          { label: "3D Cyber Twin", href: "#cdt-stage" },
-          { label: "Architecture", href: "#vignettes" },
-          { label: "Pricing & Pilot", href: "#pilot-section" },
-        ]}
+        navLinks={navLinks}
         onPrimaryCta={() => scrollToSection("cdt-stage")}
-        onSecondaryCta={() => scrollToSection("story")}
-        topActionHref="/login"
-        topActionLabel="Operator Sign In"
+        onSecondaryCta={() => scrollToSection("architecture")}
+        onPilotCta={() => scrollToPilot()}
+        backHref="/solutions"
       />
 
-      <BeforeAfterScrubber spec={story.beforeAfter} />
+      {/* Act 2: Swiss Engineering Diagrams — PAM + Eigenia OneWay Data Diode */}
+      <EngineeringDiodePamDiagram />
 
-      <CyberDigitalTwinStage3D
-        defaultScene={story.defaultCdtScene}
-        onExploreCdtPilot={(msg) => scrollToPilot(msg)}
+      {/* Act 3: Real Full-Facility Eigenia Cyber Digital Twin (CDT) 3D Embed */}
+      <RealCyberDigitalTwinEmbed
+        defaultModelId={story.defaultCdtModelId}
+        onBundleCdtPilot={(msg) => scrollToPilot(msg)}
       />
 
-      {/* Editorial Photography Spread */}
-      <section id="vignettes" className="border-b border-hairline bg-[#090b0e] py-20">
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#e5a952]">
-                {story.vignettesEyebrow}
-              </p>
-              <h2 className="mt-2 font-serif text-4xl font-normal leading-tight tracking-tight sm:text-5xl">
-                {story.vignettesTitle}
-              </h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
-                  <ShieldCheck className="size-3.5" data-icon="inline-start" />
-                  Live Sandbox (/graph)
-                </a>
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <a href={solutionArtifactUrl(slug, "pitch-deck.pptx")}>
-                  <Download className="size-3.5" data-icon="inline-start" />
-                  PPTX Pitch
-                </a>
-              </Button>
-            </div>
-          </div>
+      {/* Act 4: Soft-Exit vs Blind Kill + Real Video Clips + Unique Sector Stills */}
+      <SoftExitAndProductProof
+        vignettesEyebrow={story.vignettesEyebrow}
+        vignettesTitle={story.vignettesTitle}
+        vignettes={story.vignettes}
+      />
 
-          <div className="mt-10 grid gap-7 md:grid-cols-2">
-            {story.vignettes.map((vig) => (
-              <article
-                key={vig.title}
-                className="group overflow-hidden rounded-2xl border border-white/10 bg-[#12151b] transition hover:-translate-y-1 hover:border-[#e5a952]/45"
+      {/* Act 5: Sovereign Deployments, Sector Sizing & Escape Legacy PAM Calculator */}
+      <SovereignEconomicsPaper benchmark={story.benchmark} showAllSectors={false} />
+      <section className="border-b border-[#e4ddd2] bg-[#f2ede4] pb-20">
+        <div className="mx-auto max-w-6xl px-6">
+          <PamEscapeCalculator
+            surface="paper"
+            onAttachToPilot={(summaryText) => scrollToPilot(summaryText)}
+          />
+        </div>
+      </section>
+
+      {/* Act 6: Executive Library, FAQ, Collapsible Blueprint Drawer & Pilot Form */}
+      <WhitepaperDownloadLibrary />
+
+      <section
+        id="pilot-section"
+        className="border-b border-[#e4ddd2] bg-[#faf8f5] py-20 text-[#181614]"
+      >
+        <div className="mx-auto max-w-6xl space-y-12 px-6">
+          {/* Collapsible Sector Technical Blueprint Drawer (closed by default) */}
+          <details className="group rounded-2xl border border-[#e4ddd2] bg-white p-6 shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-serif text-2xl font-normal text-[#141210]">
+              <span>
+                Inspect Sector Technical Blueprint, OT Targets, Compliance Controls &amp; Partner Tiers
+              </span>
+              <ChevronDown className="size-5 shrink-0 text-[#c64405] transition-transform group-open:rotate-180" />
+            </summary>
+
+            <div className="mt-6 border-t border-[#e4ddd2] pt-6">
+              <DataState
+                isLoading={detailQuery.isLoading && !detail}
+                error={detail ? undefined : detailQuery.error}
+                isEmpty={!detail}
+                emptyLabel="Sector pack blueprint loads when connected to the Airlock API."
+                onRetry={() => void detailQuery.refetch()}
               >
-                <div className="aspect-[16/10] overflow-hidden">
-                  <img
-                    src={vig.imageSrc}
-                    alt={vig.imageAlt}
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
+                {detail && (
+                  <div className="space-y-8 text-sm">
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <div className="rounded-xl border border-[#e4ddd2] bg-[#faf8f5] p-4">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          SECTOR PACK SCOPE
+                        </p>
+                        <p className="mt-2 font-semibold text-[#141210]">{detail.brand_name}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#524d47]">
+                          {detail.problem_statement}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#e4ddd2] bg-[#faf8f5] p-4">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          PRE-MODELED LAB TOPOLOGY
+                        </p>
+                        <p className="mt-2 font-mono text-2xl font-semibold text-[#141210]">
+                          {detail.asset_count} assets · {detail.zone_count} zones
+                        </p>
+                        <p className="mt-1 text-xs text-[#524d47]">{detail.headline_kpi}</p>
+                      </div>
+                      <div className="rounded-xl border border-[#e4ddd2] bg-[#faf8f5] p-4">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          COMPLIANCE FRAMEWORKS
+                        </p>
+                        <p className="mt-2 text-xs font-medium leading-relaxed text-[#141210]">
+                          {detail.compliance_frameworks.join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+
+                    {detail.pack_assets.length > 0 && (
+                      <div>
+                        <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          PROTECTED OT &amp; OPERATIONS TARGETS ({detail.pack_assets.length})
+                        </h4>
+                        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                          {detail.pack_assets.slice(0, 12).map((asset, idx) => (
+                            <div
+                              key={String(asset.id ?? asset.name ?? idx)}
+                              className="rounded-lg border border-[#e4ddd2] bg-[#faf8f5] px-3.5 py-2.5 text-xs"
+                            >
+                              <p className="font-semibold text-[#141210]">
+                                {String(asset.name ?? asset.hostname ?? "OT Target")}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] text-[#524d47]">
+                                {String(asset.protocol ?? "SSH/RDP")} ·{" "}
+                                {String(asset.zone ?? "Protected Zone")}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {detail.compliance_controls.length > 0 && (
+                      <div>
+                        <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          AUTOMATED AUDIT CONTROLS ({detail.compliance_controls.length})
+                        </h4>
+                        <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+                          {detail.compliance_controls.slice(0, 8).map((ctrl, idx) => (
+                            <div
+                              key={String(ctrl.code ?? ctrl.control_id ?? idx)}
+                              className="rounded-lg border border-[#e4ddd2] bg-[#faf8f5] px-3.5 py-2.5 text-xs"
+                            >
+                              <span className="font-mono font-semibold text-[#c64405]">
+                                {String(ctrl.framework ?? "Control")} ·{" "}
+                                {String(ctrl.code ?? ctrl.control_id ?? "")}
+                              </span>
+                              <p className="mt-1 font-medium text-[#141210]">
+                                {String(ctrl.title ?? ctrl.name ?? "Control Mapping")}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {detail.pricing_tiers.length > 0 && (
+                      <div>
+                        <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          INDICATIVE COMMISSIONING &amp; SUPPORT TIERS
+                        </h4>
+                        <div className="mt-3 grid gap-3 md:grid-cols-3">
+                          {detail.pricing_tiers.map((tier) => (
+                            <div
+                              key={tier.name}
+                              className="rounded-lg border border-[#e4ddd2] bg-[#faf8f5] p-4 text-xs"
+                            >
+                              <p className="font-semibold text-[#141210]">{tier.name}</p>
+                              <p className="mt-1 font-mono text-sm font-semibold text-[#c64405]">
+                                {tier.setup_fee_usd} setup · {tier.monthly_fee_usd}/mo
+                              </p>
+                              <p className="mt-1 text-[#524d47]">{tier.scope}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {detail.artifacts.length > 0 && (
+                      <div>
+                        <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c64405]">
+                          SECTOR SALES DECKS &amp; EVIDENCE PACKS
+                        </h4>
+                        <div className="mt-3 flex flex-wrap gap-2.5">
+                          {detail.artifacts.map((art) => (
+                            <a
+                              key={art.key}
+                              href={solutionArtifactUrl(slug, art.key)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#d8d1c6] bg-[#faf8f5] px-4 py-2 text-xs font-medium text-[#141210] transition hover:border-[#c64405] hover:text-[#c64405]"
+                            >
+                              <Download className="size-3.5" />
+                              {art.title} ({art.format.toUpperCase()})
+                              <ExternalLink className="size-3 opacity-60" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </DataState>
+            </div>
+          </details>
+
+          {/* Clean Light-Paper Closing Section & 30-Day Shadow Pilot Request Form */}
+          <div
+            ref={pilotFormRef}
+            className="grid gap-8 rounded-2xl border border-[#e4ddd2] bg-white p-8 shadow-sm lg:grid-cols-12 lg:p-10"
+          >
+            <div className="flex flex-col justify-between space-y-6 lg:col-span-5">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c64405]">
+                  30-DAY SHADOW PILOT · ZERO CUTOVER RISK
+                </p>
+                <h2 className="mt-2 font-serif text-4xl font-normal leading-[1.08] tracking-tight text-[#141210]">
+                  Start with one facility.{" "}
+                  <span className="not-italic text-[#c64405]">Keep full source control.</span>
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-[#524d47]">
+                  Commission Eigenia Airlock alongside your existing OT controls—plus optional{" "}
+                  <strong className="font-semibold text-[#141210]">Eigenia OneWay</strong> telemetry
+                  and an interactive{" "}
+                  <strong className="font-semibold text-[#141210]">
+                    Eigenia Cyber Digital Twin
+                  </strong>{" "}
+                  walkthrough of your own plant.
+                </p>
+              </div>
+
+              <div className="space-y-2.5 rounded-xl border border-[#e4ddd2] bg-[#faf8f5] p-5 text-xs text-[#524d47]">
+                <div className="flex items-center gap-2 font-semibold text-[#141210]">
+                  <ShieldCheck className="size-4 text-[#c64405]" />
+                  <span>{story.benchmark.packName}</span>
                 </div>
-                <div className="p-7">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#e5a952]">
-                    {vig.eyebrow}
+                <p>{story.benchmark.sizingLabel}</p>
+                <p className="font-mono text-[11px] text-[#141210]">
+                  Install benchmark: {story.benchmark.installBenchmark} · Support:{" "}
+                  {story.benchmark.supportBenchmark} · Software: $0 (MPL-2.0)
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/solutions"
+                    className="inline-flex items-center gap-1 font-medium text-[#c64405] hover:underline"
+                  >
+                    Compare Grid, Factory &amp; Water packs
+                    <ArrowRight className="size-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handlePilotSubmit}
+              className="grid gap-4 sm:grid-cols-2 lg:col-span-7"
+            >
+              <Field>
+                <FieldLabel htmlFor="pilot-org" className="text-[#141210]">
+                  Organization / Utility Name *
+                </FieldLabel>
+                <Input
+                  id="pilot-org"
+                  required
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
+                  placeholder="e.g., Blue Ridge Electric Cooperative"
+                  className="border-[#d8d1c6] bg-[#faf8f5] text-[#141210]"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="pilot-name" className="text-[#141210]">
+                  Your Name *
+                </FieldLabel>
+                <Input
+                  id="pilot-name"
+                  required
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  placeholder="Full name"
+                  className="border-[#d8d1c6] bg-[#faf8f5] text-[#141210]"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="pilot-email" className="text-[#141210]">
+                  Work Email *
+                </FieldLabel>
+                <Input
+                  id="pilot-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ops@organization.org"
+                  className="border-[#d8d1c6] bg-[#faf8f5] text-[#141210]"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="pilot-role" className="text-[#141210]">
+                  Role / Title
+                </FieldLabel>
+                <Input
+                  id="pilot-role"
+                  value={roleTitle}
+                  onChange={(e) => setRoleTitle(e.target.value)}
+                  placeholder="OT Director / Plant Manager / CISO"
+                  className="border-[#d8d1c6] bg-[#faf8f5] text-[#141210]"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="pilot-sites" className="text-[#141210]">
+                  Substations / Plants in Scope
+                </FieldLabel>
+                <Input
+                  id="pilot-sites"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={siteCount}
+                  onChange={(e) => setSiteCount(e.target.value)}
+                  className="border-[#d8d1c6] bg-[#faf8f5] font-mono text-[#141210]"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="pilot-notes" className="text-[#141210]">
+                  OT Stack / Deployment Preference (Docker, Pi 5, Cloud, Diode, CDT)
+                </FieldLabel>
+                <Input
+                  id="pilot-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g., Pi 5 HA rack + Eigenia OneWay + CDT model"
+                  className="border-[#d8d1c6] bg-[#faf8f5] text-[#141210]"
+                />
+              </Field>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 sm:col-span-2">
+                <Button
+                  type="submit"
+                  disabled={leadMutation.isPending}
+                  className="rounded-full bg-[#e05a10] px-6 text-white hover:bg-[#c64405]"
+                >
+                  {leadMutation.isPending
+                    ? "Submitting Pilot Request..."
+                    : "Request 30-Day Shadow Pilot"}
+                  <ArrowRight className="ml-1.5 size-4" />
+                </Button>
+
+                {leadMutation.isSuccess && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-[#177245]">
+                    <CheckCircle2 className="size-4" />
+                    Shadow pilot logged. Eigenia commissioning team will respond with your pack.
                   </p>
-                  <h3 className="mt-2 font-serif text-3xl font-normal text-white">{vig.title}</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-zinc-300">{vig.description}</p>
-                </div>
-              </article>
-            ))}
+                )}
+
+                {leadMutation.isError && (
+                  <p className="text-xs text-[#b91c1c]">
+                    {leadMutation.error instanceof Error
+                      ? leadMutation.error.message
+                      : "Could not submit request right now — email security@eigenia.nl."}
+                  </p>
+                )}
+              </div>
+            </form>
           </div>
         </div>
       </section>
 
-      <main className="mx-auto flex max-w-7xl flex-col gap-8 px-6 py-16">
-        <OneWayDiodeBundleSection />
-        <SovereignDeploymentAndPacksSection />
-
-        <DataState
-          isLoading={detailQuery.isLoading}
-          error={detailQuery.error}
-          isEmpty={!detail}
-          emptyLabel={`Solution variation '${slug}' unavailable.`}
-          onRetry={() => detailQuery.refetch()}
-        >
-          {detail && (
-            <>
-              <Card className="border-hairline bg-surface">
-                <CardHeader>
-                  <CardTitle className="font-serif text-2xl font-normal">
-                    Pre-Configured OT Targets &amp; Compliance Controls ({detail.brand_name})
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4 text-xs">
-                  <div className="grid gap-2 md:grid-cols-2">
-                    {detail.pack_assets.map((asset) => (
-                      <div
-                        key={String(asset.id)}
-                        className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle p-3"
-                      >
-                        <div>
-                          <p className="font-semibold text-primary">{String(asset.name)}</p>
-                          <p className="font-mono text-[11px] text-muted">
-                            {String(asset.zone)} · {String(asset.platform)}
-                          </p>
-                        </div>
-                        <Badge variant={asset.read_only ? "warning" : "success"}>
-                          {asset.read_only
-                            ? "SIS Read-Only"
-                            : Number(asset.criticality) >= 95
-                              ? "Tier-0 Critical"
-                              : `Criticality ${String(asset.criticality)}`}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid gap-2 md:grid-cols-3">
-                    {detail.compliance_controls.map((ctrl) => {
-                      const rawFw = String(ctrl.framework);
-                      return (
-                        <div
-                          key={String(ctrl.control_id)}
-                          className="rounded border border-hairline bg-subtle p-3"
-                        >
-                          <Badge variant="info">
-                            {FRAMEWORK_LABELS[rawFw] ?? rawFw} · {String(ctrl.control_id)}
-                          </Badge>
-                          <p className="mt-1.5 font-medium text-primary">{String(ctrl.title)}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div id="pilot-section">
-                <Card className="border-dutchOrange/30 bg-subtle">
-                  <CardContent className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
-                    <div>
-                      <span className="font-bold text-primary">
-                        $0 MPL-2.0 Open-Source Software — Commissioning, Integration &amp; Support Only:
-                      </span>{" "}
-                      <span className="text-secondary">
-                        100% transparent codebase (zero hidden proprietary modules), scoped to your
-                        OT &amp; operations-supporting apps (Water ~$6K / 10 staff, Co-op ~$10K /
-                        20 staff, Plant ~$12K / 30 staff + from $800/mo support).
-                      </span>
-                    </div>
-                    <Badge variant="success">Zero Hidden Code · CycloneDX SBOM</Badge>
-                  </CardContent>
-                </Card>
-
-                <div className="mt-4 grid gap-4 md:grid-cols-3">
-                  {detail.pricing_tiers.map((tier) => (
-                    <Card
-                      key={tier.name}
-                      className="flex flex-col justify-between border-hairline bg-surface"
-                    >
-                      <div>
-                        <CardHeader className="pb-2">
-                          <Badge variant="accent" className="w-fit">
-                            {tier.setup_fee_usd}
-                          </Badge>
-                          <CardTitle className="pt-1 text-base">{tier.name}</CardTitle>
-                          <p className="font-mono text-lg font-bold text-dutchOrange">
-                            {tier.monthly_fee_usd}
-                          </p>
-                          <p className="text-xs text-muted">{tier.scope}</p>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-1.5 text-xs">
-                          {tier.highlights.map((h) => (
-                            <div key={h} className="flex items-start gap-1.5">
-                              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-dutchOrange" />
-                              <span>{h}</span>
-                            </div>
-                          ))}
-                        </CardContent>
-                      </div>
-                      <div className="p-4 pt-0">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full"
-                          onClick={() =>
-                            scrollToPilot(
-                              `Interested in ${tier.name} (${tier.monthly_fee_usd}) for 30-day Shadow Pilot.`
-                            )
-                          }
-                        >
-                          Select {tier.name}
-                        </Button>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              <Card className="border-hairline bg-surface">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-sm">
-                    <FileSpreadsheet className="size-4 text-dutchOrange" />
-                    Technical Specification, Brochure &amp; Executive Deck (v2.6)
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-2 text-xs md:grid-cols-2 lg:grid-cols-4">
-                  {detail.artifacts
-                    .filter((art) => art.key !== "market-opportunity.md" && art.key !== "site.html")
-                    .map((art) => (
-                      <a
-                        key={art.key}
-                        href={solutionArtifactUrl(detail.slug, art.key)}
-                        target={art.format === "pptx" ? undefined : "_blank"}
-                        rel="noreferrer"
-                        className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle p-3 hover:border-dutchOrange"
-                      >
-                        <div>
-                          <p className="font-semibold text-primary">
-                            {art.title.replace(/v2\.4/g, "v2.6")}
-                          </p>
-                          <p className="font-mono text-[11px] text-muted">
-                            {art.format.toUpperCase()} · {Math.round(art.size_bytes / 1024)} KB
-                          </p>
-                        </div>
-                        <ExternalLink className="size-3.5 shrink-0 text-dutchOrange" />
-                      </a>
-                    ))}
-                </CardContent>
-              </Card>
-
-              <PamEscapeCalculator
-                onAttachToPilot={(summaryText, calc) => {
-                  setSiteCount(String(Math.max(1, Math.round(calc.assets / 50))));
-                  setNotes(summaryText);
-                  pilotFormRef.current?.scrollIntoView({ behavior: "smooth" });
-                }}
-              />
-
-              <div ref={pilotFormRef}>
-                <Card className="border-hairline bg-surface">
-                  <CardHeader>
-                    <CardTitle className="font-serif text-2xl font-normal">
-                      Request a 30-Day Shadow Pilot on {detail.brand_name}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
-                    {leadError && (
-                      <Alert variant="destructive">
-                        <AlertDescription>{leadError}</AlertDescription>
-                      </Alert>
-                    )}
-                    {leadNotice && (
-                      <Alert>
-                        <AlertDescription>{leadNotice}</AlertDescription>
-                      </Alert>
-                    )}
-                    <form
-                      onSubmit={(e) => void handleSubmitLead(e)}
-                      className="grid gap-3 md:grid-cols-3"
-                    >
-                      <Field>
-                        <FieldLabel htmlFor="pilot-org">Organization / Facility</FieldLabel>
-                        <Input
-                          id="pilot-org"
-                          required
-                          value={organization}
-                          onChange={(e) => setOrganization(e.target.value)}
-                          placeholder={verticalCopy.orgPlaceholder}
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="pilot-contact">Contact Name</FieldLabel>
-                        <Input
-                          id="pilot-contact"
-                          required
-                          value={contactName}
-                          onChange={(e) => setContactName(e.target.value)}
-                          placeholder="Alex Morgan"
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="pilot-email">Work Email</FieldLabel>
-                        <Input
-                          id="pilot-email"
-                          required
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder={verticalCopy.emailPlaceholder}
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="pilot-role">Role / Title</FieldLabel>
-                        <Input
-                          id="pilot-role"
-                          value={roleTitle}
-                          onChange={(e) => setRoleTitle(e.target.value)}
-                          placeholder={detail.buyer_persona}
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="pilot-sites">{verticalCopy.siteCountLabel}</FieldLabel>
-                        <Input
-                          id="pilot-sites"
-                          type="number"
-                          min={1}
-                          value={siteCount}
-                          onChange={(e) => setSiteCount(e.target.value)}
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="pilot-notes">Target Protocols / Timeline</FieldLabel>
-                        <Textarea
-                          id="pilot-notes"
-                          rows={1}
-                          value={notes}
-                          onChange={(e) => setNotes(e.target.value)}
-                          placeholder={verticalCopy.notesPlaceholder}
-                        />
-                      </Field>
-                      <div className="flex justify-end md:col-span-3">
-                        <Button type="submit" disabled={submitLead.isPending}>
-                          <Send className="size-3.5" data-icon="inline-start" />
-                          {submitLead.isPending ? "Submitting..." : "Submit Pilot Request"}
-                        </Button>
-                      </div>
-                    </form>
-                  </CardContent>
-                </Card>
-              </div>
-            </>
-          )}
-        </DataState>
-      </main>
       <AirlockCommercialFooter />
     </div>
   );

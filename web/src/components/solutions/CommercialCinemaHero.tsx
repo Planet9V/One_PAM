@@ -19,8 +19,8 @@ interface CommercialCinemaHeroProps {
   navLinks: ReadonlyArray<{ label: string; href: string }>;
   onPrimaryCta: () => void;
   onSecondaryCta: () => void;
-  topActionHref?: string;
-  topActionLabel?: string;
+  onPilotCta: () => void;
+  signInHref?: string;
   backHref?: string;
 }
 
@@ -33,8 +33,8 @@ export function CommercialCinemaHero({
   navLinks,
   onPrimaryCta,
   onSecondaryCta,
-  topActionHref = "/login",
-  topActionLabel = "Operator Sign In",
+  onPilotCta,
+  signInHref = "/login",
   backHref,
 }: CommercialCinemaHeroProps) {
   const [secondsLeft, setSecondsLeft] = useState(profile.liveGlass.initialSeconds);
@@ -91,9 +91,15 @@ export function CommercialCinemaHero({
             ))}
           </nav>
 
-          <div className="flex items-center gap-2">
-            <Button asChild size="sm">
-              <Link href={topActionHref}>{topActionLabel}</Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href={signInHref}
+              className="text-xs font-medium text-zinc-400 transition hover:text-white"
+            >
+              Sign In
+            </Link>
+            <Button type="button" size="sm" onClick={onPilotCta}>
+              Start 30-Day Pilot
             </Button>
           </div>
         </div>
@@ -107,7 +113,7 @@ export function CommercialCinemaHero({
           </p>
           <h1 className="font-serif text-5xl font-normal leading-[0.98] tracking-tight text-[#f7f3ed] sm:text-6xl lg:text-[4.5rem]">
             {profile.headlineLead}{" "}
-            <em className="italic text-[#e5a952]">{profile.headlineItalic}</em>
+            <span className="not-italic text-[#e5a952]">{profile.headlineItalic}</span>
           </h1>
           <p className="max-w-xl text-base font-light leading-relaxed text-[#c8c0b4] sm:text-lg">
             {profile.heroLede}

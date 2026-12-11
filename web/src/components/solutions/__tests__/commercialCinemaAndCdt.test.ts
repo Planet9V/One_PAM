@@ -2,47 +2,59 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  CDT_SCENE_BLUEPRINTS,
   COMMERCIAL_STORIES,
-  type CdtSceneSlug,
+  DEMO_VIDEO_CLIPS,
+  DOWNLOADABLE_LIBRARY_ITEMS,
+  REAL_CDT_MODELS,
 } from "@/components/solutions/commercialStoryConfig";
 
-const PUBLIC_ROOT = path.resolve(process.cwd(), "public");
+describe("commercialStoryConfig & real CDT/collateral assets", () => {
+  const publicRoot = path.resolve(process.cwd(), "public");
 
-describe("Commercial Nocturnal Cinema & Cyber Digital Twin 3D config", () => {
-  it("defines storytelling profiles for hub and all 3 commercial sectors", () => {
-    expect(Object.keys(COMMERCIAL_STORIES)).toEqual([
-      "hub",
-      "electric-coop",
-      "critical-manufacturing",
-      "water-utility",
-    ]);
-    expect(COMMERCIAL_STORIES["water-utility"].beforeAfter.afterStatValue).toBe("~$6,000");
-    expect(COMMERCIAL_STORIES["electric-coop"].beforeAfter.afterStatValue).toBe("~$10,000");
-    expect(COMMERCIAL_STORIES["critical-manufacturing"].beforeAfter.afterStatValue).toBe("~$12,000");
+  it("removes legacy toy GLB models directory", () => {
+    expect(existsSync(path.join(publicRoot, "models", "cdt"))).toBe(false);
   });
 
-  it("ensures every hero photo, video, vignette, and CDT .glb model exists in web/public", () => {
-    for (const profile of Object.values(COMMERCIAL_STORIES)) {
-      const heroImg = path.join(PUBLIC_ROOT, profile.heroImageSrc.replace(/^\//, ""));
-      const heroVid = path.join(PUBLIC_ROOT, profile.heroVideoSrc.replace(/^\//, ""));
-      expect(existsSync(heroImg), `Missing hero image ${heroImg}`).toBe(true);
-      expect(existsSync(heroVid), `Missing hero video ${heroVid}`).toBe(true);
-      for (const v of profile.vignettes) {
-        const vigImg = path.join(PUBLIC_ROOT, v.imageSrc.replace(/^\//, ""));
-        expect(existsSync(vigImg), `Missing vignette image ${vigImg}`).toBe(true);
-      }
+  it("ships genuine full-facility CDT HTML engines in public/cdt-twins", () => {
+    expect(REAL_CDT_MODELS.length).toBeGreaterThanOrEqual(3);
+    for (const model of REAL_CDT_MODELS) {
+      const cleanPath = model.embedUrl.split("?")[0].replace(/^\//, "");
+      expect(existsSync(path.join(publicRoot, cleanPath))).toBe(true);
+    }
+  });
+
+  it("ships real captured demo MP4 clips and unique editorial hero/vignette assets", () => {
+    expect(DEMO_VIDEO_CLIPS.length).toBeGreaterThanOrEqual(2);
+    for (const clip of DEMO_VIDEO_CLIPS) {
+      expect(existsSync(path.join(publicRoot, clip.videoSrc.replace(/^\//, "")))).toBe(
+        true
+      );
     }
 
-    for (const slug of Object.keys(CDT_SCENE_BLUEPRINTS) as CdtSceneSlug[]) {
-      const bp = CDT_SCENE_BLUEPRINTS[slug];
-      expect(bp.equipment.length).toBeGreaterThanOrEqual(4);
-      expect(bp.chapters).toHaveLength(4);
-      expect(bp.cdtSummary).toContain("Cyber Digital Twin");
-      for (const node of bp.equipment) {
-        const glbPath = path.join(PUBLIC_ROOT, node.modelUrl.replace(/^\//, ""));
-        expect(existsSync(glbPath), `Missing CDT model ${glbPath}`).toBe(true);
+    for (const story of Object.values(COMMERCIAL_STORIES)) {
+      expect(existsSync(path.join(publicRoot, story.heroImageSrc.replace(/^\//, "")))).toBe(
+        true
+      );
+      expect(existsSync(path.join(publicRoot, story.heroVideoSrc.replace(/^\//, "")))).toBe(
+        true
+      );
+      expect(story.vignettes[0].imageSrc).not.toBe(story.heroImageSrc);
+      expect(story.vignettes[1].imageSrc).not.toBe(story.vignettes[0].imageSrc);
+      for (const vig of story.vignettes) {
+        expect(existsSync(path.join(publicRoot, vig.imageSrc.replace(/^\//, "")))).toBe(
+          true
+        );
       }
+    }
+  });
+
+  it("ships v2.6 specs, Diode+PAM sheet, and verbatim Jim McKenney whitepapers in public/downloads", () => {
+    const localDownloads = DOWNLOADABLE_LIBRARY_ITEMS.filter((item) =>
+      item.href.startsWith("/downloads/")
+    );
+    expect(localDownloads.length).toBe(5);
+    for (const doc of localDownloads) {
+      expect(existsSync(path.join(publicRoot, doc.href.replace(/^\//, "")))).toBe(true);
     }
   });
 });

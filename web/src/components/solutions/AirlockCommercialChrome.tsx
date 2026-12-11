@@ -160,30 +160,38 @@ export function AirlockHeroVisual({ verticalLabel }: { verticalLabel?: string })
 
 export function AirlockCommercialFooter() {
   return (
-    <footer className="mt-10 border-t border-hairline bg-surface">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-xs text-muted">
+    <footer className="mt-0 border-t border-[#e4ddd2] bg-[#faf8f5] text-[#524d47]">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-xs">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="size-4 text-dutchOrange" />
-          <span className="font-semibold text-primary">Eigenia B.V. — Eigenia Airlock v2.6</span>
+          <ShieldCheck className="size-4 text-[#c64405]" />
+          <span className="font-semibold text-[#141210]">Eigenia B.V. — Eigenia Airlock v2.6</span>
           <span>
             · MPL-2.0 100% Open Source · Airlock + Eigenia OneWay + Cyber Digital Twin (CDT)
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <Link href="/solutions/electric-coop" className="hover:text-primary">
+          <a
+            href="https://eigenia.nl/airlock/whitepaper"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-[#141210]"
+          >
+            Whitepaper
+          </a>
+          <Link href="/solutions/electric-coop" className="hover:text-[#141210]">
             Grid
           </Link>
-          <Link href="/solutions/critical-manufacturing" className="hover:text-primary">
+          <Link href="/solutions/critical-manufacturing" className="hover:text-[#141210]">
             Factory
           </Link>
-          <Link href="/solutions/water-utility" className="hover:text-primary">
+          <Link href="/solutions/water-utility" className="hover:text-[#141210]">
             Water
           </Link>
           <a
             href={`${DEMO_SANDBOX_URL}/audits`}
             target="_blank"
             rel="noreferrer"
-            className="hover:text-primary"
+            className="hover:text-[#141210]"
           >
             Cyber Digital Twin (CDT)
           </a>
@@ -191,7 +199,7 @@ export function AirlockCommercialFooter() {
             href={`${DEMO_SANDBOX_URL}/graph`}
             target="_blank"
             rel="noreferrer"
-            className="hover:text-primary"
+            className="hover:text-[#141210]"
           >
             Live /graph Sandbox
           </a>
@@ -199,11 +207,11 @@ export function AirlockCommercialFooter() {
             href="https://github.com/Planet9V/One_PAM"
             target="_blank"
             rel="noreferrer"
-            className="hover:text-primary"
+            className="hover:text-[#141210]"
           >
             GitHub (MPL-2.0)
           </a>
-          <a href="mailto:security@eigenia.nl" className="hover:text-primary">
+          <a href="mailto:security@eigenia.nl" className="hover:text-[#141210]">
             security@eigenia.nl
           </a>
         </div>
