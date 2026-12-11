@@ -79,7 +79,7 @@ function parseArgs(argv) {
     assetsOnly: argv.includes("--assets-only"),
     useCli: argv.includes("--use-cli"),
     onlyId: getVal("--only="),
-    voice: getVal("--voice=", "Charon"),
+    voice: getVal("--voice=", "Alnilam"),
     style: getVal(
       "--style=",
       "Calm, authoritative, crisp executive keynote narration at a measured confident pace"
