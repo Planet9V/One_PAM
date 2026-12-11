@@ -79,15 +79,25 @@ export function CommercialCinemaHero({
           </div>
 
           <nav className="hidden items-center gap-7 text-xs font-medium text-[#A1A7B3] md:flex">
-            {navLinks.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="transition-colors duration-200 hover:text-white cursor-pointer"
-              >
-                {item.label}
-              </a>
-            ))}
+            {navLinks.map((item) =>
+              item.href.startsWith("/") ? (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="transition-colors duration-200 hover:text-white cursor-pointer"
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="transition-colors duration-200 hover:text-white cursor-pointer"
+                >
+                  {item.label}
+                </a>
+              )
+            )}
           </nav>
 
           <div className="flex items-center">

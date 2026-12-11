@@ -37,6 +37,20 @@
   --warning-soft: #FFFAEB;
   --info: #1849A9;
   --info-soft: #EFF4FF;
+
+  --shadow-dropdown: 0 18px 40px -12px rgba(24, 24, 27, 0.14);
+  --al-comp: #8C857B;
+  --al-comp-soft: #D9D4CB;
+  --al-floor: #B9B3A8;
+  --al-line2: #D8D2C6;
+  --al-accent-ink: #9C3204;
+  --al-accent-soft: rgba(224, 90, 16, 0.09);
+  --al-accent-line: rgba(224, 90, 16, 0.35);
+  --al-l1: #2a78d6;
+  --al-l2: #1baf7a;
+  --al-l3: #eda100;
+  --al-l4: #e87ba4;
+  --al-l5: #6250d6;
 }
 
 .dark,
@@ -73,6 +87,39 @@ html.dark {
   --warning-soft: #2A2010;
   --info: #A4BCFD;
   --info-soft: #131C33;
+
+  --shadow-dropdown: 0 18px 44px -12px rgba(0, 0, 0, 0.7);
+  --al-comp: #6F7580;
+  --al-comp-soft: #2A2E36;
+  --al-floor: #4A4F59;
+  --al-line2: #2E323B;
+  --al-accent-ink: #FF8A4C;
+  --al-accent-soft: rgba(224, 90, 16, 0.16);
+  --al-accent-line: rgba(224, 90, 16, 0.45);
+  --al-l1: #3987e5;
+  --al-l2: #199e70;
+  --al-l3: #c98500;
+  --al-l4: #d55181;
+  --al-l5: #9085e9;
+}
+
+@keyframes al-slide-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media print {
+  html:has(#al-wp-article) {
+    background: #ffffff !important;
+    color: #18181b !important;
+  }
+  #al-wp-article details::details-content {
+    display: block !important;
+  }
 }
 
 @layer base {

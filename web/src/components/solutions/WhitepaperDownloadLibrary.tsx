@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, Download, ExternalLink, FileText } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ChevronDown, Download, ExternalLink, FileText } from "lucide-react";
 import { DOWNLOADABLE_LIBRARY_ITEMS } from "@/components/solutions/commercialStoryConfig";
 
 const FAQS: ReadonlyArray<{ q: string; a: string }> = [
@@ -53,36 +54,54 @@ export function WhitepaperDownloadLibrary() {
           </p>
 
           <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {DOWNLOADABLE_LIBRARY_ITEMS.map((doc) => (
-              <a
-                key={doc.id}
-                href={doc.href}
-                target="_blank"
-                rel="noreferrer"
-                className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#11141A] p-5 transition-colors duration-200 hover:border-[#F06418]/50 hover:bg-[#151922] cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F06418]">
-                      {doc.category}
-                    </span>
-                    <FileText className="size-4 shrink-0 text-[#737A87] transition-colors group-hover:text-[#F06418]" />
+            {DOWNLOADABLE_LIBRARY_ITEMS.map((doc) => {
+              const isInternalPage = !doc.external && !doc.href.endsWith(".pdf");
+              const cardBody = (
+                <>
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F06418]">
+                        {doc.category}
+                      </span>
+                      <FileText className="size-4 shrink-0 text-[#737A87] transition-colors group-hover:text-[#F06418]" />
+                    </div>
+                    <h3 className="mt-2.5 font-display text-base font-semibold leading-snug text-[#F4F5F7]">
+                      {doc.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#A1A7B3]">{doc.subtitle}</p>
                   </div>
-                  <h3 className="mt-2.5 font-display text-base font-semibold leading-snug text-[#F4F5F7]">
-                    {doc.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#A1A7B3]">{doc.subtitle}</p>
-                </div>
-                <div className="mt-4 flex items-center gap-1.5 border-t border-white/[0.08] pt-3 font-mono text-[11px] font-semibold text-[#F06418]">
-                  {doc.external ? (
-                    <ExternalLink className="size-3.5" />
-                  ) : (
-                    <Download className="size-3.5" />
-                  )}
-                  <span>{doc.actionLabel}</span>
-                </div>
-              </a>
-            ))}
+                  <div className="mt-4 flex items-center gap-1.5 border-t border-white/[0.08] pt-3 font-mono text-[11px] font-semibold text-[#F06418]">
+                    {doc.external ? (
+                      <ExternalLink className="size-3.5" />
+                    ) : isInternalPage ? (
+                      <ArrowRight className="size-3.5" />
+                    ) : (
+                      <Download className="size-3.5" />
+                    )}
+                    <span>{doc.actionLabel}</span>
+                  </div>
+                </>
+              );
+
+              const cardCls =
+                "group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#11141A] p-5 transition-colors duration-200 hover:border-[#F06418]/50 hover:bg-[#151922] cursor-pointer";
+
+              return isInternalPage ? (
+                <Link key={doc.id} href={doc.href} className={cardCls}>
+                  {cardBody}
+                </Link>
+              ) : (
+                <a
+                  key={doc.id}
+                  href={doc.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cardCls}
+                >
+                  {cardBody}
+                </a>
+              );
+            })}
           </div>
         </div>
 

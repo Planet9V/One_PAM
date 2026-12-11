@@ -51,22 +51,20 @@ export function SoftExitAndProductProof({
   vignettesEyebrow,
   vignettesTitle,
   vignettes,
+  embeddedInProof = false,
 }: {
   vignettesEyebrow: string;
   vignettesTitle: string;
   vignettes: readonly [EditorialVignetteSpec, EditorialVignetteSpec];
+  embeddedInProof?: boolean;
 }) {
   const [softExitMode, setSoftExitMode] = useState<"airlock" | "blind">("airlock");
   const [selectedClipIdx, setSelectedClipIdx] = useState(0);
   const clip = DEMO_VIDEO_CLIPS[selectedClipIdx] ?? DEMO_VIDEO_CLIPS[0];
 
-  return (
-    <section
-      id="proof"
-      className="border-b border-white/[0.08] bg-[#0C0E12] py-24 text-[#F4F5F7]"
-    >
-      <div className="mx-auto max-w-7xl space-y-20 px-6">
-        {/* Part 1: Playable Blind-Kill vs. Airlock Soft-Exit */}
+  const innerContent = (
+    <div className={embeddedInProof ? "space-y-16" : "mx-auto max-w-7xl space-y-20 px-6"}>
+      {!embeddedInProof && (
         <div>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
@@ -138,8 +136,9 @@ export function SoftExitAndProductProof({
             })}
           </div>
         </div>
+      )}
 
-        {/* Part 2: Real Captured App Demo Reel */}
+      {/* Part 2: Real Captured App Demo Reel */}
         <div className="grid items-center gap-8 rounded-2xl border border-white/[0.08] bg-[#11141A] p-6 text-[#F4F5F7] sm:p-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
             <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
@@ -230,6 +229,18 @@ export function SoftExitAndProductProof({
           </div>
         </div>
       </div>
+  );
+
+  if (embeddedInProof) {
+    return innerContent;
+  }
+
+  return (
+    <section
+      id="proof"
+      className="border-b border-white/[0.08] bg-[#0C0E12] py-24 text-[#F4F5F7]"
+    >
+      {innerContent}
     </section>
   );
 }

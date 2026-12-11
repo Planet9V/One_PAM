@@ -15,6 +15,12 @@ const config: Config = {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
+      fontSize: {
+        "display-3": [
+          "clamp(1.85rem, 1.4rem + 1.8vw, 3rem)",
+          { lineHeight: "1.08", letterSpacing: "-0.025em", fontWeight: "700" },
+        ],
+      },
       colors: {
         canvas: "var(--bg-canvas)",
         surface: "var(--bg-surface)",
@@ -55,6 +61,8 @@ const config: Config = {
         },
         dutchOrange: {
           DEFAULT: "#E05A10",
+          300: "#FF9D6E",
+          400: "#F06418",
           500: "#E05A10",
           600: "#C64405",
           700: "#9C3204",

@@ -170,14 +170,12 @@ export function AirlockCommercialFooter() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <a
-            href="https://eigenia.nl/airlock/whitepaper"
-            target="_blank"
-            rel="noreferrer"
-            className="transition-colors hover:text-[#F4F5F7]"
-          >
-            Whitepaper
-          </a>
+          <Link href="/compare" className="transition-colors hover:text-[#F4F5F7]">
+            Compare Platforms
+          </Link>
+          <Link href="/whitepaper" className="transition-colors hover:text-[#F4F5F7]">
+            Interactive Whitepaper
+          </Link>
           <Link href="/solutions/electric-coop" className="transition-colors hover:text-[#F4F5F7]">
             Grid
           </Link>

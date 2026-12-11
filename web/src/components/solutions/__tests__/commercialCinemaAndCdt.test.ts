@@ -8,15 +8,14 @@ import {
   REAL_CDT_MODELS,
 } from "@/components/solutions/commercialStoryConfig";
 
-describe("commercialStoryConfig, obsidian tokens & real CDT/collateral assets", () => {
+describe("commercialStoryConfig, obsidian tokens, Airlock explainer/compare & whitepaper", () => {
   const publicRoot = path.resolve(process.cwd(), "public");
+  const appRoot = path.resolve(process.cwd(), "src/app");
   const solutionsRoot = path.resolve(process.cwd(), "src/components/solutions");
 
   it("removes legacy toy GLB models directory and installs local Space Grotesk font", () => {
     expect(existsSync(path.join(publicRoot, "models", "cdt"))).toBe(false);
-    expect(
-      existsSync(path.resolve(process.cwd(), "src/app/fonts/space-grotesk-latin.woff2"))
-    ).toBe(true);
+    expect(existsSync(path.join(appRoot, "fonts/space-grotesk-latin.woff2"))).toBe(true);
   });
 
   it("ships genuine full-facility CDT HTML engines in public/cdt-twins", () => {
@@ -48,19 +47,31 @@ describe("commercialStoryConfig, obsidian tokens & real CDT/collateral assets", 
     }
   });
 
-  it("ships v2.6 specs, Diode+PAM sheet, and verbatim Jim McKenney whitepapers in public/downloads", () => {
+  it("ships v2.6 specs, Diode+PAM sheet, both Jim McKenney whitepaper PDFs, and interactive routes", () => {
     const localDownloads = DOWNLOADABLE_LIBRARY_ITEMS.filter((item) =>
       item.href.startsWith("/downloads/")
     );
-    expect(localDownloads.length).toBe(5);
+    expect(localDownloads.length).toBe(6);
     for (const doc of localDownloads) {
       expect(existsSync(path.join(publicRoot, doc.href.replace(/^\//, "")))).toBe(true);
     }
+    expect(
+      existsSync(
+        path.join(publicRoot, "downloads/PAM-Comparison-Whitepaper-Without-Airlock-Jim-McKenney.pdf")
+      )
+    ).toBe(true);
+    expect(existsSync(path.join(appRoot, "compare/page.tsx"))).toBe(true);
+    expect(existsSync(path.join(appRoot, "whitepaper/page.tsx"))).toBe(true);
+    expect(existsSync(path.join(appRoot, "airlock/whitepaper/page.tsx"))).toBe(true);
   });
 
-  it("enforces cohesive obsidian styling, upright display font, and clean navbar chrome", () => {
+  it("enforces cohesive obsidian styling, upright display font, clean navbar, and interactive showcase", () => {
     const commercialFiles = [
       "CommercialCinemaHero.tsx",
+      "CommercialTopNav.tsx",
+      "AirlockProductShowcaseSections.tsx",
+      "AirlockComparePageView.tsx",
+      "AirlockWhitepaperView.tsx",
       "EngineeringDiodePamDiagram.tsx",
       "RealCyberDigitalTwinEmbed.tsx",
       "SoftExitAndProductProof.tsx",
@@ -82,7 +93,13 @@ describe("commercialStoryConfig, obsidian tokens & real CDT/collateral assets", 
     expect(heroSrc).not.toContain("Sign In");
     expect(heroSrc).not.toContain("domainHost");
 
+    const navSrc = readFileSync(path.join(solutionsRoot, "CommercialTopNav.tsx"), "utf8");
+    expect(navSrc).not.toContain("Sign In");
+    expect(navSrc).not.toContain("domainHost");
+
     const hubSrc = readFileSync(path.join(solutionsRoot, "SolutionsHubView.tsx"), "utf8");
     expect(hubSrc).not.toContain("domainHost");
+    expect(hubSrc).toContain("AirlockPamAndMapBand");
+    expect(hubSrc).toContain("AirlockCompareAndValueBand");
   });
 });

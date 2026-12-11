@@ -177,6 +177,15 @@ export const DOWNLOADABLE_LIBRARY_ITEMS: readonly DownloadableDocumentSpec[] = [
     actionLabel: "Download PDF",
   },
   {
+    id: "pam-vendor-neutral-wp",
+    category: "VENDOR-NEUTRAL EDITION · JIM MCKENNEY",
+    title: "PAM Comparison Whitepaper (Vendor-Neutral Edition)",
+    subtitle:
+      "Side-by-side platform benchmark, five-year total cost analysis, and operational risk matrix without Airlock row.",
+    href: "/downloads/PAM-Comparison-Whitepaper-Without-Airlock-Jim-McKenney.pdf",
+    actionLabel: "Download PDF",
+  },
+  {
     id: "complexity-idiot-index",
     category: "RESEARCH WHITEPAPER · JIM MCKENNEY",
     title: "The Complexity Idiot Index: Commodity Floor vs. Legacy Rent",
@@ -187,13 +196,13 @@ export const DOWNLOADABLE_LIBRARY_ITEMS: readonly DownloadableDocumentSpec[] = [
   },
   {
     id: "interactive-wp",
-    category: "INTERACTIVE EDITION · EIGENIA.NL",
+    category: "INTERACTIVE 9-SECTION PAPER",
     title: "Interactive Web Whitepaper: The Architecture of Privileged Access",
     subtitle:
-      "Explore interactive TCO charts, CVE tables, and architectural derivations directly in the browser on eigenia.nl.",
-    href: "https://eigenia.nl/airlock/whitepaper",
-    actionLabel: "Open Interactive",
-    external: true,
+      "Explore interactive TCO charts, CVE tables, Soft-Exit simulations, and architectural derivations directly in your browser.",
+    href: "/whitepaper",
+    actionLabel: "Read Interactive Edition",
+    external: false,
   },
 ];
 

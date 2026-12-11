@@ -64,9 +64,11 @@ function renderDeployIcon(icon: (typeof SOVEREIGN_DEPLOYMENT_OPTIONS)[number]["i
 export function SovereignEconomicsPaper({
   benchmark,
   showAllSectors = false,
+  bgClass = "bg-[#0C0E12]",
 }: {
   benchmark: SectorBenchmarkSummary;
   showAllSectors?: boolean;
+  bgClass?: string;
 }) {
   const [selectedDeployId, setSelectedDeployId] = useState<string>("pi5_rack_ha");
   const activeDeploy =
@@ -76,7 +78,7 @@ export function SovereignEconomicsPaper({
   return (
     <section
       id="economics"
-      className="border-b border-white/[0.08] bg-[#0C0E12] py-24 text-[#F4F5F7]"
+      className={`border-b border-white/[0.08] ${bgClass} py-24 text-[#F4F5F7]`}
     >
       <div className="mx-auto max-w-7xl space-y-14 px-6">
         {/* Five Sovereign Deployments */}

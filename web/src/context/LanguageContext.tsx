@@ -2,9 +2,12 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { SupportedLocale, translations } from "@/locales/translations";
+import { AIRLOCK_EDITORIAL_TRANSLATIONS } from "@/locales/airlock";
 
 interface LanguageContextValue {
   locale: SupportedLocale;
+  lang: SupportedLocale;
+  language: SupportedLocale;
   setLocale: (locale: SupportedLocale) => void;
   t: (key: string) => string;
 }
@@ -38,11 +41,20 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const t = (key: string): string => {
     const dict = translations[locale] || translations.en;
-    return dict[key] || translations.en[key] || key;
+    const editorialLoc = locale === "nl" ? "nl" : "en";
+    return (
+      dict[key] ||
+      translations.en[key] ||
+      AIRLOCK_EDITORIAL_TRANSLATIONS[editorialLoc][key] ||
+      AIRLOCK_EDITORIAL_TRANSLATIONS.en[key] ||
+      key
+    );
   };
 
   return (
-    <LanguageContext.Provider value={{ locale, setLocale, t }}>
+    <LanguageContext.Provider
+      value={{ locale, lang: locale, language: locale, setLocale, t }}
+    >
       {children}
     </LanguageContext.Provider>
   );
