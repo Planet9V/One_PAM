@@ -2,14 +2,34 @@
 
 /**
  * PamExplainer: plain-English definition of privileged access management with interactive
- * glossary popovers and Without PAM vs. With PAM comparison cards.
+ * glossary popovers, visible term cards, full React Flow PamDiagram, and Without PAM vs.
+ * With PAM double-bezel cards.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
+import { EigeniaCard } from "@/components/airlock/EigeniaCard";
+import { PamDiagram, type PamItem } from "@/components/airlock/PamDiagram";
 import { useLanguage } from "@/context/LanguageContext";
 
 export const GLOSSARY = ["pa", "pam", "jit", "vault", "rec"] as const;
 type Term = (typeof GLOSSARY)[number];
+
+const EQUIPMENT: readonly PamItem[] = [
+  { id: "relay", icon: "relay", labelKey: "al_pam_eq_relay" },
+  { id: "rtac", icon: "controller", labelKey: "al_pam_eq_rtac" },
+  { id: "hmi", icon: "monitor", labelKey: "al_pam_eq_hmi" },
+  { id: "hist", icon: "database", labelKey: "al_pam_eq_hist" },
+];
+const PEOPLE: readonly PamItem[] = [
+  { id: "eng", icon: "user", labelKey: "al_pam_u_eng" },
+  { id: "ven", icon: "vendor", labelKey: "al_pam_u_ven" },
+  { id: "ai", icon: "agent", labelKey: "al_pam_u_ai" },
+];
+const PAM_TEXT = {
+  label: "al_pam_with_aria",
+  assetsHead: "al_pam_equip",
+  caption: "al_pam_with_aria",
+} as const;
 
 function GlossTerm({ k, text }: { k: Term; text: string }) {
   const { t } = useLanguage();
@@ -50,15 +70,15 @@ function GlossTerm({ k, text }: { k: Term; text: string }) {
       <span
         role="button"
         tabIndex={0}
-        className="cursor-help border-b-[1.5px] border-dotted border-[#F06418] font-semibold text-[#F4F5F7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F06418]"
+        className="cursor-help border-b-[1.5px] border-dotted border-dutchOrange font-semibold text-primary transition-colors hover:text-dutchOrange-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         aria-describedby={open ? id : undefined}
         aria-expanded={open}
         data-term={k}
-        onClick={() => setPinned(true)}
+        onClick={() => setPinned((p) => !p)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            setPinned(true);
+            setPinned((p) => !p);
           }
         }}
         onMouseEnter={() => setHover(true)}
@@ -72,9 +92,11 @@ function GlossTerm({ k, text }: { k: Term; text: string }) {
         <span
           role="tooltip"
           id={id}
-          className={`pointer-events-none absolute top-full z-30 mt-1.5 block w-64 max-w-[80vw] rounded-xl border border-white/[0.12] bg-[#161A22] p-3 text-left text-[13px] font-normal leading-snug text-[#D4D8E0] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.75)] ${right ? "right-0" : "left-0"}`}
+          className={`tr-in pointer-events-none absolute top-full z-30 mt-1.5 block w-64 max-w-[80vw] rounded-xl border border-hairline bg-surface p-3 text-left text-[13px] font-normal leading-snug text-secondary shadow-[var(--shadow-dropdown)] ${
+            right ? "right-0" : "left-0"
+          }`}
         >
-          <b className="block font-semibold text-[#F4F5F7]">{t(`al_pam_g_${k}_t`)}</b>
+          <b className="block font-semibold text-primary">{t(`al_pam_g_${k}_t`)}</b>
           {t(`al_pam_g_${k}_d`)}
         </span>
       )}
@@ -97,6 +119,7 @@ export type PamSides = { without: string; with: string; bad: string[]; ok: strin
 export function PamExplainer({
   sides,
   bridge = true,
+  figures = true,
   textOnly = false,
 }: {
   sides?: PamSides;
@@ -105,7 +128,7 @@ export function PamExplainer({
   textOnly?: boolean;
 } = {}) {
   const { t } = useLanguage();
-  const lede = "max-w-[72ch] text-base leading-relaxed text-[#A1A7B3] sm:text-lg";
+  const lede = "max-w-[72ch] font-sans text-base font-light leading-relaxed text-secondary sm:text-lg";
   const text = (
     <div className="space-y-4">
       <p className={lede}>{withTerms(t("al_pam_p1"), t)}</p>
@@ -123,32 +146,37 @@ export function PamExplainer({
         aria-label={t("al_pam_g_aria")}
       >
         {GLOSSARY.map((k) => (
-          <div key={k} className="rounded-xl border border-white/[0.08] bg-[#11141A] px-3.5 py-3">
-            <dt className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#F06418]">
+          <div
+            key={k}
+            className="rounded-xl border border-hairline bg-surface px-3.5 py-3 transition-colors duration-300 ease-out-soft hover:border-dutchOrange/50"
+          >
+            <dt className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-dutchOrange">
               {t(`al_pam_g_${k}_t`)}
             </dt>
-            <dd className="mt-1 text-[13px] text-[#A1A7B3]">{t(`al_pam_g_${k}_d`)}</dd>
+            <dd className="mt-1 text-[13px] text-secondary">{t(`al_pam_g_${k}_d`)}</dd>
           </div>
         ))}
       </dl>
+
+      {figures && <PamDiagram assets={EQUIPMENT} users={PEOPLE} showAiBand={false} text={PAM_TEXT} />}
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {(["bad", "ok"] as const).map((side) => {
           const bad = side === "bad";
           const Mark = bad ? X : Check;
           return (
-            <div
+            <EigeniaCard
               key={side}
+              accent={!bad}
+              spotlight={!bad}
+              hoverEffect
               data-testid={`pam-${side}`}
-              className={`flex h-full flex-col gap-4 rounded-2xl border p-5 sm:p-6 ${
-                bad
-                  ? "border-red-500/30 bg-[#140B0D]"
-                  : "border-[#F06418]/40 bg-[#11141A]"
-              }`}
+              innerClassName="flex h-full flex-col gap-4 p-[18px] sm:p-[22px]"
             >
               <div className="space-y-2">
                 <span
                   className={`font-mono text-[11px] font-semibold uppercase tracking-[0.2em] ${
-                    bad ? "text-red-400" : "text-[#F06418]"
+                    bad ? "text-danger" : "text-dutchOrange"
                   }`}
                 >
                   {sides
@@ -158,32 +186,36 @@ export function PamExplainer({
                     : t(bad ? "al_pam_without" : "al_pam_with")}
                 </span>
                 {!sides && (
-                  <p className="text-[15px] font-semibold leading-snug text-[#F4F5F7]">
+                  <p className="text-[15px] font-semibold leading-snug text-primary">
                     {t(bad ? "al_pam_noone" : "al_pam_only")}
                   </p>
                 )}
               </div>
-              <ul className="m-0 list-none space-y-2.5 border-t border-white/[0.08] pt-4 text-sm text-[#A1A7B3]">
-                {(sides ? (bad ? sides.bad : sides.ok) : [1, 2, 3].map((n) => t(`al_pam_${side}_${n}`))).map(
-                  (line) => (
-                    <li key={line} className="flex items-start gap-2.5">
-                      <Mark
-                        aria-hidden
-                        className={`mt-0.5 h-4 w-4 flex-none ${
-                          bad ? "text-red-400" : "text-emerald-400"
-                        }`}
-                      />
-                      {line}
-                    </li>
-                  )
-                )}
+              <ul className="m-0 list-none space-y-2.5 border-t border-hairline pt-4 text-sm text-secondary">
+                {(sides
+                  ? bad
+                    ? sides.bad
+                    : sides.ok
+                  : [1, 2, 3].map((n) => t(`al_pam_${side}_${n}`))
+                ).map((line) => (
+                  <li key={line} className="flex items-start gap-2.5">
+                    <Mark
+                      aria-hidden
+                      className={`mt-0.5 h-4 w-4 flex-none ${
+                        bad ? "text-danger" : "text-success"
+                      }`}
+                    />
+                    {line}
+                  </li>
+                ))}
               </ul>
-            </div>
+            </EigeniaCard>
           );
         })}
       </div>
+
       {bridge && (
-        <p className="max-w-[46em] border-l-[3px] border-[#F06418] pl-[18px] font-display text-lg font-semibold leading-snug text-[#F4F5F7] sm:text-xl">
+        <p className="max-w-[46em] border-l-[3px] border-dutchOrange pl-[18px] font-serif text-[clamp(1.1rem,1rem+0.6vw,1.45rem)] font-normal not-italic leading-snug text-primary">
           {t("al_pam_bridge")}
         </p>
       )}

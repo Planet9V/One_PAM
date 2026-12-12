@@ -22,7 +22,7 @@ export function CommercialTopNav({
     { label: "Architecture", href: "/solutions#what-is-pam" },
     { label: "3D Cyber Twin", href: "/solutions#cdt-stage" },
     { label: "Compare", href: "/compare", match: "/compare" },
-    { label: "Whitepaper", href: "/whitepaper", match: "/whitepaper" },
+    { label: "Whitepaper", href: "/airlock/whitepaper", match: "/whitepaper" },
   ] as const;
 
   return (

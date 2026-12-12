@@ -14,7 +14,11 @@ import { JOURNEY_STEPS, SessionJourney } from "@/components/airlock/SessionJourn
 import { SoftExitSim } from "@/components/airlock/SoftExitSim";
 import { TcoRace } from "@/components/airlock/TcoRace";
 import { ValueCards } from "@/components/airlock/ValueCards";
-import { RoleConsoles } from "@/components/airlock/product/ProductParts";
+import {
+  DeployFailover,
+  PilotWeeks,
+  RoleConsoles,
+} from "@/components/airlock/product/ProductParts";
 import { PLATE } from "@/components/airlock/ui";
 import { EYEBROW, H2, H2_SUB, LEAD } from "@/components/airlock/sectionType";
 import { PamEscapeCalculator } from "@/components/solutions/PamEscapeCalculator";
@@ -25,27 +29,28 @@ import { fill, usd, type Lang } from "@/lib/airlock/format";
 import { AIRLOCK_PRICING } from "@/lib/airlock/whitepaper";
 
 /**
- * Act 2: Plain-English PAM Explainer + Interactive "Who can reach your controllers today?"
- * architecture map (`Today` vs. `With Airlock`).
+ * Act 2: Complete Eigenia PAM Explainer (glossary + full React Flow PamDiagram +
+ * double-bezel Without/With cards) followed by the auto-stepping Today/Airlock
+ * facility architecture map (`ArchitectureMapWithSteps`).
  */
 export function AirlockPamAndMapBand() {
   const { t, lang } = useLanguage();
   return (
     <section
       id="what-is-pam"
-      className="border-b border-white/[0.08] bg-[#0C0E12] py-24 text-[#F4F5F7]"
+      className="border-b border-hairline bg-subtle py-20 text-primary lg:py-24"
     >
-      <div className="mx-auto max-w-7xl space-y-10 px-6">
+      <div className="mx-auto max-w-7xl space-y-12 px-6">
         <div className="space-y-3">
           <span className={EYEBROW}>{t("al_l_pam_eyebrow")}</span>
-          <h2 lang={lang} className={H2}>
+          <h2 lang={lang} className={`${H2} hyphens-auto`}>
             {t("al_l_pam_h")}
           </h2>
         </div>
 
-        <PamExplainer textOnly />
+        <PamExplainer bridge={false} />
 
-        <div className="space-y-3 pt-4">
+        <div className="space-y-3 border-t border-hairline pt-10">
           <h3 lang={lang} className={H2_SUB}>
             {t("al_l_prob_h")}
           </h3>
@@ -63,8 +68,8 @@ export function AirlockPamAndMapBand() {
 }
 
 /**
- * Act 3: Interactive Soft-Exit Sim + Session Journey tabs + Role Consoles + real product
- * demo footage & sector control-room imagery.
+ * Act 3: Auto-progressing Soft-Exit Sim + 7-step Session Journey + Role Consoles +
+ * Live HA Failover & 4-Week Pilot proof + captured product MP4 footage & sector stills.
  */
 export function AirlockSeeItWorkBand({
   vignettesEyebrow,
@@ -79,13 +84,13 @@ export function AirlockSeeItWorkBand({
   return (
     <section
       id="proof"
-      className="border-b border-white/[0.08] bg-[#07080A] py-24 text-[#F4F5F7]"
+      className="border-b border-hairline bg-canvas py-20 text-primary lg:py-24"
     >
       <div className="mx-auto max-w-7xl space-y-16 px-6">
         <div className="space-y-10">
           <div className="space-y-3">
             <span className={EYEBROW}>{t("al_l_see_eyebrow")}</span>
-            <h2 lang={lang} className={H2}>
+            <h2 lang={lang} className={`${H2} hyphens-auto`}>
               {t("al_pp_end_h")}
             </h2>
             <p lang={lang} className={LEAD}>
@@ -116,8 +121,8 @@ export function AirlockSeeItWorkBand({
           />
         </div>
 
-        {/* Consoles for every role */}
-        <div className="space-y-8 border-t border-white/[0.08] pt-14">
+        {/* Consoles for every role (auto-stepping) */}
+        <div className="space-y-8 border-t border-hairline pt-14">
           <div className="space-y-3">
             <span className={EYEBROW}>{t("al_pp_roles_eyebrow")}</span>
             <h3 lang={lang} className={H2_SUB}>
@@ -130,8 +135,31 @@ export function AirlockSeeItWorkBand({
           <RoleConsoles />
         </div>
 
-        {/* Real product MP4 footage & unique sector stills */}
-        <div className="border-t border-white/[0.08] pt-14">
+        {/* Active HA Failover & 4-Week Pilot Progression */}
+        <div className="space-y-10 border-t border-hairline pt-14">
+          <div className="space-y-3">
+            <span className={EYEBROW}>{t("al_pp_dep_eyebrow")}</span>
+            <h3 lang={lang} className={H2_SUB}>
+              {t("al_pp_dep_h")}
+            </h3>
+            <p lang={lang} className={LEAD}>
+              <WithCites text={t("al_pp_dep_lead")} />
+            </p>
+          </div>
+          <DeployFailover />
+          <div className="space-y-3 pt-4">
+            <h3 lang={lang} className={H2_SUB}>
+              {t("al_pp_pilot_h")}
+            </h3>
+            <p lang={lang} className={LEAD}>
+              <WithCites text={t("al_pp_pilot_lead")} />
+            </p>
+          </div>
+          <PilotWeeks />
+        </div>
+
+        {/* Real product MP4 footage & sector control-room stills */}
+        <div className="border-t border-hairline pt-14">
           <SoftExitAndProductProof
             vignettesEyebrow={vignettesEyebrow}
             vignettesTitle={vignettesTitle}
@@ -145,8 +173,8 @@ export function AirlockSeeItWorkBand({
 }
 
 /**
- * Act 5: "How does it compare?" 4-tab suite (Transports, Strengths, Which fits you, Five-year cost)
- * + Escape Legacy PAM calculator + links to `/compare` & `/whitepaper` + 4 Stakeholder Value Cards.
+ * Act 5: Auto-touring "How does it compare?" 4-tab suite (Transports, Strengths,
+ * Which fits you, Five-year cost) + Escape Calculator + 4 Stakeholder Value Cards.
  */
 export function AirlockCompareAndValueBand({
   onAttachToPilot,
@@ -164,14 +192,14 @@ export function AirlockCompareAndValueBand({
   return (
     <section
       id="compare"
-      className="border-b border-white/[0.08] bg-[#0C0E12] py-24 text-[#F4F5F7]"
+      className="border-b border-hairline bg-subtle py-20 text-primary lg:py-24"
     >
       <div className="mx-auto max-w-7xl space-y-16 px-6">
         <div className="space-y-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-3">
               <span className={EYEBROW}>{t("al_pp_cmp_eyebrow")}</span>
-              <h2 lang={lang} className={H2}>
+              <h2 lang={lang} className={`${H2} hyphens-auto`}>
                 {t("al_pp_cmp_h")}
               </h2>
               <p lang={lang} className={LEAD}>
@@ -181,16 +209,16 @@ export function AirlockCompareAndValueBand({
             <div className="flex flex-wrap gap-2.5">
               <Link
                 href="/compare"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#11141A] px-4 py-2 text-xs font-semibold text-[#F4F5F7] transition-colors hover:border-[#F06418] hover:text-[#F06418] cursor-pointer"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-semibold text-primary transition-colors duration-300 ease-out-soft hover:border-dutchOrange hover:text-dutchOrange"
               >
                 Open Full Comparison Page
                 <ArrowRight className="size-3.5" />
               </Link>
               <Link
-                href="/whitepaper"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#11141A] px-4 py-2 text-xs font-semibold text-[#F4F5F7] transition-colors hover:border-[#F06418] hover:text-[#F06418] cursor-pointer"
+                href="/airlock/whitepaper"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-semibold text-primary transition-colors duration-300 ease-out-soft hover:border-dutchOrange hover:text-dutchOrange"
               >
-                <BookOpen className="size-3.5 text-[#F06418]" />
+                <BookOpen className="size-3.5 text-dutchOrange" />
                 Read Interactive Whitepaper
               </Link>
             </div>
@@ -199,6 +227,8 @@ export function AirlockCompareAndValueBand({
           <CompareTabs
             label={t("al_l_tabs_aria")}
             testId="ap-compare-tabs"
+            autoCycle
+            intervalMs={6800}
             tabs={[
               { key: "proto", label: t("al_pp_tab_proto"), panel: <ProtocolMatrix /> },
               { key: "radar", label: t("al_pp_tab_radar"), panel: <ResilienceRadar /> },
@@ -210,16 +240,16 @@ export function AirlockCompareAndValueBand({
                   <div className="space-y-8">
                     <TcoRace compact />
                     <div
-                      className="rounded-2xl border border-[#F06418]/45 bg-[#E05A10]/10 p-5"
+                      className="rounded-2xl border border-dutchOrange/45 bg-[var(--al-accent-soft)] p-5"
                       data-testid="al-price"
                     >
-                      <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F06418]">
+                      <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-dutchOrange">
                         {t("al_pp_cost_lab")}
                       </span>
-                      <p className="mt-1.5 text-[16px] leading-relaxed text-[#F4F5F7]">
+                      <p className="mt-1.5 text-[16px] leading-relaxed text-primary">
                         {priceLineText}
                       </p>
-                      <p className="mt-1 text-[12.5px] text-[#A1A7B3]">{t("al_pp_cost_src")}</p>
+                      <p className="mt-1 text-[12.5px] text-secondary">{t("al_pp_cost_src")}</p>
                     </div>
                   </div>
                 ),
@@ -232,7 +262,7 @@ export function AirlockCompareAndValueBand({
         <PamEscapeCalculator surface="dark" onAttachToPilot={onAttachToPilot} />
 
         {/* Value Per Person / Sign-off */}
-        <div className="space-y-8 border-t border-white/[0.08] pt-14">
+        <div className="space-y-8 border-t border-hairline pt-14">
           <div className="space-y-3">
             <span className={EYEBROW}>{t("al_l_val_eyebrow")}</span>
             <h3 lang={lang} className={H2_SUB}>

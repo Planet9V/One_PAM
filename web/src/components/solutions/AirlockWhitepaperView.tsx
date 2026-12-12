@@ -2,7 +2,8 @@
 
 /**
  * Full 9-section interactive edition of "The Architecture of Privileged Access"
- * hosted directly inside One_PAM on the unified Obsidian Sovereign Precision theme.
+ * hosted on the Eigenia Obsidian theme with upright Bitstream Charter long-form prose,
+ * Inter display headings, and JetBrains Mono labels.
  */
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -33,7 +34,7 @@ import {
   Playbook,
 } from "@/components/airlock/paper/PaperParts";
 import { WhitepaperToc } from "@/components/airlock/paper/WhitepaperToc";
-import { EYEBROW, H2 } from "@/components/airlock/sectionType";
+import { EYEBROW, H2, HERO_SERIF, HERO_TYPE } from "@/components/airlock/sectionType";
 import { BTN_PRI, BTN_SEC, FIG_LABEL } from "@/components/airlock/ui";
 import { AirlockCommercialFooter } from "@/components/solutions/AirlockCommercialChrome";
 import { CommercialTopNav } from "@/components/solutions/CommercialTopNav";
@@ -43,8 +44,9 @@ import { PAPER_TEXT } from "@/lib/airlock/paperText";
 import { AIRLOCK_CODE, PAPER, PLATFORMS, REFERENCES } from "@/lib/airlock/whitepaper";
 
 const ARTICLE = "al-wp-article";
-const BODY = "font-sans text-[16px] leading-[1.78] text-[#D4D8E0] sm:text-[17px]";
-const H3 = "mt-10 font-display text-lg font-bold tracking-[-0.02em] text-[#F4F5F7] sm:text-xl";
+const BODY =
+  "font-serif text-[17px] font-normal not-italic leading-[1.75] text-secondary sm:text-[18px]";
+const H3 = "mt-10 font-sans text-lg font-semibold tracking-tight text-primary sm:text-xl";
 const FIG = "my-8";
 
 function P({ text }: { text: string }) {
@@ -70,7 +72,7 @@ function Section({ n, children }: { n: number; children: React.ReactNode }) {
     <section
       id={`s${n}`}
       aria-labelledby={`s${n}-h`}
-      className="scroll-mt-28 border-b border-white/[0.08] py-14 first:pt-6 last:border-b-0"
+      className="scroll-mt-28 border-b border-hairline py-14 first:pt-6 last:border-b-0"
     >
       <span className={EYEBROW}>
         {fill(t("al_w_section"), { n })} · {t(`al_w_sn_${n}`)}
@@ -159,27 +161,25 @@ function Banner() {
     ["al_w_m_evidence", PAPER.evidence],
   ];
   return (
-    <section className="border-b border-white/[0.08] bg-[#07080A] pb-14 pt-12">
+    <section className="border-b border-hairline bg-canvas pb-14 pt-12">
       <div className="mx-auto max-w-7xl px-6">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-          {t("al_w_eyebrow")}
-        </p>
-        <h1 className="mt-3 max-w-5xl font-display text-4xl font-bold leading-[1.06] tracking-[-0.03em] text-[#F4F5F7] sm:text-5xl lg:text-6xl">
-          {pre}: <span className="not-italic text-[#F06418]">{post}</span>
+        <p className={HERO_TYPE.eyebrow}>{t("al_w_eyebrow")}</p>
+        <h1 className={`mt-3 max-w-5xl ${HERO_TYPE.title}`} style={HERO_SERIF}>
+          {pre}: <span className="not-italic text-dutchOrange">{post}</span>
         </h1>
-        <p className="mt-4 max-w-3xl text-base leading-relaxed text-[#A1A7B3] sm:text-lg">
+        <p className={`mt-4 ${HERO_TYPE.subtitle}`}>
           {t("al_w_ed1")}{" "}
           {fill(t("al_w_ed2"), { tag: AIRLOCK_CODE.v22.tag, commit: AIRLOCK_CODE.v22.commit })}{" "}
           {t("al_w_ed3")}
         </p>
 
-        <dl className="mt-8 grid gap-x-8 gap-y-4 border-t border-white/[0.08] pt-6 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="mt-8 grid gap-x-8 gap-y-4 border-t border-hairline pt-6 sm:grid-cols-2 lg:grid-cols-4">
           {meta.map(([k, v]) => (
             <div key={k}>
-              <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F06418]">
+              <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-dutchOrange">
                 {t(k)}
               </dt>
-              <dd className="mt-1 text-[14px] leading-snug text-[#D4D8E0]">{v}</dd>
+              <dd className="mt-1 text-[14px] leading-snug text-primary">{v}</dd>
             </div>
           ))}
         </dl>
@@ -193,7 +193,7 @@ function Banner() {
           </a>
           <RefsButton />
         </div>
-        <p className="mt-3 text-[13px] text-[#737A87]">{t("al_w_lang_note")}</p>
+        <p className="mt-3 text-[13px] text-muted">{t("al_w_lang_note")}</p>
       </div>
     </section>
   );
@@ -214,7 +214,7 @@ function Article() {
         <P text={x.s1.p3} />
         <blockquote
           lang="en"
-          className="my-8 border-l-[3px] border-[#F06418] pl-5 font-display text-xl font-semibold not-italic leading-relaxed text-[#F4F5F7] sm:text-2xl"
+          className="my-8 border-l-[3px] border-dutchOrange pl-5 font-serif text-xl font-normal not-italic leading-relaxed text-primary sm:text-2xl"
         >
           &ldquo;{x.s1.quote}&rdquo; <WithCites text="[2]" />
         </blockquote>
@@ -299,7 +299,7 @@ function Article() {
           <LeadershipTabs />
         </div>
         <H3c k="al_w_h8_q" />
-        <p className="mt-3 text-[15px] leading-relaxed text-[#A1A7B3]">{t("al_w_h8_q_lead")}</p>
+        <p className="mt-3 text-[15px] leading-relaxed text-secondary">{t("al_w_h8_q_lead")}</p>
         <div className="mt-5">
           <RenewalCheck />
         </div>
@@ -316,7 +316,7 @@ function Article() {
         </div>
         <H3c k="al_w_h9_m" />
         <P text={x.s9.p2} />
-        <div className="mt-8 rounded-2xl border border-[#F06418]/45 bg-[#11141A] p-4 sm:p-6">
+        <div className="mt-8 rounded-[1.5rem] border border-dutchOrange/45 bg-surface p-4 shadow-plate sm:p-6">
           <span className={FIG_LABEL}>
             {fill(t("al_w_h9_measure"), {
               tag: AIRLOCK_CODE.v22.tag,
@@ -344,7 +344,7 @@ function Article() {
             {t("al_dl_neutral")}
           </a>
         </div>
-        <p className="mt-3 text-[13px] text-[#737A87] print:hidden">{t("al_w_free")}</p>
+        <p className="mt-3 text-[13px] text-muted print:hidden">{t("al_w_free")}</p>
       </Section>
     </article>
   );
@@ -352,11 +352,11 @@ function Article() {
 
 export function AirlockWhitepaperView() {
   return (
-    <div className="min-h-screen bg-[#07080A] text-[#F4F5F7]">
+    <div className="min-h-screen bg-canvas text-primary">
       <ReferenceProvider>
         <CommercialTopNav activePath="/whitepaper" />
         <Banner />
-        <main className="border-b border-white/[0.08] bg-[#0C0E12]">
+        <main className="border-b border-hairline bg-subtle">
           <div className="mx-auto max-w-7xl px-6 print:max-w-none">
             <WhitepaperToc articleId={ARTICLE} variant="strip" />
             <div className="grid gap-10 py-10 lg:grid-cols-[190px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_250px] xl:gap-8 print:block">

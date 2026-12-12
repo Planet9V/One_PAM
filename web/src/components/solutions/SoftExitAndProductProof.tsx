@@ -2,6 +2,10 @@
 
 import React, { useState } from "react";
 import { AlertTriangle, Play, ShieldCheck } from "lucide-react";
+import { EigeniaCard } from "@/components/airlock/EigeniaCard";
+import { EYEBROW, H2, H2_SUB } from "@/components/airlock/sectionType";
+import { PLATE } from "@/components/airlock/ui";
+import { useAutoStepInView } from "@/components/airlock/useAutoStepInView";
 import {
   DEMO_VIDEO_CLIPS,
   type EditorialVignetteSpec,
@@ -59,7 +63,18 @@ export function SoftExitAndProductProof({
   embeddedInProof?: boolean;
 }) {
   const [softExitMode, setSoftExitMode] = useState<"airlock" | "blind">("airlock");
-  const [selectedClipIdx, setSelectedClipIdx] = useState(0);
+  const {
+    containerRef,
+    active: selectedClipIdx,
+    select: selectClip,
+    hoverProps,
+  } = useAutoStepInView<HTMLDivElement>({
+    count: DEMO_VIDEO_CLIPS.length,
+    intervalMs: 8000,
+    initialIndex: 0,
+    enabled: true,
+    loop: true,
+  });
   const clip = DEMO_VIDEO_CLIPS[selectedClipIdx] ?? DEMO_VIDEO_CLIPS[0];
 
   const innerContent = (
@@ -139,29 +154,33 @@ export function SoftExitAndProductProof({
       )}
 
       {/* Part 2: Real Captured App Demo Reel */}
-        <div className="grid items-center gap-8 rounded-2xl border border-white/[0.08] bg-[#11141A] p-6 text-[#F4F5F7] sm:p-8 lg:grid-cols-12">
+        <div
+          ref={containerRef}
+          {...hoverProps}
+          className={`${PLATE} grid items-center gap-8 text-primary lg:grid-cols-12`}
+        >
           <div className="space-y-4 lg:col-span-5">
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
+            <p className={EYEBROW}>
               REAL PRODUCT FOOTAGE · NOT CONCEPT ART
             </p>
-            <h3 className="font-display text-3xl font-bold leading-tight tracking-[-0.02em] text-[#F4F5F7]">
+            <h3 className={H2_SUB}>
               Watch Live Glass &amp; 90-Second Provisioning in action.
             </h3>
-            <p className="text-sm leading-relaxed text-[#A1A7B3]">{clip.description}</p>
+            <p className="text-sm font-light leading-relaxed text-secondary">{clip.description}</p>
             <div className="flex flex-col gap-2 pt-1">
               {DEMO_VIDEO_CLIPS.map((c, idx) => (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setSelectedClipIdx(idx)}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors duration-200 cursor-pointer ${
+                  onClick={() => selectClip(idx)}
+                  className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors duration-200 ${
                     selectedClipIdx === idx
-                      ? "border-[#F06418] bg-[#E05A10]/15 text-white"
-                      : "border-white/[0.08] bg-[#0A0C10] text-[#A1A7B3] hover:border-white/25 hover:text-white"
+                      ? "border-dutchOrange bg-[var(--al-accent-soft)] text-white"
+                      : "border-hairline bg-canvas text-secondary hover:border-dutchOrange/40 hover:text-white"
                   }`}
                 >
                   <span className="font-semibold">{c.title}</span>
-                  <Play className="size-3.5 text-[#F06418]" />
+                  <Play className="size-3.5 text-dutchOrange" />
                 </button>
               ))}
             </div>
@@ -169,7 +188,7 @@ export function SoftExitAndProductProof({
               <Button
                 asChild
                 size="sm"
-                className="rounded-full bg-[#E05A10] px-5 font-semibold text-white hover:bg-[#F06418] cursor-pointer"
+                className="rounded-full bg-dutchOrange px-5 font-semibold text-white transition-all duration-300 ease-spring hover:bg-dutchOrange-600 cursor-pointer"
               >
                 <a href={`${DEMO_SANDBOX_URL}/graph`} target="_blank" rel="noreferrer">
                   Try Live Interactive Demo (/graph)
@@ -178,7 +197,7 @@ export function SoftExitAndProductProof({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-white/[0.1] bg-black lg:col-span-7">
+          <div className="overflow-hidden rounded-xl border border-hairline bg-black lg:col-span-7">
             <video
               key={clip.videoSrc}
               src={clip.videoSrc}
@@ -194,37 +213,36 @@ export function SoftExitAndProductProof({
 
         {/* Part 3: Two Unique Editorial Vignettes */}
         <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-            {vignettesEyebrow}
-          </p>
-          <h3 className="mt-2 max-w-2xl font-display text-3xl font-bold leading-tight tracking-[-0.02em] text-[#F4F5F7] sm:text-4xl">
-            {vignettesTitle}
-          </h3>
+          <p className={EYEBROW}>{vignettesEyebrow}</p>
+          <h3 className={`mt-2 max-w-2xl ${H2}`}>{vignettesTitle}</h3>
           <div className="mt-8 grid gap-6 md:grid-cols-2">
             {vignettes.map((vig) => (
-              <article
+              <EigeniaCard
                 key={vig.title}
-                className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141A] transition-colors duration-200 hover:border-white/20"
+                as="article"
+                hoverEffect
+                spotlight
+                innerClassName="overflow-hidden"
               >
-                <div className="aspect-[16/10] overflow-hidden bg-[#07080A]">
+                <div className="relative z-10 aspect-[16/10] overflow-hidden bg-canvas">
                   <img
                     src={vig.imageSrc}
                     alt={vig.imageAlt}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition-transform duration-500 ease-spring group-hover/plate:scale-[1.03]"
                   />
                 </div>
-                <div className="p-7">
-                  <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#F06418]">
+                <div className="relative z-10 p-6">
+                  <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-dutchOrange">
                     {vig.eyebrow}
                   </p>
-                  <h4 className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em] text-[#F4F5F7]">
+                  <h4 className="mt-2 font-sans text-xl font-semibold tracking-tight text-primary">
                     {vig.title}
                   </h4>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#A1A7B3]">
+                  <p className="mt-2 text-sm font-light leading-relaxed text-secondary">
                     {vig.description}
                   </p>
                 </div>
-              </article>
+              </EigeniaCard>
             ))}
           </div>
         </div>

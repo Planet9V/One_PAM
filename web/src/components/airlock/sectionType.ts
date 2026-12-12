@@ -1,14 +1,32 @@
+/**
+ * Standard Eigenia section typography & hero type tokens.
+ * Strict upright Charter serif for hero headlines + Inter display-2/display-3 for headings.
+ */
+
+export const HERO_SERIF = {
+  fontFamily: "var(--font-charter), Charter, 'Bitstream Charter', Georgia, serif",
+  fontStyle: "normal",
+} as const;
+
+export const HERO_TYPE = {
+  eyebrow: "font-mono text-xs uppercase tracking-[0.2em] text-dutchOrange",
+  title:
+    "font-serif text-balance text-[clamp(32px,3.8vw,46px)] font-normal not-italic leading-[1.08] tracking-[-0.01em] text-primary",
+  subtitle:
+    "max-w-[760px] font-sans text-pretty font-light text-[clamp(17px,1.9vw,21px)] leading-[1.55] text-secondary",
+} as const;
+
 export const SECTION_PAD = "py-20 lg:py-24";
 export const SECTION_PAD_COMPACT = "py-14 sm:py-16";
 
 export const EYEBROW =
-  "block font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]";
+  "block font-mono text-[10px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-dutchOrange";
 
 export const H2 =
-  "font-display text-display-3 text-[#F4F5F7] text-balance break-words";
+  "font-sans text-display-3 text-primary text-balance break-words";
 
 export const H2_SUB =
-  "font-display text-xl font-bold tracking-[-0.02em] text-[#F4F5F7] sm:text-2xl";
+  "font-sans text-xl font-semibold tracking-tight text-primary sm:text-2xl";
 
 export const LEAD =
-  "max-w-3xl font-sans text-base leading-relaxed text-[#A1A7B3] sm:text-lg";
+  "max-w-3xl font-sans text-base font-light leading-relaxed text-secondary sm:text-lg";

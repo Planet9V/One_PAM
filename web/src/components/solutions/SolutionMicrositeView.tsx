@@ -112,14 +112,14 @@ export function SolutionMicrositeView({
     { label: "Architecture", href: "#architecture" },
     { label: "3D Cyber Twin", href: "#cdt-stage" },
     { label: "Compare", href: "/compare" },
-    { label: "Whitepaper", href: "/whitepaper" },
+    { label: "Whitepaper", href: "/airlock/whitepaper" },
     { label: "All Sectors", href: "/solutions" },
   ] as const;
 
   const detail = detailQuery.data;
 
   return (
-    <div className="min-h-screen bg-[#07080A] text-[#F4F5F7]">
+    <div className="min-h-screen overflow-x-hidden bg-[#07080A] text-[#F4F5F7]">
       <ReferenceProvider>
         {/* Act 1: Nocturnal Cinema Hero + Interactive Live Glass */}
         <CommercialCinemaHero

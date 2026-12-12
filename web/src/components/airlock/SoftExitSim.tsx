@@ -66,7 +66,32 @@ export function SoftExitSim({ fig }: { fig?: string }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [pc, setPc] = useState(0);
   const [token, setToken] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const autoStartedRef = useRef(false);
+
+  // Automatically trigger the Airlock Soft-Exit walkthrough once scrolled into view.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && !autoStartedRef.current) {
+            autoStartedRef.current = true;
+            setPc(0);
+            setMode("air");
+            setToken((x) => x + 1);
+            io.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.25 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!mode) return;
@@ -91,6 +116,7 @@ export function SoftExitSim({ fig }: { fig?: string }) {
   }, [pc, mode]);
 
   const run = (m: Mode) => {
+    autoStartedRef.current = true;
     setPc(0);
     setMode(m);
     setToken((x) => x + 1);
@@ -120,7 +146,7 @@ export function SoftExitSim({ fig }: { fig?: string }) {
     `relative h-[3px] min-w-[18px] rounded-sm ${cut ? "bg-[repeating-linear-gradient(90deg,var(--danger)_0_5px,transparent_5px_10px)]" : locked ? "bg-[repeating-linear-gradient(90deg,#E05A10_0_5px,transparent_5px_10px)]" : "bg-success"}`;
 
   return (
-    <div className={PLATE} data-testid="al-softexit" data-mode={mode ?? "idle"} data-pc={pc}>
+    <div ref={rootRef} className={PLATE} data-testid="al-softexit" data-mode={mode ?? "idle"} data-pc={pc}>
       <div className={PLATE_HEAD}>
         <span className={FIG_LABEL}>{fig ? `${fig} · ` : ""}{t("al_j_sx_fig")}</span>
         <div className="flex flex-wrap gap-2">

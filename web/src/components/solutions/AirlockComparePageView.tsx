@@ -16,14 +16,15 @@ import { ProtocolMatrix } from "@/components/airlock/ProtocolMatrix";
 import { ResilienceRadar } from "@/components/airlock/ResilienceRadar";
 import { ScenarioChooser } from "@/components/airlock/ScenarioChooser";
 import { TcoRace } from "@/components/airlock/TcoRace";
+import { EYEBROW, H2, HERO_SERIF, HERO_TYPE, LEAD } from "@/components/airlock/sectionType";
 import { useLanguage } from "@/context/LanguageContext";
 import { fill, usd, type Lang } from "@/lib/airlock/format";
 import { AIRLOCK_PRICING } from "@/lib/airlock/whitepaper";
 
 /**
- * Standalone interactive `/compare` page ("How does it compare?") combining Eigenia's
- * 7-platform Transport Matrix, Resilience Radar, Scenario Chooser, 5-Year TCO Curve,
- * CVE Exposure Wall, Complexity Index Dial, and 5-Year Escape Calculator on Obsidian.
+ * Standalone interactive `/compare` page uniting Eigenia's 7-platform Transport Matrix,
+ * Resilience Radar, Scenario Chooser, 5-Year TCO Curve, CVE Exposure Wall, Complexity
+ * Index Dial, and 5-Year Escape Calculator with standard Eigenia typography.
  */
 export function AirlockComparePageView() {
   const { t, language } = useLanguage();
@@ -35,20 +36,18 @@ export function AirlockComparePageView() {
   });
 
   return (
-    <div className="min-h-screen bg-[#07080A] text-[#F4F5F7]">
+    <div className="min-h-screen bg-canvas text-primary">
       <ReferenceProvider>
         <CommercialTopNav activePath="/compare" />
 
         {/* Header Band */}
-        <section className="border-b border-white/[0.08] bg-[#07080A] pb-16 pt-12">
+        <section className="border-b border-hairline bg-canvas pb-16 pt-12">
           <div className="mx-auto max-w-7xl px-6">
-            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-              APPLIED COMPLEXITY SCIENCE · PLATFORM BENCHMARK
-            </p>
-            <h1 className="mt-3 max-w-4xl font-display text-4xl font-bold leading-[1.06] tracking-[-0.03em] text-[#F4F5F7] sm:text-6xl">
+            <p className={EYEBROW}>APPLIED COMPLEXITY SCIENCE · PLATFORM BENCHMARK</p>
+            <h1 className={`mt-3 max-w-4xl ${HERO_TYPE.title}`} style={HERO_SERIF}>
               {t("al_pp_cmp_h")}
             </h1>
-            <p className="mt-4 max-w-3xl text-base leading-relaxed text-[#A1A7B3] sm:text-lg">
+            <p className={`mt-4 ${LEAD}`}>
               <WithCites text={t("al_pp_cmp_lead")} />
             </p>
 
@@ -57,6 +56,8 @@ export function AirlockComparePageView() {
               <CompareTabs
                 label={t("al_l_tabs_aria")}
                 testId="compare-page-tabs"
+                autoCycle
+                intervalMs={7200}
                 tabs={[
                   { key: "proto", label: t("al_pp_tab_proto"), panel: <ProtocolMatrix /> },
                   { key: "radar", label: t("al_pp_tab_radar"), panel: <ResilienceRadar /> },
@@ -68,14 +69,14 @@ export function AirlockComparePageView() {
                       <div className="space-y-8">
                         <TcoRace compact />
                         <CostTrajectory />
-                        <div className="rounded-2xl border border-[#F06418]/40 bg-[#E05A10]/10 p-6">
-                          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F06418]">
+                        <div className="rounded-2xl border border-dutchOrange/40 bg-[var(--al-accent-soft)] p-6">
+                          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-dutchOrange">
                             {t("al_pp_cost_lab")}
                           </span>
-                          <p className="mt-1.5 text-base leading-relaxed text-[#F4F5F7]">
+                          <p className="mt-1.5 text-base leading-relaxed text-primary">
                             {priceSummary}
                           </p>
-                          <p className="mt-1 text-xs text-[#A1A7B3]">{t("al_pp_cost_src")}</p>
+                          <p className="mt-1 text-xs text-secondary">{t("al_pp_cost_src")}</p>
                         </div>
                         <PamEscapeCalculator surface="dark" />
                       </div>
@@ -88,13 +89,11 @@ export function AirlockComparePageView() {
         </section>
 
         {/* Attack Surface & Complexity Analysis */}
-        <section className="border-b border-white/[0.08] bg-[#0C0E12] py-20">
+        <section className="border-b border-hairline bg-subtle py-20">
           <div className="mx-auto max-w-7xl space-y-12 px-6">
-            <div className="max-w-3xl">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-                EVIDENCE · ATTACK SURFACE &amp; COMPLEXITY MULTIPLIER
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-[-0.025em] text-[#F4F5F7] sm:text-4xl">
+            <div className="max-w-3xl space-y-2">
+              <p className={EYEBROW}>EVIDENCE · ATTACK SURFACE &amp; COMPLEXITY MULTIPLIER</p>
+              <h2 className={H2}>
                 Fewer moving parts. Smaller blast radius. Lower 5-year rent.
               </h2>
             </div>
@@ -105,31 +104,29 @@ export function AirlockComparePageView() {
         </section>
 
         {/* Closing CTA to Interactive Whitepaper & Pilot */}
-        <section className="border-b border-white/[0.08] bg-[#07080A] py-16">
+        <section className="border-b border-hairline bg-canvas py-16">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-6">
-            <div className="max-w-2xl">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-                READ THE FULL METHODOLOGY
-              </p>
-              <h2 className="mt-2 font-display text-3xl font-bold tracking-[-0.025em] text-[#F4F5F7]">
+            <div className="max-w-2xl space-y-2">
+              <p className={EYEBROW}>READ THE FULL METHODOLOGY</p>
+              <h2 className={H2}>
                 Inspect every derivation in the Interactive Whitepaper.
               </h2>
-              <p className="mt-2 text-sm text-[#A1A7B3]">
+              <p className="text-sm font-light text-secondary">
                 Every table, CVE record, Soft-Exit trace, and 5-year cash curve published live with
                 both downloadable PDF editions.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/whitepaper"
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#11141A] px-6 py-3 text-sm font-semibold text-[#F4F5F7] transition-colors hover:border-[#F06418] cursor-pointer"
+                href="/airlock/whitepaper"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-hairline bg-surface px-6 py-3 text-sm font-semibold text-primary transition-colors hover:border-dutchOrange"
               >
-                <BookOpen className="size-4 text-[#F06418]" />
+                <BookOpen className="size-4 text-dutchOrange" />
                 Read Interactive Whitepaper
               </Link>
               <Link
                 href="/solutions/electric-coop#pilot-section"
-                className="inline-flex items-center gap-2 rounded-full bg-[#E05A10] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F06418] cursor-pointer"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-dutchOrange px-6 py-3 text-sm font-semibold text-white transition-all duration-300 ease-spring hover:bg-dutchOrange-600"
               >
                 Start 30-Day Shadow Pilot
                 <ArrowRight className="size-4" />

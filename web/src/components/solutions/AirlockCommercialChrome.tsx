@@ -173,7 +173,7 @@ export function AirlockCommercialFooter() {
           <Link href="/compare" className="transition-colors hover:text-[#F4F5F7]">
             Compare Platforms
           </Link>
-          <Link href="/whitepaper" className="transition-colors hover:text-[#F4F5F7]">
+          <Link href="/airlock/whitepaper" className="transition-colors hover:text-[#F4F5F7]">
             Interactive Whitepaper
           </Link>
           <Link href="/solutions/electric-coop" className="transition-colors hover:text-[#F4F5F7]">

@@ -51,6 +51,12 @@
   --al-l3: #eda100;
   --al-l4: #e87ba4;
   --al-l5: #6250d6;
+
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 150ms;
+  --dur-base: 300ms;
+  --dur-slow: 700ms;
 }
 
 .dark,
@@ -103,6 +109,88 @@ html.dark {
   --al-l5: #9085e9;
 }
 
+/* Custom Dark Scrollbar with Eigenia Orange Accent */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #E05A10;
+}
+
+/* Eigenia Spotlight & Micro-Animations */
+.how-spot {
+  --how-spot: rgba(224, 90, 16, 0.08);
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), var(--how-spot), transparent 70%);
+}
+.dark .how-spot,
+html.dark .how-spot {
+  --how-spot: rgba(224, 90, 16, 0.12);
+}
+
+.quiver-progress {
+  width: 0;
+  animation-name: quiver-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes quiver-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+.sz-in {
+  animation: sz-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sz-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.sz-bar {
+  transform-origin: left;
+  animation: sz-bar 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sz-bar {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+
+.tr-flow {
+  stroke-dasharray: 7 6;
+  animation: tr-flow 0.9s linear infinite;
+}
+@keyframes tr-flow {
+  to { stroke-dashoffset: -13; }
+}
+
+.tr-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tr-pulse 1.4s ease-out infinite;
+}
+@keyframes tr-pulse {
+  0% { opacity: 0.9; transform: scale(0.7); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+.tr-in {
+  animation: tr-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tr-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
 @keyframes al-slide-progress {
   from {
     transform: scaleX(0);
@@ -112,7 +200,40 @@ html.dark {
   }
 }
 
+/* Airlock ArchitectureMap & PamDiagram React Flow wrapper: transparent ground, page scrolls smoothly over it */
+.alf .react-flow {
+  --xy-background-color: transparent;
+  font-family: var(--font-sans);
+}
+.alf .react-flow__pane,
+.alf .react-flow__node {
+  cursor: default;
+}
+.alf .react-flow__renderer,
+.alf .react-flow__pane {
+  touch-action: pan-y;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiver-progress,
+  .sz-in,
+  .sz-bar,
+  .tr-flow,
+  .tr-pulse,
+  .tr-in {
+    animation: none !important;
+  }
+}
+
 @media print {
+  .quiver-progress,
+  .sz-in,
+  .sz-bar,
+  .tr-flow,
+  .tr-pulse,
+  .tr-in {
+    animation: none !important;
+  }
   html:has(#al-wp-article) {
     background: #ffffff !important;
     color: #18181b !important;
@@ -126,6 +247,14 @@ html.dark {
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.025em;
+  }
+  em, i, cite, blockquote, q {
+    font-style: normal !important;
   }
   :where(:not(input, textarea, select)):focus-visible {
     outline: 2px solid var(--focus-ring);

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { EigeniaCard } from "@/components/airlock/EigeniaCard";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   AIRLOCK_CODE,
@@ -36,6 +37,9 @@ export function valueFigures(lang: Lang) {
   };
 }
 
+/**
+ * Four double-bezel stakeholder value cards (Operations, CISO, Compliance, CFO & Board).
+ */
 export function ValueCards() {
   const { t, language } = useLanguage();
   const lang: Lang = language === "nl" ? "nl" : "en";
@@ -47,62 +51,58 @@ export function ValueCards() {
       {VALUE_ROLES.map((r) => {
         const cfo = r === "cfo";
         return (
-          <div
+          <EigeniaCard
             key={r}
             data-role={r}
-            className={`rounded-2xl border p-5 sm:p-6 ${
+            accent={cfo}
+            spotlight
+            hoverEffect
+            className={cfo ? "h-full md:col-span-2 xl:col-span-3" : "h-full"}
+            innerClassName={`h-full gap-x-8 gap-y-4 p-[18px] sm:p-[22px] ${
               cfo
-                ? "border-[#F06418]/45 bg-[#11141A] md:col-span-2 xl:col-span-3"
-                : "border-white/[0.08] bg-[#11141A]"
+                ? "grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-start"
+                : "flex flex-col"
             }`}
           >
-            <div
-              className={`h-full gap-x-8 gap-y-4 ${
-                cfo
-                  ? "grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-start"
-                  : "flex flex-col"
-              }`}
-            >
-              <div className="flex flex-col gap-3">
-                <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#F06418]">
-                  {t(`al_m_v_${r}_who`)}
+            <div className="relative z-10 flex flex-col gap-3">
+              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.2em] text-dutchOrange">
+                {t(`al_m_v_${r}_who`)}
+              </span>
+              {cfo ? (
+                <span className="font-mono text-[1.35rem] font-bold leading-none tracking-[-0.03em] text-dutchOrange">
+                  {fill(t("al_m_v_cfo_big"), f)}
                 </span>
-                {cfo ? (
-                  <span className="font-mono text-[1.35rem] font-bold leading-none tracking-[-0.03em] text-[#F06418]">
-                    {fill(t("al_m_v_cfo_big"), f)}
-                  </span>
-                ) : (
-                  <b className="font-display text-xl font-bold leading-tight text-[#F4F5F7]">
-                    {t(`al_m_v_${r}_t`)}
-                  </b>
-                )}
-                <p className="text-sm leading-relaxed text-[#A1A7B3]">
-                  <WithCites text={fill(t(`al_m_v_${r}_p`), f)} />
-                </p>
-              </div>
-              <div className={`grid gap-1.5 text-[12.5px] ${cfo ? "" : "mt-auto"}`}>
-                <div className="rounded-[9px] border border-white/[0.06] bg-[#0A0C10] px-3 py-2 text-[#A1A7B3]">
-                  <span className={`${lab} text-[#737A87]`}>{t("al_m_today")}</span>
-                  {fill(t(`al_m_v_${r}_before`), f)}
-                </div>
-                <div className="rounded-[9px] border border-[#F06418]/25 bg-[#E05A10]/10 px-3 py-2 text-[#F4F5F7]">
-                  <span className={`${lab} text-[#F06418]`}>{t("al_m_with")}</span>
-                  {fill(t(`al_m_v_${r}_after`), { ...f, under: f.underExact })}
-                </div>
-              </div>
-              {cfo && (
-                <div className="rounded-xl border border-white/[0.08] border-l-[3px] border-l-[#F06418] bg-[#0A0C10] px-3.5 py-3 text-[12.5px] text-[#F4F5F7]">
-                  <span className={`${lab} mb-1 text-[10.5px] text-[#F06418]`}>
-                    {t("al_m_v_cost_lab")}
-                  </span>
-                  {fill(t("al_m_v_cost"), f)}
-                  <small className="mt-1.5 block text-[12px] text-[#737A87]">
-                    {t("al_m_v_cost_src")}
-                  </small>
-                </div>
+              ) : (
+                <b className="font-serif text-[1.3rem] font-normal not-italic leading-tight text-primary">
+                  {t(`al_m_v_${r}_t`)}
+                </b>
               )}
+              <p className="text-sm leading-relaxed text-secondary">
+                <WithCites text={fill(t(`al_m_v_${r}_p`), f)} />
+              </p>
             </div>
-          </div>
+            <div className={`relative z-10 grid gap-1.5 text-[12.5px] ${cfo ? "" : "mt-auto"}`}>
+              <div className="rounded-[9px] border border-hairline bg-subtle px-3 py-2 text-secondary">
+                <span className={`${lab} text-muted`}>{t("al_m_today")}</span>
+                {fill(t(`al_m_v_${r}_before`), f)}
+              </div>
+              <div className="rounded-[9px] border border-[var(--al-accent-line)] bg-[var(--al-accent-soft)] px-3 py-2 text-primary">
+                <span className={`${lab} text-dutchOrange`}>{t("al_m_with")}</span>
+                {fill(t(`al_m_v_${r}_after`), { ...f, under: f.underExact })}
+              </div>
+            </div>
+            {cfo && (
+              <div className="relative z-10 rounded-xl border border-hairline border-l-[3px] border-l-dutchOrange bg-subtle px-3.5 py-3 text-[12.5px] text-primary">
+                <span className={`${lab} mb-1 text-[10.5px] text-dutchOrange`}>
+                  {t("al_m_v_cost_lab")}
+                </span>
+                {fill(t("al_m_v_cost"), f)}
+                <small className="mt-1.5 block text-[12px] text-muted">
+                  {t("al_m_v_cost_src")}
+                </small>
+              </div>
+            )}
+          </EigeniaCard>
         );
       })}
     </div>

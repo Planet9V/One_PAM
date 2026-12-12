@@ -7,6 +7,7 @@ import { alp } from "./alp";
 import { alpk } from "./alpk";
 import { alpp } from "./alpp";
 import { alw } from "./alw";
+import { lppam } from "./lppam";
 
 export const AIRLOCK_EDITORIAL_TRANSLATIONS: {
   en: Record<string, string>;
@@ -22,6 +23,7 @@ export const AIRLOCK_EDITORIAL_TRANSLATIONS: {
     ...alpk.en,
     ...alpp.en,
     ...alw.en,
+    ...lppam.en,
     close_book_cta: "Start 30-Day Pilot",
     nav_platform: "Airlock",
   },
@@ -35,6 +37,7 @@ export const AIRLOCK_EDITORIAL_TRANSLATIONS: {
     ...alpk.nl,
     ...alpp.nl,
     ...alw.nl,
+    ...lppam.nl,
     close_book_cta: "Start 30-daagse pilot",
     nav_platform: "Airlock",
   },

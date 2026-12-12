@@ -131,7 +131,7 @@ export function ArchitectureMap({ mode: initial = "airlock", variant = "plate", 
       <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2">
         <div>
           {!mini && <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[var(--al-accent-ink)]">{t("al_m_gate_lab")}</span>}
-          <b className={`block font-display font-semibold tracking-tight leading-none text-primary ${mini ? "text-[0.95rem]" : "mt-1 text-[1.3rem]"}`}>{platform("airlock").short}</b>
+          <b className={`block font-serif font-normal not-italic leading-none text-primary ${mini ? "text-[0.95rem]" : "mt-1 text-[1.3rem]"}`}>{platform("airlock").short}</b>
         </div>
         {mini ? null : (
           <button type="button" data-k="ha" aria-pressed={isOn("ha")} onClick={() => pick("ha")} className={`flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--al-accent-line)] bg-surface py-1 pl-1.5 pr-2.5 text-[11.5px] text-secondary ${isOn("ha") ? SEL : ""}`}>
@@ -204,7 +204,7 @@ export function ArchitectureMap({ mode: initial = "airlock", variant = "plate", 
     const lab = "mb-0.5 block font-mono text-[10px] not-italic uppercase tracking-[0.08em] text-muted";
     return (
       <div className="grid gap-2.5 md:grid-cols-[minmax(0,.8fr)_minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-5" data-testid="am-explain">
-        <h4 className="font-display font-semibold tracking-tight text-[1.15rem] leading-tight text-primary">{t(LABEL[k])}</h4>
+        <h4 className="font-serif font-normal not-italic text-[1.15rem] leading-tight text-primary">{t(LABEL[k])}</h4>
         <p className="text-[13.5px] text-secondary">
           <i className={lab}>{t(td ? "al_m_wrong" : "al_m_does")}</i>
           <WithCites text={fill(t(a), vals)} />

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { ArrowRight, ChevronDown, Download, ExternalLink, FileText } from "lucide-react";
+import { EigeniaCardLink } from "@/components/airlock/EigeniaCard";
+import { EYEBROW, H2, LEAD } from "@/components/airlock/sectionType";
 import { DOWNLOADABLE_LIBRARY_ITEMS } from "@/components/solutions/commercialStoryConfig";
 
 const FAQS: ReadonlyArray<{ q: string; a: string }> = [
@@ -29,8 +30,8 @@ const FAQS: ReadonlyArray<{ q: string; a: string }> = [
 ];
 
 /**
- * Unified obsidian executive briefing kit ("What can you take to your team?") hosting
- * v2.6 PDFs, Jim McKenney research whitepapers, Data Diode + PAM brief, and FAQ accordion.
+ * Unified Eigenia obsidian executive briefing kit hosting v2.6 PDFs, Jim McKenney
+ * whitepapers, Data Diode + PAM brief, and FAQ accordion inside double-bezel cards.
  */
 export function WhitepaperDownloadLibrary() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -38,39 +39,46 @@ export function WhitepaperDownloadLibrary() {
   return (
     <section
       id="downloads"
-      className="border-b border-white/[0.08] bg-[#07080A] py-24 text-[#F4F5F7]"
+      className="border-b border-hairline bg-canvas py-20 text-primary lg:py-24"
     >
       <div className="mx-auto max-w-7xl space-y-16 px-6">
-        <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-            EXECUTIVE BRIEFING &amp; RESEARCH LIBRARY
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold leading-tight tracking-[-0.025em] text-[#F4F5F7] sm:text-5xl">
-            What can you take to your team?
-          </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#A1A7B3]">
+        <div className="space-y-4">
+          <p className={EYEBROW}>EXECUTIVE BRIEFING &amp; RESEARCH LIBRARY</p>
+          <h2 className={H2}>What can you take to your team?</h2>
+          <p className={LEAD}>
             Bring your CFO, CISO, and Controls Director the exact engineering sheets, v2.6 technical
             specification, and independent total-cost research.
           </p>
 
-          <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid gap-4 pt-4 md:grid-cols-2 lg:grid-cols-3">
             {DOWNLOADABLE_LIBRARY_ITEMS.map((doc) => {
               const isInternalPage = !doc.external && !doc.href.endsWith(".pdf");
-              const cardBody = (
-                <>
-                  <div>
+              const targetHref =
+                isInternalPage && doc.href === "/whitepaper" ? "/airlock/whitepaper" : doc.href;
+
+              return (
+                <EigeniaCardLink
+                  key={doc.id}
+                  href={targetHref}
+                  external={!isInternalPage}
+                  spotlight
+                  hoverEffect
+                  accent={isInternalPage}
+                  innerClassName="flex h-full flex-col justify-between p-5"
+                >
+                  <div className="relative z-10">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F06418]">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-dutchOrange">
                         {doc.category}
                       </span>
-                      <FileText className="size-4 shrink-0 text-[#737A87] transition-colors group-hover:text-[#F06418]" />
+                      <FileText className="size-4 shrink-0 text-muted transition-colors group-hover/plate:text-dutchOrange" />
                     </div>
-                    <h3 className="mt-2.5 font-display text-base font-semibold leading-snug text-[#F4F5F7]">
+                    <h3 className="mt-2.5 font-sans text-base font-semibold leading-snug text-primary">
                       {doc.title}
                     </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#A1A7B3]">{doc.subtitle}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-secondary">{doc.subtitle}</p>
                   </div>
-                  <div className="mt-4 flex items-center gap-1.5 border-t border-white/[0.08] pt-3 font-mono text-[11px] font-semibold text-[#F06418]">
+                  <div className="relative z-10 mt-4 flex items-center gap-1.5 border-t border-hairline pt-3 font-mono text-[11px] font-semibold text-dutchOrange">
                     {doc.external ? (
                       <ExternalLink className="size-3.5" />
                     ) : isInternalPage ? (
@@ -80,26 +88,7 @@ export function WhitepaperDownloadLibrary() {
                     )}
                     <span>{doc.actionLabel}</span>
                   </div>
-                </>
-              );
-
-              const cardCls =
-                "group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#11141A] p-5 transition-colors duration-200 hover:border-[#F06418]/50 hover:bg-[#151922] cursor-pointer";
-
-              return isInternalPage ? (
-                <Link key={doc.id} href={doc.href} className={cardCls}>
-                  {cardBody}
-                </Link>
-              ) : (
-                <a
-                  key={doc.id}
-                  href={doc.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={cardCls}
-                >
-                  {cardBody}
-                </a>
+                </EigeniaCardLink>
               );
             })}
           </div>
@@ -107,13 +96,9 @@ export function WhitepaperDownloadLibrary() {
 
         {/* Clean FAQ Accordion */}
         <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#F06418]">
-            QUESTIONS BUYERS ASK
-          </p>
-          <h3 className="mt-2 font-display text-3xl font-bold tracking-[-0.02em] text-[#F4F5F7]">
-            What else do you need to know?
-          </h3>
-          <div className="mt-6 divide-y divide-white/[0.08] rounded-2xl border border-white/[0.08] bg-[#11141A]">
+          <p className={EYEBROW}>QUESTIONS BUYERS ASK</p>
+          <h3 className={`mt-2 ${H2}`}>What else do you need to know?</h3>
+          <div className="mt-6 divide-y divide-[var(--border-hairline)] rounded-[1.5rem] border border-hairline bg-surface shadow-plate">
             {FAQS.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
@@ -121,17 +106,19 @@ export function WhitepaperDownloadLibrary() {
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-[#F4F5F7] transition-colors duration-200 hover:text-[#F06418] cursor-pointer"
+                    className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-primary transition-colors duration-200 hover:text-dutchOrange"
                   >
                     <span>{item.q}</span>
                     <ChevronDown
-                      className={`size-4 shrink-0 transition-transform ${
-                        isOpen ? "rotate-180 text-[#F06418]" : "text-[#737A87]"
+                      className={`size-4 shrink-0 transition-transform duration-300 ${
+                        isOpen ? "rotate-180 text-dutchOrange" : "text-muted"
                       }`}
                     />
                   </button>
                   {isOpen ? (
-                    <p className="px-6 pb-5 text-xs leading-relaxed text-[#A1A7B3]">{item.a}</p>
+                    <p className="tr-in px-6 pb-5 text-xs leading-relaxed text-secondary">
+                      {item.a}
+                    </p>
                   ) : null}
                 </div>
               );
