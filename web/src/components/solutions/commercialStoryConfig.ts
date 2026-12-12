@@ -223,7 +223,7 @@ export const COMMERCIAL_STORIES: Record<
     primaryCtaLabel: "Explore Architecture & Diagrams",
     secondaryCtaLabel: "Walk 3D Cyber Digital Twin",
     quietTrustNote:
-      "100% Open-Source MPL-2.0 ($0 Software) · Zero Hidden Code · CycloneDX SBOM + Eigenia OneWay + Cyber Digital Twin",
+      "Runs inside your own network · $0 software license forever · Failover in under 30 seconds",
     heroImageSrc: "/images/solutions/airlock-core-hero.png",
     heroImageAlt:
       "Dark obsidian architectural security airlock corridor with warm Dutch-orange perimeter glass",
@@ -279,7 +279,7 @@ export const COMMERCIAL_STORIES: Record<
     primaryCtaLabel: "Inspect 3D Co-op Cyber Twin",
     secondaryCtaLabel: "View Diode + PAM Architecture",
     quietTrustNote:
-      "100% Open-Source MPL-2.0 ($0 Software) · Co-op Benchmark ~$10,000 Install (~20 Staff, 10 Vendors) + From $800/mo",
+      "Runs inside your own network · $0 software license forever · Failover in under 30 seconds",
     heroImageSrc: "/images/solutions/airlock-grid-hero.png",
     heroImageAlt: "High-voltage electric cooperative substation bay behind dark acoustic glass at dusk",
     heroVideoSrc: "/media/videos/airlock-grid-bg.mp4",
@@ -334,7 +334,7 @@ export const COMMERCIAL_STORIES: Record<
     primaryCtaLabel: "Inspect 3D Plant Cyber Twin",
     secondaryCtaLabel: "View Diode + PAM Architecture",
     quietTrustNote:
-      "100% Open-Source MPL-2.0 ($0 Software) · Plant Benchmark ~$12,000 Install (~30 Staff, 10 Vendors) + From $800/mo",
+      "Runs inside your own network · $0 software license forever · Failover in under 30 seconds",
     heroImageSrc: "/images/solutions/airlock-factory-hero.png",
     heroImageAlt:
       "Dark architectural observation gallery overlooking precision industrial robotics cells",
@@ -390,7 +390,7 @@ export const COMMERCIAL_STORIES: Record<
     primaryCtaLabel: "Inspect 3D Utility Cyber Twin",
     secondaryCtaLabel: "View Diode + PAM Architecture",
     quietTrustNote:
-      "100% Open-Source MPL-2.0 ($0 Software) · Water Benchmark ~$6,000 Install (~10 Staff, 5 Vendors) + From $800/mo",
+      "Runs inside your own network · $0 software license forever · Failover in under 30 seconds",
     heroImageSrc: "/images/solutions/airlock-water-hero.png",
     heroImageAlt: "Municipal water treatment clearwell basin seen behind dark architectural glass",
     heroVideoSrc: "/media/videos/airlock-water-bg.mp4",

@@ -304,19 +304,21 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
         )}
 
         {/* Main Conversation & Action Cards */}
-        <Card className={`${compact ? "lg:col-span-12" : "lg:col-span-8"} flex flex-col`}>
+        <Card
+          className={`${compact ? "lg:col-span-12 border-hairline/80 bg-black/40" : "lg:col-span-8"} flex flex-col`}
+        >
           <CardHeader className="pb-3 border-b border-hairline">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle className="text-sm flex items-center gap-2">
                   <Sparkles className="size-4 text-dutchOrange" />
                   {compact
-                    ? "Airlock Spotlight Assistant"
+                    ? "What do you need to do?"
                     : detail?.thread.title || activeSpecialistMeta?.name || "Concierge Conversation"}
                 </CardTitle>
                 <CardDescription>
                   {compact
-                    ? "Type any operational request in plain English — Airlock handles vendor invites, work orders, approvals, and checks automatically."
+                    ? "Run any operational request in plain English — pause sessions, extend windows, invite a vendor, or check plant health."
                     : activeSpecialistMeta?.subtitle ||
                       "Ask a question or request an operational action below."}
                 </CardDescription>
@@ -541,7 +543,11 @@ export function ConciergeCommandCenter({ compact = false }: { compact?: boolean 
                 value={promptInput}
                 disabled={!isEnabled || sendMessage.isPending}
                 onChange={(e) => setPromptInput(e.target.value)}
-                placeholder="Ask Concierge to open a work order, request OT access, invite a vendor, or draft a policy..."
+                placeholder={
+                  compact
+                    ? "Type a command (e.g., extend clearwell window 15 minutes, invite Siemens vendor)..."
+                    : "Ask Concierge to open a work order, request OT access, invite a vendor, or draft a policy..."
+                }
               />
               <Button
                 type="submit"

@@ -78,6 +78,21 @@ describe("Role-aware primary navigation and jargon guardrails", () => {
     }
   });
 
+  it("keeps daily operator hubs free of admin/CRM bloat and consolidates admin routes cleanly", () => {
+    const admin = makePrincipal("SystemAdmin");
+    const machineTabs = getSectionTabs("workspace", admin, false).map((t) => t.id);
+    const evidenceTabs = getSectionTabs("sessions", admin, false).map((t) => t.id);
+    const adminTabs = getSectionTabs("admin-settings", admin, false).map((t) => t.id);
+
+    expect(machineTabs).toEqual(["workspace", "gateways", "graph"]);
+    expect(evidenceTabs).toEqual(["sessions", "audits"]);
+    expect(machineTabs).not.toContain("admin-labs");
+    expect(evidenceTabs).not.toContain("admin-leads");
+    expect(adminTabs).toContain("admin-vault");
+    expect(adminTabs).toContain("admin-labs");
+    expect(adminTabs).toContain("admin-leads");
+  });
+
   it("keeps database and internal library jargon out of English user-facing nav/header copy", () => {
     const forbidden = ["Qwen3", "PG18", "PostgreSQL 18", "Valkey 8", "NetworkX", "guacd"];
     const inspectedKeys = [

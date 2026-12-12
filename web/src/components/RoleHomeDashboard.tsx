@@ -17,14 +17,16 @@ import {
   Network,
   Server,
   ShieldCheck,
-  Sparkles,
   Terminal,
   Ticket,
   UserCheck,
   Users,
   X,
 } from "lucide-react";
+import { EigeniaCard } from "@/components/airlock/EigeniaCard";
+import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { AirlockLiveGlassCard } from "@/components/shared/AirlockLiveGlassCard";
+import { FacilityGlassRoomCard } from "@/components/shared/FacilityGlassRoomCard";
 import { useAuth } from "@/context/AuthContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -61,11 +63,7 @@ import {
   resolvePersonaWorkspace,
 } from "@/lib/workflowStudio";
 
-export function RoleHomeDashboard({
-  onOpenAssistant,
-}: {
-  onOpenAssistant?: () => void;
-}) {
+export function RoleHomeDashboard() {
   const { principal } = useAuth();
   const assetsQuery = useAssetsQuery();
   const requestsQuery = useJitRequestsQuery();
@@ -105,7 +103,7 @@ export function RoleHomeDashboard({
   const tickets = ticketsQuery.data ?? [];
   const openTickets = tickets.filter((t) => t.status !== "closed");
   const pendingRequests = requests.filter((r) => r.status === "pending");
-  const standingPaths = topologyQuery.data?.summary.standing_edges ?? 0;
+  const standingPaths = topologyQuery.data?.summary?.standing_edges ?? 0;
   const auditChainValid = auditVerifyQuery.data?.valid !== false;
   const alerts = alertsQuery.data ?? [];
 
@@ -219,77 +217,70 @@ export function RoleHomeDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Focused Role Header + Demo Persona Switcher */}
-      <div className="rounded-xl border border-hairline bg-surface/85 p-5 backdrop-blur-md">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="accent">{activePersona.badge}</Badge>
-              {previewPersona && <Badge variant="warning">Previewing Persona</Badge>}
-              <span className="text-xs text-muted">
-                {principal?.username ?? "operator"}
-              </span>
-            </div>
-            <h1 className="text-lg font-semibold tracking-tight text-primary">
+      {/* Calm Single-Line Glass Room Header + Compact Demo Role Selector */}
+      <div className="flex flex-col gap-3 border-b border-hairline/70 pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent">{activePersona.badge}</Badge>
+            {previewPersona && <Badge variant="warning">Previewing Role</Badge>}
+            <span className="font-mono text-[11px] text-muted">
+              {principal?.username ?? "operator"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1
+              style={HERO_SERIF}
+              className="text-2xl font-normal tracking-tight text-primary sm:text-[1.75rem]"
+            >
               {activePersona.title}
             </h1>
-            <p className="max-w-2xl text-sm text-secondary">{activePersona.tagline}</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenAssistant && (
-              <Button type="button" size="sm" variant="outline" onClick={onOpenAssistant}>
-                <Sparkles className="mr-1.5 size-3.5 text-dutchOrange" />
-                Command Bar · ⌘K
-              </Button>
-            )}
-            <Button asChild size="sm">
-              <Link href={activePersona.quickActions[0]?.href ?? "/workspace"}>
-                {activePersona.quickActions[0]?.label ?? "Open Workspace"}
-                <ArrowRight className="ml-1.5 size-3.5" />
-              </Link>
-            </Button>
+            <p className="text-xs text-secondary">{activePersona.tagline}</p>
           </div>
         </div>
 
-        {isDemoMode && (
-          <div className="mt-4 border-t border-hairline pt-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
-                <Users className="size-3.5 text-dutchOrange" />
-                Experience Airlock As
-              </span>
-              {previewPersona && (
-                <button
-                  type="button"
-                  onClick={() => setPreviewPersona(null)}
-                  className="text-[11px] font-medium text-link hover:underline"
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {isDemoMode && (
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={activePersona.id}
+                onValueChange={(value) => setPreviewPersona(value as PersonaId)}
+              >
+                <SelectTrigger
+                  aria-label="Switch Role"
+                  className="h-8 w-auto min-w-[168px] cursor-pointer rounded-full border-hairline bg-surface/85 px-3 text-xs text-primary"
                 >
-                  Reset to my role
-                </button>
+                  <Users className="mr-1.5 size-3.5 text-dutchOrange" />
+                  <SelectValue placeholder="Switch Role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PERSONA_WORKSPACES.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {previewPersona && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 cursor-pointer rounded-full px-2.5 text-xs text-muted hover:text-primary"
+                  onClick={() => setPreviewPersona(null)}
+                >
+                  Reset
+                </Button>
               )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {PERSONA_WORKSPACES.map((p) => {
-                const selected = p.id === activePersona.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setPreviewPersona(p.id)}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition motion-reduce:transition-none ${
-                      selected
-                        ? "border-dutchOrange bg-dutchOrange/15 text-primary"
-                        : "border-hairline bg-subtle text-secondary hover:border-dutchOrange/50 hover:text-primary"
-                    }`}
-                  >
-                    {p.title}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+          )}
+
+          <Button asChild size="sm" className="cursor-pointer rounded-full px-4">
+            <Link href={activePersona.quickActions[0]?.href ?? "/workspace"}>
+              {activePersona.quickActions[0]?.label ?? "Open Workspace"}
+              <ArrowRight className="ml-1.5 size-3.5" />
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {actionNotice && (
@@ -303,35 +294,56 @@ export function RoleHomeDashboard({
         </Alert>
       )}
 
-      {/* 1. FACILITY MANAGER: Airlock Live Glass + Inline Sign-Off Queue */}
+      {/* 1. FACILITY MANAGER: Obsidian Two-Panel Glass Room + Quiet Sign-Off Queue */}
       {activePersona.id === "facility_manager" && (
         <div className="space-y-6">
-          <AirlockLiveGlassCard
-            interactive
-            allowDemoLaunch={isDemoMode}
-            showDemoWalkthrough={isDemoMode}
-          />
+          <div className="grid gap-5 xl:grid-cols-12">
+            <div className="xl:col-span-6">
+              <FacilityGlassRoomCard
+                assets={assets}
+                activeSessionCount={activeSessions.length}
+                standingPaths={standingPaths}
+                facilityName={
+                  metaQuery.data?.organization || "Municipal Plant & Substation Perimeter"
+                }
+              />
+            </div>
+            <div className="xl:col-span-6">
+              <AirlockLiveGlassCard
+                interactive
+                allowDemoLaunch={isDemoMode}
+                autoDemoOnEmpty={isDemoMode}
+                singleColumn
+                showDemoWalkthrough={false}
+              />
+            </div>
+          </div>
 
-          <Card className="bg-surface/85 backdrop-blur-md">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <UserCheck className="size-4 text-dutchOrange" />
-                    Waiting for Your Sign-Off
-                  </CardTitle>
-                  <CardDescription>
-                    Approve or decline time-boxed plant access right here without switching screens.
-                  </CardDescription>
-                </div>
-                <Badge variant={pendingRequests.length > 0 ? "warning" : "success"}>
-                  {pendingRequests.length} Pending
-                </Badge>
+          <EigeniaCard
+            variant="elevated"
+            hoverEffect={false}
+            innerClassName="space-y-4 p-5 sm:p-6"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3
+                  style={HERO_SERIF}
+                  className="flex items-center gap-2 text-lg font-normal text-primary"
+                >
+                  <UserCheck className="size-4 text-dutchOrange" />
+                  Waiting for Your Sign-Off
+                </h3>
+                <p className="text-xs text-secondary">
+                  Approve or decline time-boxed plant access right here without switching screens.
+                </p>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-3">
+              <Badge variant={pendingRequests.length > 0 ? "warning" : "success"}>
+                {pendingRequests.length} Pending
+              </Badge>
+            </div>
+            <div className="space-y-3">
               {pendingRequests.length === 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-subtle px-4 py-3 text-xs text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/80 bg-black/25 px-4 py-3 text-xs text-muted">
                   <span>All access requests are handled — queue is clear.</span>
                   <Link href="/approvals" className="text-link hover:underline">
                     View approval history →
@@ -342,7 +354,7 @@ export function RoleHomeDashboard({
                   {pendingRequests.slice(0, 6).map((req) => (
                     <div
                       key={req.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-hairline bg-subtle p-4 text-xs"
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-hairline/80 bg-black/25 p-4 text-xs"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -363,6 +375,7 @@ export function RoleHomeDashboard({
                         <Button
                           type="button"
                           size="sm"
+                          className="cursor-pointer rounded-full px-3.5"
                           disabled={decideJit.isPending}
                           onClick={() => void handleQuickDecision(req.id, "approve")}
                         >
@@ -373,6 +386,7 @@ export function RoleHomeDashboard({
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="cursor-pointer rounded-full px-3.5"
                           disabled={decideJit.isPending}
                           onClick={() => void handleQuickDecision(req.id, "deny")}
                         >
@@ -384,8 +398,8 @@ export function RoleHomeDashboard({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </EigeniaCard>
         </div>
       )}
 
@@ -729,50 +743,51 @@ export function RoleHomeDashboard({
       {/* 6. AUDITOR: The Evidence Binder */}
       {activePersona.id === "auditor" && (
         <div className="space-y-5">
-          <Card className="bg-surface/85 backdrop-blur-md">
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <FileCheck2 className="size-4 text-dutchOrange" />
-                    Compliance Evidence Binder
-                  </CardTitle>
-                  <CardDescription>
-                    Unbroken chain from Work Order → Dual Sign-Off → Recorded Session → Exit Rotation.
-                  </CardDescription>
-                </div>
-                <Badge variant={auditChainValid ? "success" : "danger"}>
-                  Hash Chain: {auditChainValid ? "Verified Intact" : "Alert"}
-                </Badge>
+          <EigeniaCard variant="elevated" hoverEffect={false} innerClassName="space-y-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3
+                  style={HERO_SERIF}
+                  className="flex items-center gap-2 text-lg font-normal text-primary"
+                >
+                  <FileCheck2 className="size-4 text-dutchOrange" />
+                  Compliance Evidence Binder
+                </h3>
+                <p className="text-xs text-secondary">
+                  Unbroken chain from Work Order → Dual Sign-Off → Recorded Session → Exit Rotation.
+                </p>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
+              <Badge variant={auditChainValid ? "success" : "danger"}>
+                Hash Chain: {auditChainValid ? "Verified Intact" : "Alert"}
+              </Badge>
+            </div>
+            <div className="space-y-3 text-xs">
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-hairline bg-subtle p-3">
+                <div className="rounded-xl border border-hairline/80 bg-black/25 p-3">
                   <span className="text-muted">Recorded Sessions</span>
                   <div className="mt-1 text-xl font-semibold text-primary">
                     {recordedSessions.length}
                   </div>
                 </div>
-                <div className="rounded-lg border border-hairline bg-subtle p-3">
+                <div className="rounded-xl border border-hairline/80 bg-black/25 p-3">
                   <span className="text-muted">Access Decisions Logged</span>
                   <div className="mt-1 text-xl font-semibold text-primary">{requests.length}</div>
                 </div>
-                <div className="rounded-lg border border-hairline bg-subtle p-3">
+                <div className="rounded-xl border border-hairline/80 bg-black/25 p-3">
                   <span className="text-muted">Verified Work Orders</span>
                   <div className="mt-1 text-xl font-semibold text-primary">{tickets.length}</div>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button asChild size="sm">
+                <Button asChild size="sm" className="rounded-full">
                   <Link href="/audits">Open Immutable Audit Trail →</Link>
                 </Button>
-                <Button asChild size="sm" variant="outline">
+                <Button asChild size="sm" variant="outline" className="rounded-full">
                   <Link href="/sessions">Inspect Session Replays →</Link>
                 </Button>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </EigeniaCard>
         </div>
       )}
 

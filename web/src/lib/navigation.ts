@@ -156,6 +156,20 @@ export interface SectionTabItem {
   label: string;
 }
 
+export const ADMIN_HUB_SECTIONS: AirlockSection[] = [
+  "admin-settings",
+  "admin-assets",
+  "admin-vault",
+  "admin-users",
+  "admin-identity",
+  "identity",
+  "admin-labs",
+  "fleet",
+  "packs",
+  "onboarding",
+  "admin-leads",
+];
+
 export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
   {
     groupKey: "navGroupWorkspace",
@@ -172,16 +186,7 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/workspace",
         labelKey: "tabWorkspace",
         iconName: "connect",
-        matches: [
-          "workspace",
-          "gateways",
-          "graph",
-          "admin-assets",
-          "admin-vault",
-          "admin-labs",
-          "packs",
-          "fleet",
-        ],
+        matches: ["workspace", "gateways", "graph"],
         requiredPermissions: [
           "sessions:connect",
           "assets:read",
@@ -208,7 +213,7 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/workflows",
         labelKey: "tabWorkflows",
         iconName: "workflows",
-        matches: ["workflows", "policies", "onboarding", "sentinel", "sandbox"],
+        matches: ["workflows", "policies", "sentinel", "sandbox"],
         requiredPermissions: ["workflows:write", "assets:write", "jit:decide", "auth:manage"],
       },
       {
@@ -216,14 +221,7 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/sessions",
         labelKey: "tabSessions",
         iconName: "activity",
-        matches: [
-          "sessions",
-          "audits",
-          "admin-users",
-          "admin-identity",
-          "identity",
-          "admin-leads",
-        ],
+        matches: ["sessions", "audits"],
         requiredPermissions: ["sessions:read", "audits:read", "auth:manage"],
       },
     ],
@@ -329,25 +327,11 @@ const HUB_DEFINITIONS: Array<{
   tabs: HubTabDefinition[];
 }> = [
   {
-    matches: [
-      "workspace",
-      "gateways",
-      "graph",
-      "admin-assets",
-      "admin-vault",
-      "admin-labs",
-      "packs",
-      "fleet",
-    ],
+    matches: ["workspace", "gateways", "graph"],
     tabs: [
       { id: "workspace", href: "/workspace", label: "My Systems" },
-      { id: "gateways", href: "/gateways", label: "OT Consoles & Labs" },
+      { id: "gateways", href: "/gateways", label: "OT Consoles" },
       { id: "graph", href: "/graph", label: "Access Map" },
-      { id: "admin-assets", href: "/admin/assets", label: "Protected Systems" },
-      { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault" },
-      { id: "admin-labs", href: "/admin/labs", label: "Virtual Labs" },
-      { id: "fleet", href: "/fleet", label: "Multi-Site Fleet" },
-      { id: "packs", href: "/packs", label: "Industry Templates" },
     ],
   },
   {
@@ -359,23 +343,34 @@ const HUB_DEFINITIONS: Array<{
     ],
   },
   {
-    matches: ["workflows", "policies", "onboarding", "sentinel", "sandbox"],
+    matches: ["workflows", "policies", "sentinel", "sandbox"],
     tabs: [
       { id: "workflows", href: "/workflows", label: "Approval Workflows" },
       { id: "policies", href: "/policies", label: "Access Rules" },
-      { id: "onboarding", href: "/onboarding", label: "Rollout Checklist" },
       { id: "sentinel", href: "/sentinel", label: "Security & Guardrails" },
       { id: "sandbox", href: "/sandbox", label: "Safety Test Sandbox" },
     ],
   },
   {
-    matches: ["sessions", "audits", "admin-users", "admin-identity", "identity", "admin-leads"],
+    matches: ["sessions", "audits"],
     tabs: [
       { id: "sessions", href: "/sessions", label: "Session Replays" },
       { id: "audits", href: "/audits", label: "Evidence Binder" },
+    ],
+  },
+  {
+    matches: ADMIN_HUB_SECTIONS,
+    tabs: [
+      { id: "admin-settings", href: "/admin/settings", label: "Settings & Health" },
+      { id: "admin-assets", href: "/admin/assets", label: "Protected Systems" },
+      { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault" },
       { id: "admin-users", href: "/admin/users", label: "Users & Roles" },
       { id: "admin-identity", href: "/admin/identity", label: "SSO & Directories" },
       { id: "identity", href: "/identity", label: "Sign-In & MFA" },
+      { id: "admin-labs", href: "/admin/labs", label: "Virtual Labs" },
+      { id: "fleet", href: "/fleet", label: "Multi-Site Fleet" },
+      { id: "packs", href: "/packs", label: "Industry Templates" },
+      { id: "onboarding", href: "/onboarding", label: "Rollout Checklist" },
       { id: "admin-leads", href: "/admin/leads", label: "Pilot Leads" },
     ],
   },

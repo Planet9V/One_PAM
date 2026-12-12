@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -16,10 +16,11 @@ import {
   Ticket,
   X,
 } from "lucide-react";
+import { EigeniaCard } from "@/components/airlock/EigeniaCard";
+import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   useActiveSessionsQuery,
   useExtendSessionWindowMutation,
@@ -30,11 +31,19 @@ import {
 import type { ActiveSessionGuardItem, LiveGlassDemoPreset } from "@/lib/api";
 import { formatCountdown, friendlySiteName } from "@/lib/workflowStudio";
 
-interface AirlockLiveGlassCardProps {
+export interface AirlockLiveGlassCardProps {
+  /** Whether Pause Safely, +15 Min, and quick launch buttons are interactive. */
   interactive?: boolean;
+  /** Whether demo preset buttons appear when zero sessions are active. */
   allowDemoLaunch?: boolean;
+  /** Compact vertical padding variant for secondary placements. */
   compact?: boolean;
+  /** Whether to show the 3-step interactive walkthrough banner above the glass card. */
   showDemoWalkthrough?: boolean;
+  /** Automatically activate the Water Plant Clearwell demo window once if initial state is empty. */
+  autoDemoOnEmpty?: boolean;
+  /** Force single-column card layout (ideal for the right plate of the Two-Panel Glass Room). */
+  singleColumn?: boolean;
 }
 
 function resolveRemainingSeconds(session: ActiveSessionGuardItem, nowMs: number): number {
@@ -47,11 +56,17 @@ function resolveRemainingSeconds(session: ActiveSessionGuardItem, nowMs: number)
   return Math.max(0, session.remaining_seconds ?? 1800);
 }
 
+/**
+ * Right glass plate & live operational controller: monitors every active external session
+ * with ticking countdown, plain-English telemetry, and tactile Soft-Freeze / +15 Min controls.
+ */
 export function AirlockLiveGlassCard({
   interactive = true,
   allowDemoLaunch = false,
   compact = false,
   showDemoWalkthrough = false,
+  autoDemoOnEmpty = false,
+  singleColumn = false,
 }: AirlockLiveGlassCardProps) {
   const sessionsQuery = useActiveSessionsQuery();
   const softFreeze = useSoftFreezeSessionMutation();
@@ -63,6 +78,7 @@ export function AirlockLiveGlassCard({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [walkthroughDismissed, setWalkthroughDismissed] = useState(false);
+  const autoTriggeredRef = useRef(false);
 
   const sessions = sessionsQuery.data ?? [];
   const stepOneDone = sessions.length > 0;
@@ -70,6 +86,26 @@ export function AirlockLiveGlassCard({
     (s) => s.frozen || (s.activity_ticker ?? []).some((item) => item.summary.includes("Frozen"))
   );
   const stepThreeDone = sessions.some((s) => (s.window_extensions ?? 0) > 0);
+
+  useEffect(() => {
+    if (
+      autoDemoOnEmpty &&
+      interactive &&
+      sessionsQuery.isSuccess &&
+      sessions.length === 0 &&
+      !autoTriggeredRef.current &&
+      !simulateLive.isPending
+    ) {
+      autoTriggeredRef.current = true;
+      simulateLive.mutate("water_clearwell");
+    }
+  }, [
+    autoDemoOnEmpty,
+    interactive,
+    sessionsQuery.isSuccess,
+    sessions.length,
+    simulateLive,
+  ]);
 
   useEffect(() => {
     if (sessions.length === 0) return;
@@ -136,28 +172,37 @@ export function AirlockLiveGlassCard({
   }
 
   return (
-    <Card className="border-hairline bg-surface/85 shadow-sm backdrop-blur-md">
-      <CardHeader className={compact ? "pb-2" : "pb-3"}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
+    <EigeniaCard
+      variant="elevated"
+      accent={sessions.length > 0}
+      spotlight
+      hoverEffect={false}
+      innerClassName={compact ? "flex h-full flex-col gap-4 p-4" : "flex h-full flex-col justify-between gap-4 p-5 sm:p-6"}
+    >
+      <div className="space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2
+              style={HERO_SERIF}
+              className="flex items-center gap-2.5 text-xl font-normal tracking-tight text-primary sm:text-2xl"
+            >
               <span
                 className={`inline-block size-2.5 rounded-full ${sessions.some((s) => s.frozen)
-                    ? "bg-amber-400"
+                    ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]"
                     : sessions.length > 0
-                      ? "bg-emerald-400 animate-pulse motion-reduce:animate-none"
+                      ? "bg-emerald-400 animate-pulse motion-reduce:animate-none shadow-[0_0_10px_rgba(52,211,153,0.75)]"
                       : "bg-slate-400"
                   }`}
               />
               Airlock Live Glass
-            </CardTitle>
-            <CardDescription>
-              Real-time window into every vendor inside your plant — pause safely without dropping
-              a controller, or grant extra time in one tap.
-            </CardDescription>
+            </h2>
+            <p className="text-xs text-secondary">
+              Every vendor inside your facility right now — pause safely without dropping a
+              controller, or extend their window in one tap.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 pt-1">
             <Badge variant={sessions.length > 0 ? "success" : "default"}>
               {sessions.length > 0
                 ? `${sessions.length} Active ${sessions.length === 1 ? "Window" : "Windows"}`
@@ -165,9 +210,6 @@ export function AirlockLiveGlassCard({
             </Badge>
           </div>
         </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
         {showDemoWalkthrough && allowDemoLaunch && !walkthroughDismissed && (
           <div className="flex flex-col gap-3 rounded-xl border border-dutchOrange/35 bg-dutchOrange/5 px-4 py-3 text-xs">
             <div className="flex items-center justify-between gap-2">
@@ -295,7 +337,7 @@ export function AirlockLiveGlassCard({
             )}
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={`grid gap-4 ${singleColumn || sessions.length === 1 ? "grid-cols-1" : "lg:grid-cols-2"}`}>
             {sessions.map((session) => {
               const remSec = resolveRemainingSeconds(session, nowMs);
               const tickerItems = (session.activity_ticker ?? []).slice(-3).reverse();
@@ -398,11 +440,11 @@ export function AirlockLiveGlassCard({
                           type="button"
                           size="sm"
                           variant={isFrozen ? "default" : "outline"}
-                          className={
+                          className={`cursor-pointer rounded-full px-4 ${
                             isFrozen
                               ? ""
-                              : "border-amber-500/60 text-amber-400 hover:bg-amber-500/10"
-                          }
+                              : "border-amber-500/60 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                          }`}
                           disabled={busy}
                           onClick={() => void handlePauseOrResume(session)}
                         >
@@ -423,6 +465,7 @@ export function AirlockLiveGlassCard({
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="cursor-pointer rounded-full px-4"
                           disabled={busy}
                           onClick={() => void handleExtend(session)}
                         >
@@ -459,7 +502,7 @@ export function AirlockLiveGlassCard({
             })}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </EigeniaCard>
   );
 }

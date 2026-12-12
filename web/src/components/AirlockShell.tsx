@@ -74,6 +74,7 @@ import {
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
 import {
+  ADMIN_HUB_SECTIONS,
   AirlockSection,
   getSectionHeading,
   getSectionTabs,
@@ -305,7 +306,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       case "account":
         return <AccountSecurityPanel />;
       default:
-        return <RoleHomeDashboard onOpenAssistant={() => setAssistantOpen(true)} />;
+        return <RoleHomeDashboard />;
     }
   };
 
@@ -357,9 +358,9 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
           {isAdmin && (
             <Link
               href="/admin/settings"
-              className={`flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-                activeSection === "admin-settings"
-                  ? "bg-action text-white"
+              className={`flex cursor-pointer items-center gap-2.5 rounded-full px-3.5 py-2 text-xs font-medium transition-colors duration-150 ${
+                ADMIN_HUB_SECTIONS.includes(activeSection)
+                  ? "bg-action text-white shadow-sm"
                   : "text-secondary hover:bg-subtle hover:text-primary"
               }`}
             >
@@ -422,7 +423,9 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                   {heading.title}
                 </h1>
               </div>
-              <p className="text-xs text-muted">{heading.description}</p>
+              {activeSection !== "overview" && (
+                <p className="text-xs text-muted">{heading.description}</p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -452,11 +455,11 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                 type="button"
                 variant="outline"
                 size="sm"
-                className="cursor-pointer"
+                className="cursor-pointer rounded-full px-3.5"
                 onClick={() => setAssistantOpen(true)}
               >
                 <Sparkles className="size-3.5 text-dutchOrange" data-icon="inline-start" />
-                <span>{t("askAi")}</span>
+                <span>Command</span>
                 <kbd className="ml-1.5 hidden rounded border border-hairline bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted sm:inline">
                   ⌘K
                 </kbd>
@@ -539,11 +542,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             <DialogHeader className="flex flex-row items-center justify-between gap-2">
               <DialogTitle className="flex items-center gap-2">
                 <Sparkles className="size-4 text-dutchOrange" />
-                Airlock Concierge Crew
+                Airlock Command Bar
               </DialogTitle>
-              <Button asChild size="sm" variant="outline" onClick={() => setAssistantOpen(false)}>
-                <Link href="/concierge">Open Full Workspace</Link>
-              </Button>
             </DialogHeader>
             <ConciergeCommandCenter compact />
           </DialogContent>

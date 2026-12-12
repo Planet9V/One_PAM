@@ -56,8 +56,6 @@ export function AirlockComparePageView() {
               <CompareTabs
                 label={t("al_l_tabs_aria")}
                 testId="compare-page-tabs"
-                autoCycle
-                intervalMs={7200}
                 tabs={[
                   { key: "proto", label: t("al_pp_tab_proto"), panel: <ProtocolMatrix /> },
                   { key: "radar", label: t("al_pp_tab_radar"), panel: <ResilienceRadar /> },

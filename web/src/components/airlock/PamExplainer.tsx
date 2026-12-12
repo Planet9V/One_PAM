@@ -121,11 +121,13 @@ export function PamExplainer({
   bridge = true,
   figures = true,
   textOnly = false,
+  showComparisonCards = true,
 }: {
   sides?: PamSides;
   bridge?: boolean;
   figures?: boolean;
   textOnly?: boolean;
+  showComparisonCards?: boolean;
 } = {}) {
   const { t } = useLanguage();
   const lede = "max-w-[72ch] font-sans text-base font-light leading-relaxed text-secondary sm:text-lg";
@@ -160,59 +162,61 @@ export function PamExplainer({
 
       {figures && <PamDiagram assets={EQUIPMENT} users={PEOPLE} showAiBand={false} text={PAM_TEXT} />}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {(["bad", "ok"] as const).map((side) => {
-          const bad = side === "bad";
-          const Mark = bad ? X : Check;
-          return (
-            <EigeniaCard
-              key={side}
-              accent={!bad}
-              spotlight={!bad}
-              hoverEffect
-              data-testid={`pam-${side}`}
-              innerClassName="flex h-full flex-col gap-4 p-[18px] sm:p-[22px]"
-            >
-              <div className="space-y-2">
-                <span
-                  className={`font-mono text-[11px] font-semibold uppercase tracking-[0.2em] ${
-                    bad ? "text-danger" : "text-dutchOrange"
-                  }`}
-                >
-                  {sides
+      {showComparisonCards && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {(["bad", "ok"] as const).map((side) => {
+            const bad = side === "bad";
+            const Mark = bad ? X : Check;
+            return (
+              <EigeniaCard
+                key={side}
+                accent={!bad}
+                spotlight={!bad}
+                hoverEffect
+                data-testid={`pam-${side}`}
+                innerClassName="flex h-full flex-col gap-4 p-[18px] sm:p-[22px]"
+              >
+                <div className="space-y-2">
+                  <span
+                    className={`font-mono text-[11px] font-semibold uppercase tracking-[0.2em] ${
+                      bad ? "text-danger" : "text-dutchOrange"
+                    }`}
+                  >
+                    {sides
+                      ? bad
+                        ? sides.without
+                        : sides.with
+                      : t(bad ? "al_pam_without" : "al_pam_with")}
+                  </span>
+                  {!sides && (
+                    <p className="text-[15px] font-semibold leading-snug text-primary">
+                      {t(bad ? "al_pam_noone" : "al_pam_only")}
+                    </p>
+                  )}
+                </div>
+                <ul className="m-0 list-none space-y-2.5 border-t border-hairline pt-4 text-sm text-secondary">
+                  {(sides
                     ? bad
-                      ? sides.without
-                      : sides.with
-                    : t(bad ? "al_pam_without" : "al_pam_with")}
-                </span>
-                {!sides && (
-                  <p className="text-[15px] font-semibold leading-snug text-primary">
-                    {t(bad ? "al_pam_noone" : "al_pam_only")}
-                  </p>
-                )}
-              </div>
-              <ul className="m-0 list-none space-y-2.5 border-t border-hairline pt-4 text-sm text-secondary">
-                {(sides
-                  ? bad
-                    ? sides.bad
-                    : sides.ok
-                  : [1, 2, 3].map((n) => t(`al_pam_${side}_${n}`))
-                ).map((line) => (
-                  <li key={line} className="flex items-start gap-2.5">
-                    <Mark
-                      aria-hidden
-                      className={`mt-0.5 h-4 w-4 flex-none ${
-                        bad ? "text-danger" : "text-success"
-                      }`}
-                    />
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            </EigeniaCard>
-          );
-        })}
-      </div>
+                      ? sides.bad
+                      : sides.ok
+                    : [1, 2, 3].map((n) => t(`al_pam_${side}_${n}`))
+                  ).map((line) => (
+                    <li key={line} className="flex items-start gap-2.5">
+                      <Mark
+                        aria-hidden
+                        className={`mt-0.5 h-4 w-4 flex-none ${
+                          bad ? "text-danger" : "text-success"
+                        }`}
+                      />
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </EigeniaCard>
+            );
+          })}
+        </div>
+      )}
 
       {bridge && (
         <p className="max-w-[46em] border-l-[3px] border-dutchOrange pl-[18px] font-serif text-[clamp(1.1rem,1rem+0.6vw,1.45rem)] font-normal not-italic leading-snug text-primary">

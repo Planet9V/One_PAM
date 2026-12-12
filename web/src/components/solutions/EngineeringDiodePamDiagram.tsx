@@ -1,13 +1,11 @@
 "use client";
 
-import React from "react";
-import { ArrowRight, Lock, Pause, Play, Radio, ShieldCheck, X } from "lucide-react";
+import React, { useState } from "react";
+import { ArrowRight, Lock, Radio, ShieldCheck, X } from "lucide-react";
 import { EYEBROW, H2, LEAD } from "@/components/airlock/sectionType";
 import { PLATE, SEG, SEG_BTN } from "@/components/airlock/ui";
-import { useAutoStepInView } from "@/components/airlock/useAutoStepInView";
 
-const DIODE_TABS = ["diode_pam", "one_door"] as const;
-const DIODE_MS = 6500;
+type DiagramTab = "diode_pam" | "one_door";
 
 const COMPARISON_ROWS: ReadonlyArray<{
   criterion: string;
@@ -72,30 +70,11 @@ const FIVE_STEPS: ReadonlyArray<{ step: string; detail: string }> = [
  * by appointment." and "One door in.") with auto-cycling tabs and flowing telemetry paths.
  */
 export function EngineeringDiodePamDiagram() {
-  const {
-    containerRef,
-    active,
-    playing,
-    running,
-    tickKey,
-    select,
-    togglePlay,
-    hoverProps,
-  } = useAutoStepInView<HTMLElement>({
-    count: DIODE_TABS.length,
-    intervalMs: DIODE_MS,
-    initialIndex: 0,
-    enabled: true,
-    loop: true,
-  });
-
-  const activeTab = DIODE_TABS[active];
+  const [activeTab, setActiveTab] = useState<DiagramTab>("diode_pam");
 
   return (
     <section
       id="architecture"
-      ref={containerRef}
-      {...hoverProps}
       className="border-b border-hairline bg-subtle py-20 text-primary lg:py-24"
     >
       <div className="mx-auto max-w-7xl px-6">
@@ -114,53 +93,22 @@ export function EngineeringDiodePamDiagram() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className={SEG}>
-              <button
-                type="button"
-                aria-pressed={activeTab === "diode_pam"}
-                onClick={() => select(0)}
-                className={`${SEG_BTN} relative overflow-hidden`}
-              >
-                <span className="relative z-10">Two Paths That Never Meet</span>
-                {activeTab === "diode_pam" && running && (
-                  <span
-                    key={`d0-${tickKey}`}
-                    aria-hidden
-                    className="quiver-progress absolute bottom-0 left-0 h-[2px] bg-dutchOrange"
-                    style={{ animationDuration: `${DIODE_MS}ms` }}
-                  />
-                )}
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeTab === "one_door"}
-                onClick={() => select(1)}
-                className={`${SEG_BTN} relative overflow-hidden`}
-              >
-                <span className="relative z-10">One Door In (Before vs. After)</span>
-                {activeTab === "one_door" && running && (
-                  <span
-                    key={`d1-${tickKey}`}
-                    aria-hidden
-                    className="quiver-progress absolute bottom-0 left-0 h-[2px] bg-dutchOrange"
-                    style={{ animationDuration: `${DIODE_MS}ms` }}
-                  />
-                )}
-              </button>
-            </div>
+          <div className={SEG}>
             <button
               type="button"
-              onClick={togglePlay}
-              aria-pressed={playing}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1.5 font-mono text-[11px] text-secondary transition-colors hover:border-dutchOrange/60 hover:text-white"
+              aria-pressed={activeTab === "diode_pam"}
+              onClick={() => setActiveTab("diode_pam")}
+              className={SEG_BTN}
             >
-              {playing ? (
-                <Pause className="size-3 text-dutchOrange" />
-              ) : (
-                <Play className="size-3 text-dutchOrange" />
-              )}
-              <span>{playing ? "Auto-switch" : "Paused"}</span>
+              Two Paths That Never Meet
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeTab === "one_door"}
+              onClick={() => setActiveTab("one_door")}
+              className={SEG_BTN}
+            >
+              One Door In (Before vs. After)
             </button>
           </div>
         </div>

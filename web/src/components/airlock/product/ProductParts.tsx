@@ -1,14 +1,12 @@
 "use client";
 
 /**
- * Product-level interactive proofs: RoleConsoles (auto-cycling 5 operator consoles),
+ * Product-level interactive proofs: RoleConsoles (clean click-driven 5 operator consoles),
  * SectorPacks (double-bezel sector isolation), DeployFailover (viewport auto-drill VIP),
  * and PilotWeeks (4-week double-bezel progression).
  */
 import React, { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
 import { EigeniaCard } from "@/components/airlock/EigeniaCard";
-import { useAutoStepInView } from "@/components/airlock/useAutoStepInView";
 import { useReducedMotionSafe } from "@/components/airlock/useReducedMotionSafe";
 import { useLanguage } from "@/context/LanguageContext";
 import { AIRLOCK_CODE } from "@/lib/airlock/whitepaper";
@@ -24,70 +22,29 @@ export const ROLES = [
   { id: "ac", items: 3 },
 ] as const;
 
-const ROLE_MS = 4000;
-
-/** A console for each role with viewport-gated auto-cycling and click override. */
+/** A calm console for each role: select a role tab to inspect its permissions and views. */
 export function RoleConsoles() {
   const { t } = useLanguage();
-  const {
-    containerRef,
-    active: cur,
-    playing,
-    running,
-    tickKey,
-    select,
-    togglePlay,
-    hoverProps,
-  } = useAutoStepInView<HTMLDivElement>({
-    count: ROLES.length,
-    intervalMs: ROLE_MS,
-    initialIndex: 0,
-    enabled: true,
-    loop: true,
-  });
-
+  const [cur, setCur] = useState(0);
   const r = ROLES[cur];
 
   return (
-    <div ref={containerRef} {...hoverProps} className="space-y-4" data-testid="al-roles">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("al_pk_roles_aria")}>
-          {ROLES.map((x, i) => {
-            const selected = i === cur;
-            return (
-              <button
-                key={x.id}
-                type="button"
-                role="tab"
-                id={`al-role-tab-${x.id}`}
-                aria-selected={selected}
-                aria-controls="al-role-panel"
-                className={`${CHIP} relative overflow-hidden`}
-                onClick={() => select(i)}
-              >
-                <span className="relative z-10">{t(`al_pk_role_${x.id}`)}</span>
-                {selected && running && (
-                  <span
-                    key={`${cur}-${tickKey}`}
-                    aria-hidden
-                    className="quiver-progress absolute bottom-0 left-0 h-[2px] bg-dutchOrange"
-                    style={{ animationDuration: `${ROLE_MS}ms` }}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-pressed={playing}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1 font-mono text-[11px] text-secondary transition-colors hover:border-dutchOrange/60 hover:text-white"
-        >
-          {playing ? <Pause className="h-3 w-3 text-dutchOrange" /> : <Play className="h-3 w-3 text-dutchOrange" />}
-          <span>{playing ? "Auto-walkthrough" : "Paused"}</span>
-        </button>
+    <div className="space-y-4" data-testid="al-roles">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("al_pk_roles_aria")}>
+        {ROLES.map((x, i) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            id={`al-role-tab-${x.id}`}
+            aria-selected={i === cur}
+            aria-controls="al-role-panel"
+            className={CHIP}
+            onClick={() => setCur(i)}
+          >
+            {t(`al_pk_role_${x.id}`)}
+          </button>
+        ))}
       </div>
 
       <div
@@ -120,19 +77,13 @@ export function RoleConsoles() {
 
 export const PACKS = ["coop", "mfg", "water"] as const;
 
-/** The sector packs: auto-steps on viewport entry with EigeniaCard double-bezel hover polish. */
+/** The sector packs: the chosen pack stays highlighted on double-bezel Eigenia plates. */
 export function SectorPacks() {
   const { t } = useLanguage();
-  const { containerRef, active: cur, select, hoverProps } = useAutoStepInView<HTMLDivElement>({
-    count: PACKS.length,
-    intervalMs: 4400,
-    initialIndex: 0,
-    enabled: true,
-    loop: true,
-  });
+  const [cur, setCur] = useState(0);
 
   return (
-    <div ref={containerRef} {...hoverProps} className="space-y-4" data-testid="al-packs">
+    <div className="space-y-4" data-testid="al-packs">
       <div className="flex flex-wrap gap-2" role="group" aria-label={t("al_pk_pack_aria")}>
         {PACKS.map((p, i) => (
           <button
@@ -140,7 +91,7 @@ export function SectorPacks() {
             type="button"
             aria-pressed={i === cur}
             className={CHIP}
-            onClick={() => select(i)}
+            onClick={() => setCur(i)}
           >
             {t(`al_pk_pack_${p}`)}
           </button>
@@ -204,7 +155,6 @@ export function DeployFailover() {
     []
   );
 
-  // Run one automatic failover drill when scrolled into view so visitors see VIP promotion live.
   useEffect(() => {
     const el = rootRef.current;
     if (!el || reduce || typeof IntersectionObserver === "undefined") return;
@@ -339,25 +289,17 @@ export function DeployFailover() {
 }
 
 export const PILOT_WEEKS = 4;
-const PILOT_MS = 3200;
 
-/** The 30-day pilot: four EigeniaCard week plates with auto-stepping spotlight. */
+/** The 30-day pilot: four calm EigeniaCard week plates. */
 export function PilotWeeks() {
   const { t } = useLanguage();
-  const { containerRef, active, running, tickKey, select, hoverProps } =
-    useAutoStepInView<HTMLDivElement>({
-      count: PILOT_WEEKS,
-      intervalMs: PILOT_MS,
-      initialIndex: 0,
-      enabled: true,
-      loop: true,
-    });
+  const [selected, setSelected] = useState<number>(0);
 
   return (
-    <div ref={containerRef} {...hoverProps} className="space-y-4" data-testid="al-pilot">
+    <div className="space-y-4" data-testid="al-pilot">
       <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: PILOT_WEEKS }, (_, i) => {
-          const isLit = active === i;
+          const isLit = selected === i;
           return (
             <EigeniaCard
               key={i}
@@ -365,7 +307,7 @@ export function PilotWeeks() {
               accent={isLit}
               spotlight={isLit}
               hoverEffect
-              onClick={() => select(i)}
+              onClick={() => setSelected(i)}
               className="cursor-pointer"
               innerClassName="flex h-full flex-col gap-2 p-[16px]"
             >
@@ -384,14 +326,6 @@ export function PilotWeeks() {
                 </i>
                 {t(`al_pk_wk_${i}_x`)}
               </p>
-              {isLit && running && (
-                <span
-                  key={`${i}-${tickKey}`}
-                  aria-hidden
-                  className="quiver-progress mt-1 block h-[2px] rounded-full bg-dutchOrange"
-                  style={{ animationDuration: `${PILOT_MS}ms` }}
-                />
-              )}
             </EigeniaCard>
           );
         })}

@@ -100,7 +100,27 @@ describe("Eigenia design system, interactive Airlock components & no-italics rul
     expect(showcaseSrc).not.toContain("textOnly");
     expect(showcaseSrc).toContain("DeployFailover");
     expect(showcaseSrc).toContain("PilotWeeks");
-    expect(showcaseSrc).toContain("autoCycle");
+    expect(showcaseSrc).toContain("CompareTabs");
+    expect(showcaseSrc).toContain("showComparisonCards={false}");
+    expect(showcaseSrc).not.toContain("autoCycle");
+
+    const consoleSrc = readFileSync(path.join(airlockRoot, "AirlockConsole.tsx"), "utf8");
+    expect(consoleSrc).toContain("Water Plant Clearwell");
+    expect(consoleSrc).toContain("Live Glass");
+
+    const componentsRoot = path.resolve(solutionsRoot, "..");
+    const loginSrc = readFileSync(path.join(componentsRoot, "AirlockLoginPage.tsx"), "utf8");
+    expect(loginSrc).toContain("EigeniaCard");
+    expect(loginSrc).toContain("Continue with Enterprise SSO");
+
+    const homeSrc = readFileSync(path.join(componentsRoot, "RoleHomeDashboard.tsx"), "utf8");
+    expect(homeSrc).toContain("FacilityGlassRoomCard");
+    expect(homeSrc).toContain("AirlockLiveGlassCard");
+    expect(homeSrc).toContain("autoDemoOnEmpty");
+
+    const shellSrc = readFileSync(path.join(componentsRoot, "AirlockShell.tsx"), "utf8");
+    expect(shellSrc).toContain("ADMIN_HUB_SECTIONS");
+    expect(shellSrc).toContain("Airlock Command Bar");
 
     const navSrc = readFileSync(path.join(solutionsRoot, "CommercialTopNav.tsx"), "utf8");
     expect(navSrc).not.toContain("Sign In");
@@ -134,6 +154,19 @@ describe("Eigenia design system, interactive Airlock components & no-italics rul
       expect(src).not.toMatch(/#e5a952/i);
       expect(src).not.toMatch(/#faf8f5/i);
       expect(src).not.toMatch(/#f2ede4/i);
+      expect(src).not.toMatch(/(?<!not-)\bitalic\b/);
+      expect(src).not.toContain("<em");
+    }
+
+    const componentsRoot = path.resolve(solutionsRoot, "..");
+    for (const relPath of [
+      "AirlockLoginPage.tsx",
+      "RoleHomeDashboard.tsx",
+      "AirlockShell.tsx",
+      "shared/AirlockLiveGlassCard.tsx",
+      "shared/FacilityGlassRoomCard.tsx",
+    ]) {
+      const src = readFileSync(path.join(componentsRoot, relPath), "utf8");
       expect(src).not.toMatch(/(?<!not-)\bitalic\b/);
       expect(src).not.toContain("<em");
     }

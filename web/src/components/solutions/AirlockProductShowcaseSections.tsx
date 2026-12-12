@@ -48,7 +48,7 @@ export function AirlockPamAndMapBand() {
           </h2>
         </div>
 
-        <PamExplainer bridge={false} />
+        <PamExplainer bridge={false} showComparisonCards={false} />
 
         <div className="space-y-3 border-t border-hairline pt-10">
           <h3 lang={lang} className={H2_SUB}>
@@ -227,8 +227,6 @@ export function AirlockCompareAndValueBand({
           <CompareTabs
             label={t("al_l_tabs_aria")}
             testId="ap-compare-tabs"
-            autoCycle
-            intervalMs={6800}
             tabs={[
               { key: "proto", label: t("al_pp_tab_proto"), panel: <ProtocolMatrix /> },
               { key: "radar", label: t("al_pp_tab_radar"), panel: <ResilienceRadar /> },

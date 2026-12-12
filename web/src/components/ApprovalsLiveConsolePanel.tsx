@@ -141,15 +141,16 @@ export function ApprovalsLiveConsolePanel() {
 
         {/* Guarded Emergency Stop Strip (intentional secondary action) */}
         {sessions.length > 0 && (
-          <Card className="border-rose-500/25 bg-rose-500/5">
+          <Card className="rounded-xl border-rose-500/25 bg-rose-500/5 backdrop-blur-md">
             <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-xs">
               <div className="space-y-0.5">
                 <span className="font-semibold text-primary">
                   Guarded Hard Termination (Emergency Only)
                 </span>
                 <p className="text-muted">
-                  Prefer <strong>Pause Safely</strong> above for OT work. Use Emergency Stop only if
-                  you must cut an unauthorized session immediately.
+                  Prefer <span className="font-medium text-primary">Pause Safely</span> above for
+                  OT work. Use Emergency Stop only if you must cut an unauthorized session
+                  immediately.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -159,6 +160,7 @@ export function ApprovalsLiveConsolePanel() {
                     type="button"
                     size="sm"
                     variant="destructive"
+                    className="cursor-pointer rounded-full px-3.5"
                     onClick={() => {
                       setStopTarget(s);
                       setConfirmOtKill(false);
@@ -175,7 +177,7 @@ export function ApprovalsLiveConsolePanel() {
         )}
 
         {/* Access Decision Cards */}
-        <Card>
+        <Card className="rounded-xl border-hairline bg-surface/85 backdrop-blur-md">
           <CardHeader>
             <CardTitle className="text-sm">Access Decision Queue</CardTitle>
             <CardDescription>
@@ -207,7 +209,7 @@ export function ApprovalsLiveConsolePanel() {
                   return (
                     <div
                       key={req.id}
-                      className="flex flex-col gap-2 rounded-lg border border-hairline bg-subtle p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 rounded-xl border border-hairline/80 bg-black/25 p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="flex flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -238,6 +240,7 @@ export function ApprovalsLiveConsolePanel() {
                         <Button
                           type="button"
                           size="sm"
+                          className="cursor-pointer rounded-full px-3.5"
                           disabled={decideJit.isPending || req.status !== "pending"}
                           onClick={() => void handleDecideJit(req.id, "approve")}
                         >
@@ -248,6 +251,7 @@ export function ApprovalsLiveConsolePanel() {
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="cursor-pointer rounded-full px-3.5"
                           disabled={decideJit.isPending || req.status !== "pending"}
                           onClick={() => void handleDecideJit(req.id, "deny")}
                         >
