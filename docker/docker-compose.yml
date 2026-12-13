@@ -62,7 +62,6 @@ services:
       AIRLOCK_LLM_MODEL: ${AIRLOCK_LLM_MODEL:-qwen3:8b}
       AIRLOCK_LLM_API_KEY: ${AIRLOCK_LLM_API_KEY:-}
       AIRLOCK_AUTO_MIGRATE: ${AIRLOCK_AUTO_MIGRATE:-true}
-      AIRLOCK_DEMO_SANDBOX: ${AIRLOCK_DEMO_SANDBOX:-false}
       AIRLOCK_GUACD_HOST: ${AIRLOCK_GUACD_HOST:-guacd}
       AIRLOCK_BOOTSTRAP_TOKEN: ${AIRLOCK_BOOTSTRAP_TOKEN:-airlock-bootstrap-token-dev}
       AIRLOCK_AUTH_ENFORCED: ${AIRLOCK_AUTH_ENFORCED:-false}
@@ -136,7 +135,7 @@ services:
         condition: service_healthy
     healthcheck:
       test: [ "CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8600/api/health/')\"" ]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 6
       start_period: 15s
@@ -159,6 +158,12 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/login" ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     networks:
       - airlock_net
 
@@ -325,7 +330,6 @@ volumes:
   airlock_pg_data:
   airlock_valkey_data:
   airlock_storage:
-  airlock_koko_data:
   airlock_minio_data:
   airlock_caddy_data:
 

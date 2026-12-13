@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+import shutil
+import subprocess
 import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,6 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import yaml
 
 from onepam import __version__
 from onepam.accounts.drivers import PostgresRoleRotationDriver, select_rotation_driver
@@ -469,7 +473,7 @@ def test_compose_and_env_example_align_with_airlock_settings() -> None:
     """All AIRLOCK_* env vars in compose & .env.example must match AirlockSettings fields."""
     settings_fields = {f"AIRLOCK_{name.upper()}" for name in AirlockSettings.model_fields}
     # Compose-only or internal runtime keys allowed outside AirlockSettings
-    allowed_extra = {"AIRLOCK_API_INTERNAL_URL"}
+    allowed_extra = {"AIRLOCK_API_INTERNAL_URL", "AIRLOCK_AUTO_MIGRATE"}
 
     compose_text = (REPO_ROOT / "docker" / "docker-compose.yml").read_text(encoding="utf-8")
     prod_text = (REPO_ROOT / "docker" / "docker-compose.prod.yml").read_text(encoding="utf-8")
@@ -518,16 +522,16 @@ def test_compose_and_env_example_align_with_airlock_settings() -> None:
 
 
 def test_version_2_1_1_and_ha_scripts() -> None:
-    """Verify 2.5.0 version consistency and PG18 HA script dynamic PGDATA + standby container."""
-    assert __version__ == "2.5.0"
+    """Verify 2.6.1 version consistency and PG18 HA script dynamic PGDATA + standby container."""
+    assert __version__ == "2.6.1"
     pyproj = tomllib.loads((REPO_ROOT / "api" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproj["project"]["version"] == "2.5.0"
+    assert pyproj["project"]["version"] == "2.6.1"
     pkg_json = json.loads((REPO_ROOT / "web" / "package.json").read_text(encoding="utf-8"))
-    assert pkg_json["version"] == "2.5.0"
+    assert pkg_json["version"] == "2.6.1"
     sbom_txt = (REPO_ROOT / "scripts" / "generate_sbom_and_check_licenses.py").read_text(
         encoding="utf-8"
     )
-    assert '"version": "2.5.0"' in sbom_txt
+    assert '"version": "2.6.1"' in sbom_txt
 
     for script_name in ("ha_promote.sh", "ha_init_standby.sh", "ha_rejoin_standby.sh"):
         content = (REPO_ROOT / "scripts" / script_name).read_text(encoding="utf-8")
@@ -753,4 +757,71 @@ def test_factory_lifespan_wires_shared_contracts() -> None:
     assert isinstance(state.active_session_closers, dict)
     assert state.totp_manager._redis_url == "redis://localhost:6379/0"
     assert state.single_use.ssh_ca._host_key_store is not None
+
+
+def test_docker_hardening_and_compose_port_overrides() -> None:
+    """Verify Docker hardening, context ignores, and !override ports in prod compose."""
+    compose_txt = (REPO_ROOT / "docker" / "docker-compose.yml").read_text(encoding="utf-8")
+    prod_txt = (REPO_ROOT / "docker" / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    web_df = (REPO_ROOT / "docker" / "web.Dockerfile").read_text(encoding="utf-8")
+    dockerignore_txt = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    next_cfg_txt = (REPO_ROOT / "web" / "next.config.ts").read_text(encoding="utf-8")
+
+    assert "AIRLOCK_DEMO_SANDBOX" not in compose_txt
+    assert "airlock_koko_data" not in compose_txt
+    assert "  web:\n" in compose_txt and "http://127.0.0.1:3000/login" in compose_txt
+    assert prod_txt.count("ports: !override") >= 3
+    assert "RUN npm ci" in web_df and "RUN npm install" not in web_df
+    assert "poweredByHeader: false" in next_cfg_txt
+
+    ignore_lines = {ln.strip() for ln in dockerignore_txt.splitlines() if ln.strip()}
+    assert ".env" in ignore_lines
+    assert "docs/sales-enablement" in ignore_lines
+    assert "docs/product-sheet" not in ignore_lines
+    assert "docs/launch-kits" not in ignore_lines
+
+    docker_bin = shutil.which("docker")
+    if docker_bin:
+        env = os.environ.copy()
+        env.update(
+            {
+                "POSTGRES_PASSWORD": "test-pg-password",
+                "REDIS_PASSWORD": "test-redis-password",
+                "AIRLOCK_MASTER_KEY": generate_master_key(),
+                "AIRLOCK_BOOTSTRAP_ADMIN_PASSWORD": "TestProdAdmin!2026",
+                "AIRLOCK_BOOTSTRAP_TOKEN": "test-prod-bootstrap-token-1234",
+                "AIRLOCK_PUBLIC_URL": "https://demo.example.com",
+            }
+        )
+        proc = subprocess.run(
+            [
+                docker_bin,
+                "compose",
+                "--env-file",
+                "/dev/null",
+                "-f",
+                str(REPO_ROOT / "docker" / "docker-compose.yml"),
+                "-f",
+                str(REPO_ROOT / "docker" / "docker-compose.prod.yml"),
+                "--profile",
+                "gateway",
+                "config",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        if proc.returncode == 0:
+            rendered = yaml.safe_load(proc.stdout)
+            services = rendered.get("services", {})
+            api_ports = services["api"].get("ports", [])
+            web_ports = services["web"].get("ports", [])
+            assert [str(p.get("published")) for p in api_ports] == ["8600", "2222"]
+            assert api_ports[0].get("host_ip") == "127.0.0.1"
+            assert [str(p.get("published")) for p in web_ports] == ["4600"]
+            assert web_ports[0].get("host_ip") == "127.0.0.1"
+            ssh_gw_ports = services["ssh-gateway"].get("ports", [])
+            assert [str(p.get("published")) for p in ssh_gw_ports] == ["2226"]
+            assert ssh_gw_ports[0].get("host_ip") == "127.0.0.1"
 

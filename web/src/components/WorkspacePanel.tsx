@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Database,
   ExternalLink,
   Globe,
   Key,
   Monitor,
+  Radio,
   RefreshCw,
   Server,
   Share2,
@@ -40,6 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -47,25 +50,248 @@ import {
   useAssetsQuery,
   useCreateGuestShareMutation,
   useDrainRotationsMutation,
+  useHistorianQueryMutation,
   useIssueSingleUseMutation,
   useRotationJobsQuery,
 } from "@/hooks/useAirlockQueries";
 import {
   type AssetItem,
   buildOtPortalProxyUrl,
+  buildSerialWsUrl,
   type GuestShareStatus,
   type SingleUseMode,
 } from "@/lib/api";
 import { friendlySiteName } from "@/lib/workflowStudio";
 
-type FocusConnectionKind = "hmi" | "rdp" | "ssh";
+export type FocusConnectionKind = "hmi" | "rdp" | "ssh" | "serial" | "sql";
 
-function detectPrimaryKind(asset: AssetItem | undefined): FocusConnectionKind {
+/**
+ * Determines the primary interactive browser console protocol for an asset.
+ *
+ * @param asset - Selected protected OT or IT asset record.
+ * @returns The matching Focus Mode console kind ("hmi", "serial", "sql", "rdp", or "ssh").
+ */
+export function detectPrimaryKind(asset: AssetItem | undefined): FocusConnectionKind {
   if (!asset) return "ssh";
   if (asset.http_url) return "hmi";
-  const lower = asset.protocols.join(" ").toLowerCase();
+  const lower = (asset.protocols ?? []).join(" ").toLowerCase();
+  if (asset.serial_host || lower.includes("serial") || lower.includes("rfc2217") || lower.includes("rfc 2217")) {
+    return "serial";
+  }
+  if (
+    asset.historian_dsn_ref ||
+    lower.includes("postgres") ||
+    lower.includes("sql") ||
+    lower.includes("historian")
+  ) {
+    return "sql";
+  }
   if (lower.includes("rdp") || lower.includes("vnc")) return "rdp";
   return "ssh";
+}
+
+/**
+ * Resolves which asset should stay selected after switching a site filter tab.
+ *
+ * @param assets - Full inventory of accessible assets.
+ * @param siteFilter - Newly selected human site label, or "all".
+ * @param currentAssetId - Currently selected asset ID before switching sites.
+ * @returns The asset ID that belongs to the chosen site filter.
+ */
+export function resolveSiteSelection(
+  assets: readonly AssetItem[],
+  siteFilter: string,
+  currentAssetId: string
+): string {
+  const inSite =
+    siteFilter === "all"
+      ? assets
+      : assets.filter((a) => friendlySiteName(a.zone) === siteFilter);
+  if (inSite.length === 0) return currentAssetId;
+  if (inSite.some((a) => a.id === currentAssetId)) return currentAssetId;
+  return inSite[0].id;
+}
+
+function FocusSerialConsole({ asset }: { asset: AssetItem }) {
+  const [connected, setConnected] = useState(false);
+  const [cmd, setCmd] = useState("STATUS");
+  const [lines, setLines] = useState<string[]>([
+    `Connecting RFC-2217 Serial Bridge to ${asset.name} (${asset.serial_host || asset.address})...`,
+  ]);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    const sid = `ser-${Date.now().toString(36)}`;
+    const ws = new WebSocket(buildSerialWsUrl(sid, asset.id, asset.zone));
+    ws.onopen = () => {
+      setConnected(true);
+      setLines((prev) => [...prev, `[connected] Live RFC-2217 tunnel open (${asset.zone})`]);
+    };
+    ws.onmessage = (ev) => {
+      setLines((prev) => [...prev.slice(-40), String(ev.data)]);
+    };
+    ws.onerror = () => {
+      setLines((prev) => [
+        ...prev,
+        "[error] Serial bridge rejected connection — verify sign-in or JIT approval.",
+      ]);
+    };
+    ws.onclose = () => {
+      setConnected(false);
+      setLines((prev) => [...prev, "[closed] Serial session ended cleanly."]);
+    };
+    wsRef.current = ws;
+    return () => {
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [asset.id, asset.zone, asset.name, asset.serial_host, asset.address]);
+
+  const sendCommand = (commandText: string) => {
+    const trimmed = commandText.trim();
+    if (!trimmed || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    setLines((prev) => [...prev, `> ${trimmed}`]);
+    wsRef.current.send(trimmed);
+  };
+
+  return (
+    <div className="mx-auto flex h-full max-w-4xl flex-col gap-3 rounded-xl border border-hairline bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+        <div className="flex items-center gap-2 text-xs">
+          <Radio className="size-4 text-dutchOrange" />
+          <span className="font-semibold text-primary">RFC-2217 Protective Relay Serial Console</span>
+          <Badge variant={connected ? "success" : "warning"}>
+            {connected ? "Connected" : "Connecting"}
+          </Badge>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {["STATUS", "METER", "EVENT", "HELP"].map((quick) => (
+            <Button
+              key={quick}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!connected}
+              onClick={() => sendCommand(quick)}
+            >
+              {quick}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <div className="min-h-[320px] flex-1 overflow-y-auto rounded-lg border border-hairline bg-black/80 p-3 font-mono text-xs text-emerald-300">
+        {lines.map((line, i) => (
+          <div key={i} className="whitespace-pre-wrap break-words py-0.5">
+            {line}
+          </div>
+        ))}
+      </div>
+
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          sendCommand(cmd);
+          setCmd("");
+        }}
+      >
+        <Input
+          value={cmd}
+          onChange={(e) => setCmd(e.target.value)}
+          placeholder="Enter relay command (e.g., STATUS, METER, BREAKER)..."
+          className="font-mono text-xs"
+        />
+        <Button type="submit" size="sm" disabled={!connected || !cmd.trim()}>
+          Send
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function FocusHistorianSqlConsole({ asset }: { asset: AssetItem }) {
+  const historianMutation = useHistorianQueryMutation();
+  const [sql, setSql] = useState(
+    "SELECT tag_name, value, unit FROM substation_telemetry LIMIT 10;"
+  );
+
+  const runSql = (statement: string) => {
+    setSql(statement);
+    historianMutation.mutate({ assetId: asset.id, sql: statement });
+  };
+
+  return (
+    <div className="mx-auto flex h-full max-w-4xl flex-col gap-4 rounded-xl border border-hairline bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+        <div className="flex items-center gap-2 text-xs">
+          <Database className="size-4 text-dutchOrange" />
+          <span className="font-semibold text-primary">
+            Read-Only Historian SQL Proxy ({asset.address})
+          </span>
+          <Badge variant="info">Write / DDL Guard Armed</Badge>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => runSql("SELECT tag_name, value, unit FROM substation_telemetry LIMIT 10;")}
+          >
+            Query Telemetry
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => runSql("DROP TABLE substation_telemetry;")}
+          >
+            Test DROP Block
+          </Button>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Textarea
+          value={sql}
+          onChange={(e) => setSql(e.target.value)}
+          rows={3}
+          className="font-mono text-xs"
+        />
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            size="sm"
+            disabled={historianMutation.isPending || !sql.trim()}
+            onClick={() => runSql(sql)}
+          >
+            {historianMutation.isPending ? "Running..." : "Run Read-Only Query"}
+          </Button>
+        </div>
+      </div>
+
+      {historianMutation.error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {historianMutation.error instanceof Error
+              ? historianMutation.error.message
+              : "Query blocked by Historian SQL proxy."}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {historianMutation.data && (
+        <div className="overflow-auto rounded-lg border border-hairline bg-black/50 p-3 font-mono text-xs">
+          <div className="mb-2 text-[11px] text-emerald-400">
+            Returned {historianMutation.data.rows.length} rows (inline PII/secret masking active)
+          </div>
+          <pre className="whitespace-pre-wrap text-primary">
+            {JSON.stringify(historianMutation.data.rows, null, 2)}
+          </pre>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function WorkspaceRotationsBar({ pendingRotations }: { pendingRotations: number }) {
@@ -137,14 +363,27 @@ export function WorkspacePanel() {
   const [copiedInvite, setCopiedInvite] = useState(false);
 
   const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
+  const initialUrlAppliedRef = useRef(false);
 
-  // Honor ?asset=<id> when navigating directly from Controls Engineer Home
+  const selectAssetAndSyncUrl = (assetId: string) => {
+    setSelectedAssetId(assetId);
+    setSelectedAccountId("");
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/workspace")) {
+      const nextUrl = `/workspace?asset=${encodeURIComponent(assetId)}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  };
+
+  // Honor ?asset=<id> once on initial load so clicking other machines never snaps back
   useEffect(() => {
     if (typeof window === "undefined" || assets.length === 0) return;
-    const requested = new URLSearchParams(window.location.search).get("asset");
-    if (requested && assets.some((a) => a.id === requested)) {
-      setSelectedAssetId(requested);
-      return;
+    if (!initialUrlAppliedRef.current) {
+      initialUrlAppliedRef.current = true;
+      const requested = new URLSearchParams(window.location.search).get("asset");
+      if (requested && assets.some((a) => a.id === requested)) {
+        setSelectedAssetId(requested);
+        return;
+      }
     }
     if (!assets.some((a) => a.id === selectedAssetId)) {
       setSelectedAssetId(assets[0].id);
@@ -264,7 +503,13 @@ export function WorkspacePanel() {
               type="button"
               size="sm"
               variant={siteFilter === site ? "default" : "outline"}
-              onClick={() => setSiteFilter(site)}
+              onClick={() => {
+                setSiteFilter(site);
+                const nextId = resolveSiteSelection(assets, site, selectedAssetId);
+                if (nextId !== selectedAssetId) {
+                  selectAssetAndSyncUrl(nextId);
+                }
+              }}
             >
               {site === "all" ? "All Sites" : site}
             </Button>
@@ -287,8 +532,7 @@ export function WorkspacePanel() {
                       key={asset.id}
                       type="button"
                       onClick={() => {
-                        setSelectedAssetId(asset.id);
-                        setSelectedAccountId("");
+                        selectAssetAndSyncUrl(asset.id);
                       }}
                       className={`flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left text-xs transition-colors ${
                         selected
@@ -331,6 +575,9 @@ export function WorkspacePanel() {
                       <p className="text-xs text-secondary">
                         {friendlySiteName(selectedAsset.zone)} · {selectedAsset.platform}
                       </p>
+                      <p className="mt-1 font-mono text-[11px] text-muted">
+                        {selectedAsset.address}
+                      </p>
                     </div>
                     <Badge variant="default">User: {activeOperator}</Badge>
                   </div>
@@ -364,6 +611,10 @@ export function WorkspacePanel() {
                     >
                       {primaryKind === "hmi" ? (
                         <Globe className="size-4" data-icon="inline-start" />
+                      ) : primaryKind === "serial" ? (
+                        <Radio className="size-4" data-icon="inline-start" />
+                      ) : primaryKind === "sql" ? (
+                        <Database className="size-4" data-icon="inline-start" />
                       ) : primaryKind === "rdp" ? (
                         <Monitor className="size-4" data-icon="inline-start" />
                       ) : (
@@ -521,6 +772,10 @@ export function WorkspacePanel() {
                 src={buildOtPortalProxyUrl(selectedAsset.id, "ui")}
                 className="h-full min-h-[75vh] w-full rounded-lg border border-hairline bg-surface"
               />
+            ) : focusSession.kind === "serial" ? (
+              <FocusSerialConsole asset={selectedAsset} />
+            ) : focusSession.kind === "sql" ? (
+              <FocusHistorianSqlConsole asset={selectedAsset} />
             ) : focusSession.kind === "rdp" ? (
               <AirlockRdpCanvas
                 sessionId={focusSession.sessionId}

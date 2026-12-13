@@ -215,30 +215,20 @@ export function RoleHomeDashboard() {
     setCopiedDispatch(true);
   };
 
+  const isGlassRoomHome = activePersona.id === "facility_manager";
+  const nextPendingRequest = pendingRequests[0] ?? null;
+
   return (
     <div className="space-y-6">
-      {/* Calm Single-Line Glass Room Header + Compact Demo Role Selector */}
-      <div className="flex flex-col gap-3 border-b border-hairline/70 pb-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="accent">{activePersona.badge}</Badge>
-            {previewPersona && <Badge variant="warning">Previewing Role</Badge>}
-            <span className="font-mono text-[11px] text-muted">
-              {principal?.username ?? "operator"}
+      {isGlassRoomHome ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-muted">
+            <span className="font-mono uppercase tracking-[0.14em] text-secondary">
+              Facility Glass Room
             </span>
+            {previewPersona && <Badge variant="warning">Previewing Role</Badge>}
           </div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1
-              style={HERO_SERIF}
-              className="text-2xl font-normal tracking-tight text-primary sm:text-[1.75rem]"
-            >
-              {activePersona.title}
-            </h1>
-            <p className="text-xs text-secondary">{activePersona.tagline}</p>
-          </div>
-        </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {isDemoMode && (
             <div className="flex items-center gap-1.5">
               <Select
@@ -247,7 +237,7 @@ export function RoleHomeDashboard() {
               >
                 <SelectTrigger
                   aria-label="Switch Role"
-                  className="h-8 w-auto min-w-[168px] cursor-pointer rounded-full border-hairline bg-surface/85 px-3 text-xs text-primary"
+                  className="h-8 w-auto min-w-[168px] cursor-pointer rounded-full border-white/[0.08] bg-white/[0.03] px-3 text-xs text-secondary hover:text-primary"
                 >
                   <Users className="mr-1.5 size-3.5 text-dutchOrange" />
                   <SelectValue placeholder="Switch Role" />
@@ -273,15 +263,73 @@ export function RoleHomeDashboard() {
               )}
             </div>
           )}
-
-          <Button asChild size="sm" className="cursor-pointer rounded-full px-4">
-            <Link href={activePersona.quickActions[0]?.href ?? "/workspace"}>
-              {activePersona.quickActions[0]?.label ?? "Open Workspace"}
-              <ArrowRight className="ml-1.5 size-3.5" />
-            </Link>
-          </Button>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-3 border-b border-white/[0.06] pb-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="accent">{activePersona.badge}</Badge>
+              {previewPersona && <Badge variant="warning">Previewing Role</Badge>}
+              <span className="font-mono text-[11px] text-muted">
+                {principal?.username ?? "operator"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1
+                style={HERO_SERIF}
+                className="text-2xl font-normal tracking-tight text-primary sm:text-[1.75rem]"
+              >
+                {activePersona.title}
+              </h1>
+              <p className="text-xs text-secondary">{activePersona.tagline}</p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {isDemoMode && (
+              <div className="flex items-center gap-1.5">
+                <Select
+                  value={activePersona.id}
+                  onValueChange={(value) => setPreviewPersona(value as PersonaId)}
+                >
+                  <SelectTrigger
+                    aria-label="Switch Role"
+                    className="h-8 w-auto min-w-[168px] cursor-pointer rounded-full border-white/[0.08] bg-surface/85 px-3 text-xs text-primary"
+                  >
+                    <Users className="mr-1.5 size-3.5 text-dutchOrange" />
+                    <SelectValue placeholder="Switch Role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PERSONA_WORKSPACES.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {previewPersona && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 cursor-pointer rounded-full px-2.5 text-xs text-muted hover:text-primary"
+                    onClick={() => setPreviewPersona(null)}
+                  >
+                    Reset
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <Button asChild size="sm" className="cursor-pointer rounded-full px-4">
+              <Link href={activePersona.quickActions[0]?.href ?? "/workspace"}>
+                {activePersona.quickActions[0]?.label ?? "Open Workspace"}
+                <ArrowRight className="ml-1.5 size-3.5" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      )}
 
       {actionNotice && (
         <Alert variant="info">
@@ -294,11 +342,11 @@ export function RoleHomeDashboard() {
         </Alert>
       )}
 
-      {/* 1. FACILITY MANAGER: Obsidian Two-Panel Glass Room + Quiet Sign-Off Queue */}
-      {activePersona.id === "facility_manager" && (
-        <div className="space-y-6">
-          <div className="grid gap-5 xl:grid-cols-12">
-            <div className="xl:col-span-6">
+      {/* 1. FACILITY MANAGER: True Two-Slab Obsidian Glass Room + Quiet Sign-Off Whisper */}
+      {isGlassRoomHome && (
+        <div className="space-y-5">
+          <div className="grid items-stretch gap-6 xl:grid-cols-12">
+            <div className="min-w-0 xl:col-span-7">
               <FacilityGlassRoomCard
                 assets={assets}
                 activeSessionCount={activeSessions.length}
@@ -308,7 +356,7 @@ export function RoleHomeDashboard() {
                 }
               />
             </div>
-            <div className="xl:col-span-6">
+            <div className="min-w-0 xl:col-span-5">
               <AirlockLiveGlassCard
                 interactive
                 allowDemoLaunch={isDemoMode}
@@ -319,87 +367,60 @@ export function RoleHomeDashboard() {
             </div>
           </div>
 
-          <EigeniaCard
-            variant="elevated"
-            hoverEffect={false}
-            innerClassName="space-y-4 p-5 sm:p-6"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3
-                  style={HERO_SERIF}
-                  className="flex items-center gap-2 text-lg font-normal text-primary"
-                >
-                  <UserCheck className="size-4 text-dutchOrange" />
-                  Waiting for Your Sign-Off
-                </h3>
-                <p className="text-xs text-secondary">
-                  Approve or decline time-boxed plant access right here without switching screens.
-                </p>
+          {nextPendingRequest && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-5 py-3.5 text-xs backdrop-blur-md">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-dutchOrange">
+                  <UserCheck className="size-3.5" />
+                  Awaiting Sign-Off
+                </span>
+                <span className="font-medium text-primary">
+                  {nextPendingRequest.requester} → {nextPendingRequest.asset_id}
+                </span>
+                <span className="truncate text-secondary">
+                  {nextPendingRequest.reason}
+                </span>
+                {nextPendingRequest.ticket_ref && (
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
+                    <Ticket className="size-3 text-dutchOrange" />
+                    {nextPendingRequest.ticket_ref}
+                  </span>
+                )}
               </div>
-              <Badge variant={pendingRequests.length > 0 ? "warning" : "success"}>
-                {pendingRequests.length} Pending
-              </Badge>
-            </div>
-            <div className="space-y-3">
-              {pendingRequests.length === 0 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/80 bg-black/25 px-4 py-3 text-xs text-muted">
-                  <span>All access requests are handled — queue is clear.</span>
-                  <Link href="/approvals" className="text-link hover:underline">
-                    View approval history →
+
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 cursor-pointer rounded-full px-3.5 text-xs"
+                  disabled={decideJit.isPending}
+                  onClick={() => void handleQuickDecision(nextPendingRequest.id, "approve")}
+                >
+                  <Check className="size-3.5" data-icon="inline-start" />
+                  Approve
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 cursor-pointer rounded-full border-white/[0.12] px-3.5 text-xs"
+                  disabled={decideJit.isPending}
+                  onClick={() => void handleQuickDecision(nextPendingRequest.id, "deny")}
+                >
+                  <X className="size-3.5" data-icon="inline-start" />
+                  Decline
+                </Button>
+                {pendingRequests.length > 1 && (
+                  <Link
+                    href="/approvals"
+                    className="pl-1 font-mono text-[11px] text-muted transition-colors hover:text-primary"
+                  >
+                    +{pendingRequests.length - 1} more →
                   </Link>
-                </div>
-              ) : (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {pendingRequests.slice(0, 6).map((req) => (
-                    <div
-                      key={req.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-hairline/80 bg-black/25 p-4 text-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-primary">
-                            {req.requester} → {req.asset_id}
-                          </span>
-                          <Badge variant="info">{friendlySiteName(req.zone)}</Badge>
-                        </div>
-                        <p className="text-secondary">{req.reason}</p>
-                        {req.ticket_ref && (
-                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
-                            <Ticket className="size-3 text-dutchOrange" />
-                            {req.ticket_ref}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 pt-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="cursor-pointer rounded-full px-3.5"
-                          disabled={decideJit.isPending}
-                          onClick={() => void handleQuickDecision(req.id, "approve")}
-                        >
-                          <Check className="size-3.5" data-icon="inline-start" />
-                          Approve
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="cursor-pointer rounded-full px-3.5"
-                          disabled={decideJit.isPending}
-                          onClick={() => void handleQuickDecision(req.id, "deny")}
-                        >
-                          <X className="size-3.5" data-icon="inline-start" />
-                          Decline
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                )}
+              </div>
             </div>
-          </EigeniaCard>
+          )}
         </div>
       )}
 

@@ -111,14 +111,6 @@ async def gateway_status(state: StateDep) -> dict[str, object]:
     }
 
 
-@router.api_route(
-    "/api/v1/proxy/ot/{asset_id}",
-    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-)
-@router.api_route(
-    "/api/v1/proxy/ot/{asset_id}/{subpath:path}",
-    methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-)
 async def proxy_ot_web_console(
     asset_id: str,
     request: Request,
@@ -185,6 +177,19 @@ async def proxy_ot_web_console(
         media_type=result.content_type,
         headers=resp_headers,
     )
+
+
+for _suffix, _route_path in (
+    ("root", "/api/v1/proxy/ot/{asset_id}"),
+    ("subpath", "/api/v1/proxy/ot/{asset_id}/{subpath:path}"),
+):
+    for _http_method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        router.add_api_route(
+            _route_path,
+            proxy_ot_web_console,
+            methods=[_http_method],
+            operation_id=f"proxy_ot_web_console_{_suffix}_{_http_method.lower()}",
+        )
 
 
 @router.post(

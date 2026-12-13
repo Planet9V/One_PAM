@@ -312,7 +312,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
 
   return (
     <div className="flex min-h-screen bg-canvas text-primary">
-      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-hairline bg-surface p-4 lg:flex">
+      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-white/[0.06] bg-surface/90 p-4 lg:flex">
         <div className="flex flex-col gap-6">
           <Link href="/" className="flex cursor-pointer items-center gap-2.5">
             <div className="flex size-8 items-center justify-center rounded-md bg-action text-white">
@@ -412,7 +412,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/85 backdrop-blur-xl">
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-2">

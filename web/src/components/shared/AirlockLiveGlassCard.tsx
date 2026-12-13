@@ -3,23 +3,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Activity,
   CheckCircle2,
-  Clock,
   ExternalLink,
-  Lock,
   Pause,
   Play,
   Plus,
   ShieldCheck,
   Sparkles,
-  Ticket,
   X,
 } from "lucide-react";
-import { EigeniaCard } from "@/components/airlock/EigeniaCard";
 import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   useActiveSessionsQuery,
@@ -42,7 +36,7 @@ export interface AirlockLiveGlassCardProps {
   showDemoWalkthrough?: boolean;
   /** Automatically activate the Water Plant Clearwell demo window once if initial state is empty. */
   autoDemoOnEmpty?: boolean;
-  /** Force single-column card layout (ideal for the right plate of the Two-Panel Glass Room). */
+  /** Force single-column showcase layout (Right Slab of the Obsidian Glass Room). */
   singleColumn?: boolean;
 }
 
@@ -57,8 +51,8 @@ function resolveRemainingSeconds(session: ActiveSessionGuardItem, nowMs: number)
 }
 
 /**
- * Right glass plate & live operational controller: monitors every active external session
- * with ticking countdown, plain-English telemetry, and tactile Soft-Freeze / +15 Min controls.
+ * Right slab of the Obsidian Glass Room: monumental ticking countdown, plain-English
+ * activity line, and two tactile physical controls (Pause Safely & +15 Min).
  */
 export function AirlockLiveGlassCard({
   interactive = true,
@@ -78,6 +72,7 @@ export function AirlockLiveGlassCard({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [walkthroughDismissed, setWalkthroughDismissed] = useState(false);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const autoTriggeredRef = useRef(false);
 
   const sessions = sessionsQuery.data ?? [];
@@ -171,145 +166,134 @@ export function AirlockLiveGlassCard({
     }
   }
 
+  const hasActive = sessions.length > 0;
+  const anyFrozen = sessions.some((s) => s.frozen);
+  const focalSession =
+    sessions.find((s) => s.session_id === selectedSessionId) ?? sessions[0] ?? null;
+  const displayedSessions = singleColumn && focalSession ? [focalSession] : sessions;
+
   return (
-    <EigeniaCard
-      variant="elevated"
-      accent={sessions.length > 0}
-      spotlight
-      hoverEffect={false}
-      innerClassName={compact ? "flex h-full flex-col gap-4 p-4" : "flex h-full flex-col justify-between gap-4 p-5 sm:p-6"}
+    <section
+      className={`relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-3xl border backdrop-blur-xl transition-all duration-300 ${
+        compact ? "p-5" : "p-7 sm:p-8"
+      } ${
+        anyFrozen
+          ? "border-amber-400/45 bg-surface/95 shadow-[0_24px_80px_-20px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]"
+          : hasActive
+            ? "border-dutchOrange/35 bg-surface/95 shadow-[0_24px_80px_-20px_rgba(200,75,32,0.2),inset_0_1px_0_rgba(255,255,255,0.08)]"
+            : "border-white/[0.08] bg-surface/90 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]"
+      }`}
+      style={{
+        backgroundImage: hasActive
+          ? anyFrozen
+            ? "radial-gradient(ellipse 460px 240px at 50% 10%, rgba(245, 158, 11, 0.12), transparent 72%)"
+            : "radial-gradient(ellipse 460px 240px at 50% 10%, rgba(200, 75, 32, 0.14), transparent 72%)"
+          : undefined,
+      }}
     >
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
+      {/* Optional Walkthrough Banner (only outside calm Home) */}
+      {showDemoWalkthrough && allowDemoLaunch && !walkthroughDismissed && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-dutchOrange/30 bg-dutchOrange/5 px-4 py-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-medium text-primary">
+              <Sparkles className="size-3.5 text-dutchOrange" />
+              30-Second Live Glass Challenge
+            </span>
+            <div className="flex items-center gap-2">
+              {!stepOneDone && interactive && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={busy}
+                  onClick={() => void handleDemoLaunch("water_clearwell")}
+                >
+                  Start Water Plant Demo
+                </Button>
+              )}
+              {stepThreeDone && (
+                <Button asChild type="button" size="sm" variant="outline" className="rounded-full">
+                  <Link href="/audits">Open Evidence Binder</Link>
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label="Dismiss walkthrough"
+                onClick={() => setWalkthroughDismissed(true)}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+          <div className="grid gap-2 md:grid-cols-3">
+            {[
+              { done: stepOneDone, label: "1. Open live contractor session" },
+              { done: stepTwoDone, label: "2. Click Pause Safely (Soft-Freeze)" },
+              { done: stepThreeDone, label: "3. Add +15 Min & verify Evidence" },
+            ].map((step) => (
+              <div
+                key={step.label}
+                className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 ${
+                  step.done ? "text-emerald-400" : "text-secondary"
+                }`}
+              >
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                <span className="truncate font-medium">{step.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {notice && (
+        <Alert variant="info">
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      )}
+      {errorMsg && (
+        <Alert variant="destructive">
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
+      )}
+
+      {sessions.length === 0 ? (
+        <div className="flex flex-1 flex-col justify-between gap-6 py-4">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-emerald-400">
+              <span className="inline-block size-2 rounded-full bg-emerald-400" />
+              Airlocks Closed
+            </span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
+              0 External Hands
+            </span>
+          </div>
+
+          <div className="space-y-2 py-4">
+            <ShieldCheck className="size-8 text-emerald-400/90" />
             <h2
               style={HERO_SERIF}
-              className="flex items-center gap-2.5 text-xl font-normal tracking-tight text-primary sm:text-2xl"
+              className="text-2xl font-normal tracking-tight text-primary sm:text-[28px]"
             >
-              <span
-                className={`inline-block size-2.5 rounded-full ${sessions.some((s) => s.frozen)
-                    ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]"
-                    : sessions.length > 0
-                      ? "bg-emerald-400 animate-pulse motion-reduce:animate-none shadow-[0_0_10px_rgba(52,211,153,0.75)]"
-                      : "bg-slate-400"
-                  }`}
-              />
-              Airlock Live Glass
+              No outside hands on your plant.
             </h2>
-            <p className="text-xs text-secondary">
-              Every vendor inside your facility right now — pause safely without dropping a
-              controller, or extend their window in one tap.
+            <p className="text-xs font-light leading-relaxed text-secondary">
+              When an engineer or supplier opens an approved window, their live countdown and
+              activity stream appear right here.
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 pt-1">
-            <Badge variant={sessions.length > 0 ? "success" : "default"}>
-              {sessions.length > 0
-                ? `${sessions.length} Active ${sessions.length === 1 ? "Window" : "Windows"}`
-                : "Airlocks Closed"}
-            </Badge>
-          </div>
-        </div>
-        {showDemoWalkthrough && allowDemoLaunch && !walkthroughDismissed && (
-          <div className="flex flex-col gap-3 rounded-xl border border-dutchOrange/35 bg-dutchOrange/5 px-4 py-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-semibold text-primary">
-                <Sparkles className="size-3.5 text-dutchOrange" />
-                30-Second Live Glass Challenge
-              </div>
-              <div className="flex items-center gap-2">
-                {!stepOneDone && interactive && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void handleDemoLaunch("water_clearwell")}
-                  >
-                    Start Water Plant Demo
-                  </Button>
-                )}
-                {stepThreeDone && (
-                  <Button asChild type="button" size="sm" variant="outline">
-                    <Link href="/audits">Open Evidence Binder</Link>
-                  </Button>
-                )}
+          {allowDemoLaunch && interactive ? (
+            <div className="space-y-2 border-t border-white/[0.06] pt-4">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+                Simulate Live Vendor Window
+              </span>
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
-                  variant="ghost"
-                  aria-label="Dismiss walkthrough"
-                  onClick={() => setWalkthroughDismissed(true)}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-            <div className="grid gap-2 md:grid-cols-3">
-              {[
-                { done: stepOneDone, label: "1. Open live contractor session" },
-                { done: stepTwoDone, label: "2. Click Pause Safely (Soft-Freeze)" },
-                { done: stepThreeDone, label: "3. Add +15 Min & verify Evidence" },
-              ].map((step) => (
-                <div
-                  key={step.label}
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${step.done
-                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-                      : "border-hairline bg-canvas/60 text-secondary"
-                    }`}
-                >
-                  <CheckCircle2 className="size-3.5 shrink-0" />
-                  <span className="truncate font-medium">{step.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {notice && (
-          <Alert variant="info">
-            <AlertDescription>{notice}</AlertDescription>
-          </Alert>
-        )}
-        {errorMsg && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMsg}</AlertDescription>
-          </Alert>
-        )}
-
-        {sessions.length === 0 ? (
-          <div className="flex flex-col gap-4 rounded-xl border border-hairline bg-subtle/70 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
-                  <ShieldCheck className="size-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-primary">
-                    All plant airlocks closed — zero external hands on your controls.
-                  </p>
-                  <p className="text-xs text-muted">
-                    When a contractor or engineer enters a substation, clearwell, or line PLC, their
-                    live glass card appears here automatically.
-                  </p>
-                </div>
-              </div>
-              {interactive && (
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/approvals">Review Approval Queue</Link>
-                </Button>
-              )}
-            </div>
-
-            {allowDemoLaunch && interactive && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                  <Sparkles className="size-3.5 text-dutchOrange" />
-                  Launch Live Vendor Simulation:
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
+                  className="cursor-pointer rounded-full"
                   disabled={busy}
                   onClick={() => void handleDemoLaunch("water_clearwell")}
                 >
@@ -319,6 +303,7 @@ export function AirlockLiveGlassCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="cursor-pointer rounded-full border-white/[0.12]"
                   disabled={busy}
                   onClick={() => void handleDemoLaunch("substation_hmi")}
                 >
@@ -328,181 +313,199 @@ export function AirlockLiveGlassCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="cursor-pointer rounded-full border-white/[0.12]"
                   disabled={busy}
                   onClick={() => void handleDemoLaunch("metro_rail")}
                 >
                   Metro Rail Turnout
                 </Button>
               </div>
-            )}
-          </div>
-        ) : (
-          <div className={`grid gap-4 ${singleColumn || sessions.length === 1 ? "grid-cols-1" : "lg:grid-cols-2"}`}>
-            {sessions.map((session) => {
-              const remSec = resolveRemainingSeconds(session, nowMs);
-              const tickerItems = (session.activity_ticker ?? []).slice(-3).reverse();
-              const isFrozen = session.frozen;
+            </div>
+          ) : (
+            <div className="border-t border-white/[0.06] pt-4 text-right">
+              <Link href="/approvals" className="text-xs text-secondary hover:text-primary">
+                Review approval history →
+              </Link>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div
+          className={
+            singleColumn || displayedSessions.length === 1
+              ? "flex h-full flex-col justify-between gap-6"
+              : "grid gap-6 lg:grid-cols-2"
+          }
+        >
+          {displayedSessions.map((session) => {
+            const remSec = resolveRemainingSeconds(session, nowMs);
+            const latestTicker =
+              (session.activity_ticker ?? []).slice(-1)[0] ?? null;
+            const isFrozen = session.frozen;
 
-              return (
-                <div
-                  key={session.session_id}
-                  className={`flex flex-col justify-between gap-4 rounded-xl border p-5 transition-colors duration-300 ${isFrozen
-                      ? "border-amber-500/70 bg-amber-500/5"
-                      : "border-emerald-500/35 bg-subtle/80"
+            return (
+              <div
+                key={session.session_id}
+                className="flex h-full flex-col justify-between gap-5"
+              >
+                {/* 1. Quiet Top Bar */}
+                <div className="flex items-center justify-between gap-3">
+                  <span
+                    className={`flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] ${
+                      isFrozen ? "text-amber-300" : "text-emerald-400"
                     }`}
-                >
-                  {/* Asset + Countdown Row */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold tracking-tight text-primary">
-                          {session.asset_name || session.asset_id || "Protected Plant Asset"}
-                        </h3>
-                        {isFrozen ? (
-                          <Badge variant="warning">Process Frozen — Output Held Safe</Badge>
-                        ) : (
-                          <Badge variant={session.read_only ? "info" : "success"}>
-                            {session.read_only ? "Read-Only Supervised" : "Supervised Control"}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-secondary">
-                        {session.vendor_org || session.operator || "External Vendor"} ·{" "}
-                        {friendlySiteName(session.zone)}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-muted">
-                        {session.ticket_ref && (
-                          <span className="inline-flex items-center gap-1 font-mono">
-                            <Ticket className="size-3 text-dutchOrange" />
-                            {session.ticket_ref}
-                          </span>
-                        )}
-                        {session.protocol && <span>· {session.protocol}</span>}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col items-end text-right">
-                      <div
-                        className={`flex items-center gap-1.5 font-mono text-xl font-semibold tabular-nums ${isFrozen
-                            ? "text-amber-400"
-                            : remSec <= 180
-                              ? "text-amber-400"
-                              : "text-primary"
-                          }`}
-                      >
-                        <Clock className="size-4 text-muted" />
-                        {formatCountdown(remSec)}
-                      </div>
-                      <span className="text-[11px] text-muted">
-                        {isFrozen ? "Input Locked Safe" : "remaining"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Plain-English Live Activity Ticker */}
-                  <div className="space-y-1.5 rounded-lg border border-hairline bg-surface/80 px-3.5 py-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-medium text-muted">
-                      <span className="flex items-center gap-1.5">
-                        <Activity className="size-3 text-dutchOrange" />
-                        Live Plant Activity
-                      </span>
-                      <span>
-                        {isFrozen ? "Safe Hold Active" : "Recording & Shielding"}
-                      </span>
-                    </div>
-                    {tickerItems.length > 0 ? (
-                      <div className="space-y-1">
-                        {tickerItems.map((entry, idx) => (
-                          <div
-                            key={`${entry.ts}-${idx}`}
-                            className="flex items-center justify-between gap-2 text-xs"
-                          >
-                            <span className="text-primary">{entry.summary}</span>
-                            <span className="shrink-0 text-[11px] text-muted">
-                              {entry.posture}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-secondary">
-                        Session active inside {friendlySiteName(session.zone)} — commands captured
-                        with soft-exit protection.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Two Physical-Feeling Controls */}
-                  {interactive && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={isFrozen ? "default" : "outline"}
-                          className={`cursor-pointer rounded-full px-4 ${
-                            isFrozen
-                              ? ""
-                              : "border-amber-500/60 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-                          }`}
-                          disabled={busy}
-                          onClick={() => void handlePauseOrResume(session)}
-                        >
-                          {isFrozen ? (
-                            <>
-                              <Play className="size-3.5" data-icon="inline-start" />
-                              Resume Session
-                            </>
-                          ) : (
-                            <>
-                              <Pause className="size-3.5" data-icon="inline-start" />
-                              Pause Safely (Soft-Freeze)
-                            </>
-                          )}
-                        </Button>
-
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="cursor-pointer rounded-full px-4"
-                          disabled={busy}
-                          onClick={() => void handleExtend(session)}
-                        >
-                          <Plus className="size-3.5" data-icon="inline-start" />
-                          +15 Min
-                        </Button>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {session.vendor_share_url && (
-                          <Button asChild size="sm" variant="outline">
-                            <a
-                              href={session.vendor_share_url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <ExternalLink className="size-3.5" data-icon="inline-start" />
-                              Open Vendor Screen
-                              {session.vendor_pin ? ` (${session.vendor_pin})` : ""}
-                            </a>
-                          </Button>
-                        )}
-                        <Button asChild size="sm" variant="ghost">
-                          <Link href="/approvals" className="text-xs text-muted hover:text-primary">
-                            <Lock className="mr-1 size-3" />
-                            Full Controls
-                          </Link>
-                        </Button>
-                      </div>
-                    </div>
-                  )}
+                  >
+                    <span
+                      className={`inline-block size-2 rounded-full ${
+                        isFrozen
+                          ? "bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.8)]"
+                          : "bg-emerald-400 animate-pulse motion-reduce:animate-none shadow-[0_0_10px_rgba(52,211,153,0.85)]"
+                      }`}
+                    />
+                    {isFrozen ? "Process Frozen · Safe Hold" : "Live Inside Plant"}
+                  </span>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-secondary">
+                    {session.read_only ? "Read-Only Guard" : "Supervised Control"}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </EigeniaCard>
+
+                {/* Multi-session subtle pill switch when >1 window is open on Home */}
+                {singleColumn && sessions.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {sessions.map((item) => (
+                      <button
+                        key={item.session_id}
+                        type="button"
+                        onClick={() => setSelectedSessionId(item.session_id)}
+                        className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[10.5px] transition-colors ${
+                          item.session_id === session.session_id
+                            ? "bg-white/15 text-primary"
+                            : "bg-white/[0.04] text-muted hover:text-primary"
+                        }`}
+                      >
+                        {item.asset_name || item.asset_id}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* 2. Monumental Countdown Centerpiece */}
+                <div className="py-2">
+                  <div
+                    className={`font-mono text-5xl font-light tabular-nums tracking-[-0.03em] sm:text-[56px] ${
+                      isFrozen
+                        ? "text-amber-300"
+                        : remSec <= 180
+                          ? "text-amber-300"
+                          : "text-primary"
+                    }`}
+                  >
+                    {formatCountdown(remSec)}
+                  </div>
+                  <p className="mt-1.5 font-mono text-[11px] text-secondary">
+                    {isFrozen
+                      ? "Vendor keyboard locked · plant outputs held steady"
+                      : "remaining · window seals cleanly at 00:00"}
+                  </p>
+                </div>
+
+                {/* 3. Target Asset + Plain-English Activity (Zero Inner Boxes) */}
+                <div className="space-y-4 border-t border-white/[0.06] pt-5">
+                  <div className="space-y-1">
+                    <h3
+                      style={HERO_SERIF}
+                      className="text-2xl font-normal tracking-tight text-primary"
+                    >
+                      {session.asset_name || session.asset_id || "Protected Plant Asset"}
+                    </h3>
+                    <p className="text-xs text-secondary">
+                      {session.vendor_org || session.operator || "External Vendor"} ·{" "}
+                      {friendlySiteName(session.zone)}
+                      {session.ticket_ref ? ` · ${session.ticket_ref}` : ""}
+                    </p>
+                  </div>
+
+                  <div className="border-t border-white/[0.06] pt-3.5">
+                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+                      Live Activity
+                    </span>
+                    <p className="mt-1 text-sm text-primary/90">
+                      {latestTicker
+                        ? latestTicker.summary
+                        : `Connected inside ${friendlySiteName(session.zone)} — keystrokes monitored with OT safe-exit.`}
+                    </p>
+                  </div>
+                </div>
+
+                {/* 4. Two Physical Tactile Controls + Quiet Footer */}
+                {interactive && (
+                  <div className="space-y-4 pt-1">
+                    <div className="grid grid-cols-2 gap-3">
+                      <Button
+                        type="button"
+                        variant={isFrozen ? "default" : "outline"}
+                        className={`h-12 w-full cursor-pointer rounded-full text-xs font-medium transition-all duration-200 ${
+                          isFrozen
+                            ? "bg-dutchOrange text-white shadow-[0_8px_24px_-6px_rgba(200,75,32,0.65)] hover:bg-dutchOrange-600"
+                            : "border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                        }`}
+                        disabled={busy}
+                        onClick={() => void handlePauseOrResume(session)}
+                      >
+                        {isFrozen ? (
+                          <>
+                            <Play className="size-3.5" data-icon="inline-start" />
+                            Resume Access
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="size-3.5" data-icon="inline-start" />
+                            Pause Safely
+                          </>
+                        )}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 w-full cursor-pointer rounded-full border-white/[0.12] bg-white/[0.05] text-xs font-medium text-primary hover:border-white/25 hover:bg-white/[0.1]"
+                        disabled={busy}
+                        onClick={() => void handleExtend(session)}
+                      >
+                        <Plus className="size-3.5" data-icon="inline-start" />
+                        +15 Min
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                      <span>Recorded &amp; Merkle-sealed</span>
+                      <div className="flex items-center gap-3">
+                        {session.vendor_share_url && (
+                          <a
+                            href={session.vendor_share_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-secondary hover:text-primary"
+                          >
+                            <ExternalLink className="size-3" />
+                            Vendor Screen{session.vendor_pin ? ` (${session.vendor_pin})` : ""}
+                          </a>
+                        )}
+                        <Link
+                          href="/approvals"
+                          className="text-secondary transition-colors hover:text-primary"
+                        >
+                          Full Controls →
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

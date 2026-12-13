@@ -97,11 +97,20 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
                 name="Distribution Co-op Starter",
                 setup_fee_usd="~$10,000 install & config",
                 monthly_fee_usd="From $800 / month",
-                scope="Typical co-op (~20 employees · 10 vendors) · OT & ops apps · $0 MPL-2.0 software",
+                scope=(
+                    "Typical co-op (~20 employees · 10 vendors) · OT & ops apps"
+                    " · $0 MPL-2.0 software"
+                ),
                 highlights=[
                     "Electric Co-op Sector Pack (focused UI, minimal attack surface) + 4-eyes JIT",
-                    "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+), Your Cloud, or Dedicated Cloud",
-                    "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM + AI dependency updates",
+                    (
+                        "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+),"
+                        " Your Cloud, or Dedicated Cloud"
+                    ),
+                    (
+                        "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM"
+                        " + AI dependency updates"
+                    ),
                 ],
             ),
             SolutionPricingTier(
@@ -206,11 +215,20 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
                 name="Single Plant IDMZ",
                 setup_fee_usd="~$12,000 install & config",
                 monthly_fee_usd="From $800 / month",
-                scope="Typical plant (~30 employees · 10 vendors) · OT & ops apps · $0 MPL-2.0 software",
+                scope=(
+                    "Typical plant (~30 employees · 10 vendors) · OT & ops apps"
+                    " · $0 MPL-2.0 software"
+                ),
                 highlights=[
                     "Manufacturing Pack (Purdue L1-L4 + SIS read-only, minimal attack surface)",
-                    "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+), Your Cloud, or Dedicated Cloud",
-                    "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM + AI dependency updates",
+                    (
+                        "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+),"
+                        " Your Cloud, or Dedicated Cloud"
+                    ),
+                    (
+                        "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM"
+                        " + AI dependency updates"
+                    ),
                 ],
             ),
             SolutionPricingTier(
@@ -320,11 +338,20 @@ SOLUTION_DEFINITIONS: dict[str, dict[str, Any]] = {
                 name="Municipal Plant Core",
                 setup_fee_usd="~$6,000 install & config",
                 monthly_fee_usd="From $800 / month",
-                scope="Typical water utility (~10 employees · 5 vendors) · OT & ops apps · $0 MPL-2.0 software",
+                scope=(
+                    "Typical water utility (~10 employees · 5 vendors) · OT & ops apps"
+                    " · $0 MPL-2.0 software"
+                ),
                 highlights=[
                     "Water Utility Sector Pack (focused UI, chemical dosing 4-eyes, minimal bloat)",
-                    "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+), Your Cloud, or Dedicated Cloud",
-                    "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM + AI dependency updates",
+                    (
+                        "Docker, 2× Pi 5 Rack HA (~$1K), Redundant Server ($7K+),"
+                        " Your Cloud, or Dedicated Cloud"
+                    ),
+                    (
+                        "Optional Eigenia OneWay outbound data diode + CycloneDX SBOM"
+                        " + AI dependency updates"
+                    ),
                 ],
             ),
             SolutionPricingTier(

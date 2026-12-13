@@ -31,7 +31,7 @@ services:
       AIRLOCK_BOOTSTRAP_TOKEN: ${AIRLOCK_BOOTSTRAP_TOKEN:?AIRLOCK_BOOTSTRAP_TOKEN is required in production}
       AIRLOCK_SEED_DEMO_USERS: "false"
       AIRLOCK_PUBLIC_URL: ${AIRLOCK_PUBLIC_URL:?AIRLOCK_PUBLIC_URL is required in production}
-    ports:
+    ports: !override
       - "${API_BIND_ADDR:-127.0.0.1}:${API_PORT:-8600}:8600"
       - "${SSH_PORT:-2222}:2222"
 
@@ -40,7 +40,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    ports:
+    ports: !override
       - "${WEB_BIND_ADDR:-127.0.0.1}:${WEB_PORT:-4600}:3000"
 
   ssh-gateway:
@@ -48,6 +48,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    ports: !override
+      - "${SSH_GATEWAY_BIND_ADDR:-127.0.0.1}:${SSH_GATEWAY_PORT:-2226}:2222"
     environment:
       AIRLOCK_SEED_DEMO_USERS: "false"
 

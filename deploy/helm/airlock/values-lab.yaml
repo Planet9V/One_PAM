@@ -11,7 +11,7 @@ lab:
   enabled: true
   coopSubstation:
     enabled: true
-    image: ghcr.io/planet9v/one_pam-lab-coop:v2.5.0
+    image: ghcr.io/planet9v/one_pam-lab-coop:v2.6.1
     httpPort: 8080
     modbusPort: 5020
     dnp3Port: 20000
@@ -20,9 +20,9 @@ lab:
     serialPort: 2217
   rtacTarget:
     enabled: true
-    image: ghcr.io/planet9v/one_pam-lab-rtac:v2.5.0
+    image: ghcr.io/planet9v/one_pam-lab-rtac:v2.6.1
     sshPort: 2222
   trafficGenerator:
     enabled: true
-    image: ghcr.io/planet9v/one_pam-lab-traffic-gen:v2.5.0
+    image: ghcr.io/planet9v/one_pam-lab-traffic-gen:v2.6.1
     intervalSeconds: 45

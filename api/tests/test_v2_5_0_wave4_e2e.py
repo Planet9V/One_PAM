@@ -184,7 +184,7 @@ def test_wave4_api_endpoints_leads_crm_webhook_meta_and_fips_dockerfile() -> Non
         meta = client.get("/api/v1/meta")
         assert meta.status_code == 200
         assert meta.json()["demo_sandbox"] is True
-        assert meta.json()["version"] == "2.5.0"
+        assert meta.json()["version"] == "2.6.1"
 
         # 2) OT L7 inspect & session start/stop API
         v_resp = client.post(

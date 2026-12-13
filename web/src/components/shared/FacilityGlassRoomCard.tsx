@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Box, Eye, Lock, Radio, ShieldCheck, X } from "lucide-react";
+import { Box, X } from "lucide-react";
 
-import { EigeniaCard } from "@/components/airlock/EigeniaCard";
 import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { Button } from "@/components/ui/button";
 import { AssetItem } from "@/lib/api";
@@ -37,9 +36,13 @@ const ZONE_LABELS: Record<string, string> = {
   "ot-scada": "SCADA & HMI Consoles",
   "ot-plc": "PLC & Process Control",
   "ot-water": "Water Treatment & Clearwell",
+  "ot-water-wtp": "Water Treatment Plant",
+  "ot-energy-ems": "Substation Energy EMS",
+  "ot-transit-rail": "Metro Rail & Signals",
   "ot-derms": "DERMS & Field Telemetry",
   "ot-dmz": "OT Airlock Jump Zone",
   "ot-historian": "Historian & Telemetry",
+  "ot-l1-sis": "L1 Safety & Protection",
   "corp-it": "Corporate Operations",
   safety: "Safety Instrumented Systems",
 };
@@ -127,13 +130,13 @@ export function summarizeFacilityZones(
 }
 
 export interface FacilityGlassRoomCardProps {
-  /** Facility asset list used to render physical zone cards. */
+  /** Facility asset list used to render physical zone nodes on the perimeter map. */
   assets: readonly Pick<AssetItem, "id" | "name" | "zone" | "read_only">[];
   /** Optional count of active external sessions inside the plant. */
   activeSessionCount?: number;
   /** Whether standing direct network paths have been eliminated. */
   standingPaths?: number;
-  /** Optional organization title shown in the quiet pulse header. */
+  /** Optional organization title shown above the plant perimeter. */
   facilityName?: string;
 }
 
@@ -168,9 +171,20 @@ const DEFAULT_PREVIEW_ZONES: FacilityZoneSummary[] = [
   },
 ];
 
+const PERIMETER_COORDS = [
+  { x: 118, y: 56 },
+  { x: 442, y: 56 },
+  { x: 118, y: 150 },
+  { x: 442, y: 150 },
+] as const;
+
+function shortenZoneLabel(label: string): string {
+  return label.length > 27 ? `${label.slice(0, 25)}...` : label;
+}
+
 /**
- * Left glass plate of the Facility Manager Glass Room: quiet physical plant zones,
- * animated Eigenia OneWay outbound telemetry strip, and 1-click 3D Cyber Digital Twin inspection.
+ * Left slab of the Obsidian Glass Room: architectural physical plant perimeter map
+ * with clickable zone nodes, animated Eigenia OneWay outbound beam, and 1-click 3D twin view.
  */
 export function FacilityGlassRoomCard({
   assets,
@@ -179,134 +193,279 @@ export function FacilityGlassRoomCard({
   facilityName = "Municipal Plant & Substation Perimeter",
 }: FacilityGlassRoomCardProps) {
   const [twinOpen, setTwinOpen] = useState(false);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
 
   const overview = useMemo(() => summarizeFacilityZones(assets), [assets]);
-  const visibleZones =
-    overview.zones.length > 0 ? overview.zones.slice(0, 4) : DEFAULT_PREVIEW_ZONES;
+  const visibleZones = useMemo(
+    () => (overview.zones.length > 0 ? overview.zones.slice(0, 4) : DEFAULT_PREVIEW_ZONES),
+    [overview.zones]
+  );
+
+  const focusedZone =
+    visibleZones.find((z) => z.id === selectedZoneId) ?? visibleZones[0] ?? null;
 
   return (
-    <EigeniaCard
-      variant="elevated"
-      spotlight
-      hoverEffect={false}
-      innerClassName="flex h-full flex-col justify-between gap-4 p-5 sm:p-6"
+    <section
+      className="relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-3xl border border-white/[0.08] bg-surface/90 p-7 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-xl sm:p-8"
+      style={{
+        backgroundImage:
+          "radial-gradient(ellipse 520px 260px at 50% 48%, rgba(52, 211, 153, 0.05), transparent 70%)",
+      }}
     >
-      {/* Top Pulse Row */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
+      {/* Top Whisper Bar */}
+      <div className="min-w-0 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex size-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)]" />
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald-400">
-              Plant Quiet &amp; Locked
+              All Zones Quiet &amp; Locked
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-300">
-            <ShieldCheck className="size-3" />
+          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-secondary">
             {standingPaths} standing passwords
           </span>
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <h2
             style={HERO_SERIF}
-            className="text-xl font-normal tracking-tight text-primary sm:text-2xl"
+            className="text-2xl font-normal tracking-tight text-primary sm:text-[28px]"
           >
             {facilityName}
           </h2>
-          <p className="text-xs text-secondary">{overview.quietLabel}</p>
+          <p className="text-xs font-light text-secondary">{overview.quietLabel}</p>
         </div>
 
-        {/* Physical Plant Zone Grid */}
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          {visibleZones.map((zone) => (
-            <div
-              key={zone.id}
-              className="rounded-xl border border-hairline/80 bg-black/25 px-3.5 py-3 transition-colors duration-150 hover:border-dutchOrange/35"
+        {/* Architectural Plant Perimeter Schematic (Zero Stacked Boxes) */}
+        <div className="min-w-0 pt-1">
+          <svg
+            viewBox="0 0 560 246"
+            className="h-auto w-full max-w-full select-none"
+            role="img"
+            aria-label="Physical facility perimeter and Eigenia OneWay outbound link"
+          >
+            <defs>
+              <radialGradient id="glass-gate-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="rgba(52, 211, 153, 0.24)" />
+                <stop offset="100%" stopColor="rgba(52, 211, 153, 0)" />
+              </radialGradient>
+              <radialGradient id="amber-node-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="rgba(200, 75, 32, 0.28)" />
+                <stop offset="100%" stopColor="rgba(200, 75, 32, 0)" />
+              </radialGradient>
+            </defs>
+
+            {/* Concentric Perimeter Rings */}
+            <ellipse
+              cx="280"
+              cy="102"
+              rx="236"
+              ry="78"
+              fill="none"
+              stroke="rgba(255,255,255,0.05)"
+              strokeDasharray="3 6"
+            />
+            <circle
+              cx="280"
+              cy="102"
+              r="72"
+              fill="url(#glass-gate-glow)"
+              stroke="rgba(52,211,153,0.16)"
+            />
+
+            {/* Conduit Lines + Clickable Zone Nodes */}
+            {visibleZones.map((zone, idx) => {
+              const coord = PERIMETER_COORDS[idx] ?? PERIMETER_COORDS[0];
+              const isSelected = focusedZone?.id === zone.id;
+              const isHot = idx === 0 && activeSessionCount > 0;
+              return (
+                <g
+                  key={zone.id}
+                  onClick={() => setSelectedZoneId(zone.id)}
+                  className="cursor-pointer"
+                >
+                  <line
+                    x1={coord.x}
+                    y1={coord.y}
+                    x2="280"
+                    y2="102"
+                    stroke={
+                      isHot
+                        ? "rgba(200, 75, 32, 0.55)"
+                        : isSelected
+                          ? "rgba(52, 211, 153, 0.55)"
+                          : "rgba(255, 255, 255, 0.14)"
+                    }
+                    strokeWidth={isSelected ? "1.5" : "1"}
+                    strokeDasharray="4 4"
+                  />
+                  <circle
+                    cx={coord.x}
+                    cy={coord.y}
+                    r="22"
+                    fill={isHot ? "url(#amber-node-glow)" : "url(#glass-gate-glow)"}
+                  />
+                  <circle
+                    cx={coord.x}
+                    cy={coord.y}
+                    r="10"
+                    fill="#0d1117"
+                    stroke={isHot ? "#c84b20" : isSelected ? "#34d399" : "rgba(255,255,255,0.28)"}
+                    strokeWidth={isSelected ? "2" : "1.25"}
+                  />
+                  <circle
+                    cx={coord.x}
+                    cy={coord.y}
+                    r="3.5"
+                    fill={isHot ? "#fb923c" : "#34d399"}
+                  />
+                  <text
+                    x={coord.x}
+                    y={coord.y - 17}
+                    textAnchor="middle"
+                    fill="#e2e8f0"
+                    fontSize="10.5"
+                    fontWeight="500"
+                    fontFamily="var(--font-sans), sans-serif"
+                  >
+                    {shortenZoneLabel(zone.label)}
+                  </text>
+                  <text
+                    x={coord.x}
+                    y={coord.y + 23}
+                    textAnchor="middle"
+                    fill="#94a3b8"
+                    fontSize="9.5"
+                    fontFamily="var(--font-mono), monospace"
+                  >
+                    {zone.count} {zone.count === 1 ? "asset" : "assets"} ·{" "}
+                    {isHot ? "1 window live" : "Gated"}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Central Sovereign Airlock Gate */}
+            <circle
+              cx="280"
+              cy="102"
+              r="29"
+              fill="#0a0e14"
+              stroke="rgba(52, 211, 153, 0.45)"
+              strokeWidth="1.5"
+            />
+            <text
+              x="280"
+              y="99"
+              textAnchor="middle"
+              fill="#f8fafc"
+              fontSize="10"
+              fontWeight="600"
+              fontFamily="var(--font-mono), monospace"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs font-medium text-primary">
-                  {zone.label}
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-emerald-400">
-                  <Lock className="size-2.5" />
-                  Gated
-                </span>
-              </div>
-              <p className="mt-1 truncate text-[11px] text-muted">
-                {zone.sampleAssets.length > 0
-                  ? zone.sampleAssets.join(" · ")
-                  : `${zone.count} protected endpoints`}
-              </p>
-              <div className="mt-2 flex items-center justify-between border-t border-hairline/50 pt-1.5 font-mono text-[10px] text-secondary">
-                <span>
-                  {zone.count} {zone.count === 1 ? "asset" : "assets"}
-                </span>
-                <span>
-                  {zone.readOnlyCount > 0 ? `${zone.readOnlyCount} read-only` : "JIT only"}
-                </span>
-              </div>
-            </div>
-          ))}
+              AIRLOCK
+            </text>
+            <text
+              x="280"
+              y="112"
+              textAnchor="middle"
+              fill="#34d399"
+              fontSize="8.5"
+              fontFamily="var(--font-mono), monospace"
+            >
+              ZERO-TRUST
+            </text>
+
+            {/* Luminous Eigenia OneWay Optical Telemetry Beam */}
+            <text
+              x="36"
+              y="214"
+              fill="#94a3b8"
+              fontSize="9"
+              fontFamily="var(--font-mono), monospace"
+            >
+              PLANT TELEMETRY
+            </text>
+            <text
+              x="266"
+              y="214"
+              textAnchor="middle"
+              fill="#34d399"
+              fontSize="9"
+              fontFamily="var(--font-mono), monospace"
+            >
+              EIGENIA ONEWAY · OUTBOUND ONLY
+            </text>
+            <text
+              x="524"
+              y="214"
+              textAnchor="end"
+              fill="#cbd5e1"
+              fontSize="9"
+              fontFamily="var(--font-mono), monospace"
+            >
+              SOC &amp; 3D TWIN · 0 INBOUND PORTS
+            </text>
+
+            <line
+              x1="36"
+              y1="230"
+              x2="254"
+              y2="230"
+              stroke="rgba(52, 211, 153, 0.2)"
+              strokeWidth="1.5"
+            />
+            <line
+              x1="36"
+              y1="230"
+              x2="254"
+              y2="230"
+              stroke="#34d399"
+              strokeWidth="2"
+              strokeDasharray="6 8"
+              className="tr-flow"
+            />
+            {/* Optical Data Diode Symbol */}
+            <polygon
+              points="258,223 272,230 258,237"
+              fill="none"
+              stroke="#34d399"
+              strokeWidth="1.5"
+            />
+            <line x1="274" y1="222" x2="274" y2="238" stroke="#c84b20" strokeWidth="2" />
+            <line
+              x1="278"
+              y1="230"
+              x2="516"
+              y2="230"
+              stroke="#34d399"
+              strokeWidth="2"
+              strokeDasharray="6 8"
+              className="tr-flow"
+            />
+            <polygon points="514,226 524,230 514,234" fill="#34d399" />
+          </svg>
+
+          {focusedZone && (
+            <p className="mt-2 break-words font-mono text-[11px] leading-relaxed text-secondary">
+              <span className="text-primary">{focusedZone.label}:</span>{" "}
+              {focusedZone.sampleAssets.length > 0
+                ? focusedZone.sampleAssets.join(" · ")
+                : `${focusedZone.count} gated endpoints`}{" "}
+              · {focusedZone.readOnlyCount > 0 ? `${focusedZone.readOnlyCount} read-only` : "JIT only"}
+            </p>
+          )}
         </div>
       </div>
 
-      {/* Eigenia OneWay Outbound Strip */}
-      <div className="space-y-3">
-        <div className="rounded-xl border border-hairline/80 bg-black/35 px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Radio className="size-3.5 text-dutchOrange" />
-              <span className="font-mono text-[11px] font-medium text-primary">
-                Eigenia OneWay
-              </span>
-            </div>
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-emerald-400">
-              OUTBOUND ONLY -&gt; SOC &amp; Cyber Digital Twin
-            </span>
-          </div>
-
-          <div className="mt-2 flex items-center gap-3">
-            <span className="shrink-0 font-mono text-[10px] text-muted">OT Plant</span>
-            <svg
-              viewBox="0 0 240 12"
-              className="h-3 w-full overflow-visible"
-              aria-hidden="true"
-            >
-              <line
-                x1="0"
-                y1="6"
-                x2="232"
-                y2="6"
-                stroke="rgba(52, 211, 153, 0.22)"
-                strokeWidth="1.5"
-              />
-              <line
-                x1="0"
-                y1="6"
-                x2="232"
-                y2="6"
-                stroke="#34d399"
-                strokeWidth="2"
-                strokeDasharray="6 8"
-                className="tr-flow"
-              />
-              <polygon points="230,2 240,6 230,10" fill="#34d399" />
-            </svg>
-            <span className="shrink-0 font-mono text-[10px] text-muted">
-              {activeSessionCount > 0
-                ? `${activeSessionCount} vendor live`
-                : "100% air-gapped"}
-            </span>
-          </div>
-        </div>
-
-        {/* 1-Click Cyber Digital Twin Reveal */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Quiet Footer Action */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="cursor-pointer rounded-full border-hairline bg-black/30 px-4 text-xs text-primary hover:border-dutchOrange/50 hover:bg-black/50"
+            className="h-9 cursor-pointer rounded-full border-white/[0.12] bg-white/[0.04] px-4 text-xs font-medium text-primary hover:border-dutchOrange/50 hover:bg-white/[0.08]"
             onClick={() => setTwinOpen((open) => !open)}
           >
             {twinOpen ? (
@@ -317,20 +476,21 @@ export function FacilityGlassRoomCard({
             ) : (
               <>
                 <Box className="size-3.5 text-dutchOrange" data-icon="inline-start" />
-                <span>Inspect Live 3D Cyber Digital Twin</span>
+                <span>Walk 3D Cyber Digital Twin</span>
               </>
             )}
           </Button>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
-            <Eye className="size-3" />
-            Real physical twin · Zero inbound ports
+          <span className="font-mono text-[11px] text-muted">
+            {activeSessionCount > 0
+              ? `${activeSessionCount} external ${activeSessionCount === 1 ? "session" : "sessions"} inside gate`
+              : "100% air-gapped"}
           </span>
         </div>
 
         {twinOpen && (
-          <div className="overflow-hidden rounded-xl border border-dutchOrange/35 bg-black">
-            <div className="flex items-center justify-between border-b border-hairline/70 px-3 py-1.5 font-mono text-[10px] text-secondary">
-              <span>Live Cyber Digital Twin · Cooperative Facility Model</span>
+          <div className="overflow-hidden rounded-2xl border border-dutchOrange/35 bg-black">
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2 font-mono text-[10px] text-secondary">
+              <span>Live Cyber Digital Twin · Facility Model</span>
               <a
                 href="/cdt-twins/coop-ref-dl/index.html"
                 target="_blank"
@@ -349,6 +509,6 @@ export function FacilityGlassRoomCard({
           </div>
         )}
       </div>
-    </EigeniaCard>
+    </section>
   );
 }

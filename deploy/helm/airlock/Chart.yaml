@@ -1,9 +1,9 @@
 apiVersion: v2
 name: airlock
-description: Eigenia Airlock Zero-Trust OT/ICS Privileged Access Management Control Plane (v2.5.0)
+description: Eigenia Airlock Zero-Trust OT/ICS Privileged Access Management Control Plane (v2.6.1)
 type: application
-version: 2.5.0
-appVersion: "2.5.0"
+version: 2.6.1
+appVersion: "2.6.1"
 keywords:
   - pam
   - ot-security

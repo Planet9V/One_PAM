@@ -13,7 +13,7 @@ import {
   Sun,
 } from "lucide-react";
 import { EigeniaCard } from "@/components/airlock/EigeniaCard";
-import { EYEBROW, HERO_SERIF } from "@/components/airlock/sectionType";
+import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,15 @@ import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 
+const DEMO_PERSONAS = [
+  { id: "elena", pass: "OTLead!2026", label: "Elena · Facility Manager", cta: "Enter the Glass Room" },
+  { id: "marcus", pass: "OTLead!2026", label: "Marcus · Controls Engineer", cta: "Enter as Marcus · Controls" },
+  { id: "dana", pass: "OTLead!2026", label: "Dana · Dispatch", cta: "Enter as Dana · Dispatch" },
+  { id: "claire", pass: "OTLead!2026", label: "Claire · General Manager", cta: "Enter as Claire · GM" },
+  { id: "casey", pass: "OTLead!2026", label: "Casey · Auditor", cta: "Enter as Casey · Auditor" },
+  { id: "admin", pass: "AirlockAdmin!2026", label: "System Admin", cta: "Enter as System Admin" },
+] as const;
+
 type AuthMode = "local" | "oidc" | "saml" | "ldap" | "radius" | "cas";
 
 export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => void }) {
@@ -49,6 +58,8 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
 
   const [authMode, setAuthMode] = useState<AuthMode>("local");
   const [ssoOpen, setSsoOpen] = useState(false);
+  const [showManualLogin, setShowManualLogin] = useState(false);
+  const [selectedDemoId, setSelectedDemoId] = useState<string>("elena");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -343,35 +354,46 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
     }
   };
 
+  const selectedDemo =
+    DEMO_PERSONAS.find((p) => p.id === selectedDemoId) ?? DEMO_PERSONAS[0];
+  const isDemoThreshold = Boolean(meta?.demo_sandbox) && authMode === "local" && !showManualLogin;
+
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-primary">
-      <header className="border-b border-hairline bg-surface/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3.5">
+    <div
+      className="relative flex min-h-screen flex-col overflow-hidden bg-canvas text-primary"
+      style={{
+        backgroundImage:
+          theme === "dark"
+            ? "radial-gradient(ellipse 720px 420px at 50% 24%, rgba(200, 75, 32, 0.11), transparent 72%)"
+            : undefined,
+      }}
+    >
+      {/* Floating Minimal Top Bar (Zero Heavy Border Chrome) */}
+      <header className="relative z-10 w-full">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-dutchOrange text-white">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-dutchOrange text-white shadow-[0_4px_16px_-4px_rgba(200,75,32,0.55)]">
               <Lock className="size-4" />
             </div>
-            <span className="font-sans text-sm font-semibold tracking-tight text-primary">
+            <span className="font-sans text-sm font-medium tracking-tight text-primary">
               {t("brand")}
             </span>
-            {meta?.version && (
-              <span className="hidden font-mono text-[11px] text-muted sm:inline">
-                v{meta.version}
-              </span>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
             <Link
               href="/solutions"
-              className="hidden cursor-pointer px-2.5 py-1 text-xs font-medium text-secondary transition-colors hover:text-primary sm:inline"
+              className="hidden cursor-pointer px-2.5 py-1 text-xs text-muted transition-colors hover:text-primary sm:inline"
             >
-              About Airlock
+              About
             </Link>
 
             <Select value={locale} onValueChange={(v) => setLocale(v as SupportedLocale)}>
-              <SelectTrigger aria-label="Language" className="h-8 w-[108px] text-xs">
-                <Globe className="mr-1.5 size-3.5 text-muted" />
+              <SelectTrigger
+                aria-label="Language"
+                className="h-8 w-[88px] rounded-full border-white/10 bg-surface/60 text-xs"
+              >
+                <Globe className="mr-1 size-3.5 text-muted" />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -385,9 +407,9 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
 
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              className="h-8 cursor-pointer px-2.5"
+              className="size-8 cursor-pointer rounded-full p-0 text-muted hover:text-primary"
               onClick={toggleTheme}
               aria-label={theme === "dark" ? t("themeLight") : t("themeDark")}
             >
@@ -397,23 +419,28 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-6 py-12">
-        <div className="w-full max-w-[540px] space-y-6">
-          <EigeniaCard accent spotlight hoverEffect={false} innerClassName="space-y-6 p-6 sm:p-8">
-            <div className="relative z-10 space-y-2">
-              <p className={EYEBROW}>SOVEREIGN ACCESS GATEWAY</p>
-              <h1
-                className="font-serif text-[clamp(26px,3.2vw,34px)] font-normal not-italic leading-[1.12] tracking-[-0.01em] text-primary"
-                style={HERO_SERIF}
-              >
-                Airlock: one door to your facility.
-              </h1>
-              <p className="text-xs font-light leading-relaxed text-secondary">
-                Sign in with your hardware passkey or local account. Every window is time-boxed,
-                recorded, and revoked on exit.
-              </p>
-            </div>
+      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 pb-16 pt-4">
+        <div className="w-full max-w-[420px] space-y-7">
+          {/* Iconic Headline Floating in Negative Space */}
+          <div className="space-y-2.5 text-center">
+            <h1
+              className="font-serif text-[clamp(30px,3.8vw,38px)] font-normal not-italic leading-[1.08] tracking-[-0.015em] text-primary"
+              style={HERO_SERIF}
+            >
+              One door to your facility.
+            </h1>
+            <p className="text-sm font-light text-secondary">
+              Time-boxed access. Sealed on exit.
+            </p>
+          </div>
 
+          {/* Single Smoked-Glass Monolith (Zero Competing Primary Actions) */}
+          <EigeniaCard
+            variant="subtle"
+            spotlight
+            hoverEffect={false}
+            innerClassName="space-y-5 p-7 sm:p-8"
+          >
             {setupPending && (
               <Alert variant="info" className="relative z-10">
                 <AlertDescription>
@@ -423,47 +450,6 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                   </a>
                 </AlertDescription>
               </Alert>
-            )}
-
-            {meta?.demo_sandbox && (
-              <div className="relative z-10 space-y-3 rounded-2xl border border-dutchOrange/35 bg-[var(--al-accent-soft)] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-dutchOrange">
-                    INTERACTIVE SANDBOX
-                  </span>
-                  <span className="font-mono text-[10.5px] text-secondary">Zero install required</span>
-                </div>
-                <Button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleDemoQuickSignIn("elena", "OTLead!2026")}
-                  className="h-11 w-full cursor-pointer rounded-full bg-dutchOrange text-sm font-semibold text-white transition-all duration-300 ease-spring hover:bg-dutchOrange-600"
-                >
-                  Enter Live Glass Room (Elena · Facility Manager)
-                  <ArrowRight className="ml-2 size-4" />
-                </Button>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {(
-                    [
-                      ["marcus", "OTLead!2026", "Marcus · Controls"],
-                      ["dana", "OTLead!2026", "Dana · Dispatch"],
-                      ["claire", "OTLead!2026", "Claire · GM"],
-                      ["casey", "OTLead!2026", "Casey · Auditor"],
-                      ["admin", "AirlockAdmin!2026", "Admin"],
-                    ] as const
-                  ).map(([u, p, label]) => (
-                    <button
-                      key={u}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleDemoQuickSignIn(u, p)}
-                      className="cursor-pointer rounded-full border border-hairline bg-canvas px-3 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-dutchOrange/50 hover:text-primary"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
             )}
 
             {mfaStepUpRequired && authMode === "local" && (
@@ -488,13 +474,61 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
               </Alert>
             )}
 
-            {authMode === "local" && (
+            {isDemoThreshold && (
+              <div className="relative z-10 space-y-5">
+                <div className="space-y-2.5">
+                  <Button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleDemoQuickSignIn(selectedDemo.id, selectedDemo.pass)}
+                    className="h-12 w-full cursor-pointer rounded-full bg-dutchOrange text-[14px] font-medium text-white shadow-[0_10px_30px_-8px_rgba(200,75,32,0.65)] transition-all duration-300 ease-spring hover:bg-dutchOrange-600"
+                  >
+                    {submitting ? "Opening Glass Room..." : selectedDemo.cta}
+                    <ArrowRight className="ml-2 size-4" />
+                  </Button>
+                  <p className="text-center font-mono text-[11px] text-muted">
+                    {selectedDemo.label} · Live interactive sandbox
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-hairline/70 pt-4">
+                  <Select value={selectedDemoId} onValueChange={setSelectedDemoId}>
+                    <SelectTrigger
+                      aria-label="Choose role"
+                      className="h-8 w-auto min-w-[160px] cursor-pointer rounded-full border-hairline bg-black/25 px-3 text-xs text-secondary hover:text-primary"
+                    >
+                      <SelectValue placeholder="Switch role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DEMO_PERSONAS.map((persona) => (
+                        <SelectItem key={persona.id} value={persona.id}>
+                          {persona.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowManualLogin(true);
+                      setError(null);
+                    }}
+                    className="cursor-pointer text-xs text-secondary transition-colors hover:text-primary"
+                  >
+                    Passkey or Password
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {authMode === "local" && !isDemoThreshold && (
               <form onSubmit={handleSubmit} className="relative z-10 flex flex-col gap-4">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={submitting}
-                  className="h-11 w-full cursor-pointer rounded-full border-hairline bg-subtle font-semibold text-primary hover:border-dutchOrange/60"
+                  className="h-11 w-full cursor-pointer rounded-full border-hairline bg-black/25 font-medium text-primary hover:border-dutchOrange/60"
                   onClick={() => void handlePasskeySignIn()}
                 >
                   <ShieldCheck className="size-4 text-dutchOrange" data-icon="inline-start" />
@@ -502,9 +536,9 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                 </Button>
 
                 <div className="flex items-center gap-3 text-[11px] text-muted">
-                  <span className="h-px flex-1 bg-hairline" />
-                  <span>or sign in with credentials</span>
-                  <span className="h-px flex-1 bg-hairline" />
+                  <span className="h-px flex-1 bg-hairline/70" />
+                  <span>or credentials</span>
+                  <span className="h-px flex-1 bg-hairline/70" />
                 </div>
 
                 <FieldGroup>
@@ -554,7 +588,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="h-10 w-full cursor-pointer rounded-full bg-dutchOrange font-semibold text-white hover:bg-dutchOrange-600"
+                  className="h-11 w-full cursor-pointer rounded-full bg-dutchOrange font-medium text-white hover:bg-dutchOrange-600"
                 >
                   <KeyRound className="size-4" data-icon="inline-start" />
                   {submitting
@@ -563,6 +597,19 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                       ? t("authVerifyMfa")
                       : t("signIn")}
                 </Button>
+
+                {meta?.demo_sandbox && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowManualLogin(false);
+                      setError(null);
+                    }}
+                    className="cursor-pointer text-center text-xs text-muted transition-colors hover:text-primary"
+                  >
+                    ← Back to Live Glass Room
+                  </button>
+                )}
               </form>
             )}
 
@@ -747,12 +794,10 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     }}
                     className="cursor-pointer text-xs font-medium text-secondary hover:text-primary"
                   >
-                    ← Back to Passkey &amp; Password
+                    ← Back
                   </button>
                 ) : (
-                  <span className="font-mono text-[10.5px] text-muted">
-                    Zero standing access · hardware MFA ready
-                  </span>
+                  <span className="text-[11px] text-muted">Enterprise IdP</span>
                 )}
 
                 <button
@@ -765,19 +810,18 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                       return next;
                     });
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-dutchOrange hover:text-dutchOrange-400"
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-secondary transition-colors hover:text-dutchOrange"
                 >
                   <span>Continue with Enterprise SSO</span>
                   <ChevronDown
-                    className={`size-3.5 transition-transform duration-200 ${
-                      ssoOpen ? "rotate-180" : ""
-                    }`}
+                    className={`size-3.5 transition-transform duration-200 ${ssoOpen ? "rotate-180" : ""
+                      }`}
                   />
                 </button>
               </div>
 
               {ssoOpen && (
-                <div className="tr-in mt-3 flex flex-wrap gap-1.5 rounded-xl border border-hairline bg-subtle p-2">
+                <div className="tr-in mt-3 flex flex-wrap gap-1.5 rounded-xl border border-hairline/70 bg-black/25 p-2">
                   {(
                     [
                       ["oidc", "OIDC SSO"],
@@ -791,11 +835,10 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                       key={mode}
                       type="button"
                       onClick={() => switchMode(mode)}
-                      className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                        authMode === mode
-                          ? "bg-dutchOrange text-white"
-                          : "bg-canvas text-secondary hover:text-primary"
-                      }`}
+                      className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors ${authMode === mode
+                        ? "bg-dutchOrange text-white"
+                        : "bg-canvas text-secondary hover:text-primary"
+                        }`}
                     >
                       {label}
                     </button>
@@ -804,6 +847,10 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
               )}
             </div>
           </EigeniaCard>
+
+          <p className="text-center font-mono text-[11px] text-muted/80">
+            Zero standing access · Hardware MFA · Every session sealed
+          </p>
         </div>
       </main>
     </div>
