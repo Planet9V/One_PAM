@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Play, Radio, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,20 @@ export function ItilWatchLiveBar({
   const [vendorPhone, setVendorPhone] = useState("+1-555-0199");
   const [ttlMinutes, setTtlMinutes] = useState(String(defaultTtlMinutes));
   const [reason, setReason] = useState(`Scheduled OT maintenance via ${workflowName}`);
+
+  useEffect(() => {
+    setTtlMinutes(String(defaultTtlMinutes));
+  }, [defaultTtlMinutes]);
+
+  useEffect(() => {
+    setReason(`Scheduled OT maintenance via ${workflowName}`);
+  }, [workflowName]);
+
+  useEffect(() => {
+    if (!ticketRef && openTickets[0]?.ticket_ref) {
+      setTicketRef(openTickets[0].ticket_ref);
+    }
+  }, [openTickets, ticketRef]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,15 +124,15 @@ export function ItilWatchLiveBar({
       {launchOpen && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="grid gap-2.5 rounded-lg border border-dutchOrange/40 bg-surface p-3 text-xs md:grid-cols-6"
+          className="grid gap-3 rounded-lg border border-dutchOrange/40 bg-surface p-3 text-xs md:grid-cols-6"
         >
-          <Field>
-            <FieldLabel>Work Ticket</FieldLabel>
+          <Field className="flex min-w-0 flex-col gap-1">
+            <FieldLabel className="truncate">Work Ticket</FieldLabel>
             <Select
               value={ticketRef || "__auto__"}
               onValueChange={(v) => setTicketRef(v === "__auto__" ? "" : v)}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger className="h-8 w-full min-w-0 truncate text-xs">
                 <SelectValue placeholder="Optional ticket..." />
               </SelectTrigger>
               <SelectContent>
@@ -132,28 +146,28 @@ export function ItilWatchLiveBar({
             </Select>
           </Field>
 
-          <Field>
-            <FieldLabel>Vendor Email</FieldLabel>
+          <Field className="flex min-w-0 flex-col gap-1">
+            <FieldLabel className="truncate">Vendor Email</FieldLabel>
             <Input
               value={vendorEmail}
               onChange={(e) => setVendorEmail(e.target.value)}
               placeholder="vendor@partner.example"
-              className="h-8 text-xs"
+              className="h-8 w-full text-xs"
             />
           </Field>
 
-          <Field>
-            <FieldLabel>Vendor Phone (SMS)</FieldLabel>
+          <Field className="flex min-w-0 flex-col gap-1">
+            <FieldLabel className="truncate">Vendor Phone (SMS)</FieldLabel>
             <Input
               value={vendorPhone}
               onChange={(e) => setVendorPhone(e.target.value)}
               placeholder="+1-555-0199"
-              className="h-8 text-xs"
+              className="h-8 w-full text-xs"
             />
           </Field>
 
-          <Field>
-            <FieldLabel>Duration (max {maxTtlMinutes}m)</FieldLabel>
+          <Field className="flex min-w-0 flex-col gap-1">
+            <FieldLabel className="truncate">Duration (max {maxTtlMinutes}m)</FieldLabel>
             <Input
               type="number"
               min={5}
@@ -161,23 +175,23 @@ export function ItilWatchLiveBar({
               disabled={!allowTtlChoice}
               value={allowTtlChoice ? ttlMinutes : String(defaultTtlMinutes)}
               onChange={(e) => setTtlMinutes(e.target.value)}
-              className="h-8 text-xs"
+              className="h-8 w-full text-xs"
             />
           </Field>
 
-          <Field className="md:col-span-2">
-            <FieldLabel>Reason ({defaultAssetLabel})</FieldLabel>
+          <Field className="flex min-w-0 flex-col gap-1 md:col-span-2">
+            <FieldLabel className="truncate">Reason ({defaultAssetLabel})</FieldLabel>
             <div className="flex gap-1.5">
               <Input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 required
-                className="h-8 flex-1 text-xs"
+                className="h-8 min-w-0 flex-1 text-xs"
               />
               <Button
                 type="submit"
                 size="sm"
-                className="h-8 cursor-pointer px-3 text-xs font-semibold"
+                className="h-8 shrink-0 cursor-pointer px-3 text-xs font-semibold"
                 disabled={launching}
               >
                 <Play className="mr-1 size-3.5" />

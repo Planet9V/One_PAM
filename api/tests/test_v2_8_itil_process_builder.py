@@ -794,3 +794,81 @@ async def test_review_fixes_redecide_guard_ssrf_stage_isolation_and_multinode_or
             JITDecisionIn(approver="elena", decision="approve"),
             approver_groups=["facility-manager"],
         )
+
+
+def test_polish_cycle_rejection_on_put_and_min_heap_topo_order() -> None:
+    """Verify PUT /api/v1/workflows rejects cycles (422) and min-heap tie-breaks by (x, y)."""
+    from fastapi.testclient import TestClient
+    from onepam.core.config import AirlockSettings
+    from onepam.core.factory import create_app
+
+    # 1. Min-heap topological sort orders newly unlocked left-side node ahead of right-side root
+    wf_parallel = WorkflowDefinition(
+        id="wf-heap-order",
+        name="Heap Order Test",
+        zone="*",
+        nodes=[
+            {
+                "id": "n-root-left",
+                "type": "itilNode",
+                "position": {"x": 100, "y": 0},
+                "data": {"category": "approval", "blockType": "approval_stage", "label": "Left Root", "config": {"quorum": 1}},
+            },
+            {
+                "id": "n-child-mid",
+                "type": "itilNode",
+                "position": {"x": 200, "y": 0},
+                "data": {"category": "approval", "blockType": "approval_stage", "label": "Mid Child", "config": {"quorum": 1}},
+            },
+            {
+                "id": "n-root-right",
+                "type": "itilNode",
+                "position": {"x": 500, "y": 0},
+                "data": {"category": "approval", "blockType": "approval_stage", "label": "Right Root", "config": {"quorum": 1}},
+            },
+        ],
+        edges=[{"id": "e1", "source": "n-root-left", "target": "n-child-mid"}],
+    )
+    compiled = compile_workflow_graph(wf_parallel)
+    assert [s.node_id for s in compiled.approval_stages] == [
+        "n-root-left",
+        "n-child-mid",
+        "n-root-right",
+    ]
+
+    # 2. Save-time cycle rejection on PUT /api/v1/workflows returns HTTP 422
+    app = create_app(
+        AirlockSettings(
+            auth_enforced=False,
+            production_mode=False,
+            seed_demo_users=True,
+            demo_user_password="OTLead!2026",
+        )
+    )
+    cyclic_wf = WorkflowDefinition(
+        id="wf-cyclic-put",
+        name="Cyclic Put Test",
+        zone="*",
+        nodes=[
+            {"id": "a", "type": "itilNode", "position": {"x": 0, "y": 0}, "data": {"category": "initiation", "blockType": "initiation_operator", "label": "A", "config": {}}},
+            {"id": "b", "type": "itilNode", "position": {"x": 200, "y": 0}, "data": {"category": "approval", "blockType": "approval_stage", "label": "B", "config": {}}},
+        ],
+        edges=[
+            {"id": "e1", "source": "a", "target": "b"},
+            {"id": "e2", "source": "b", "target": "a"},
+        ],
+    )
+    with TestClient(app, base_url="http://localhost") as client:
+        res = client.put("/api/v1/workflows", json=cyclic_wf.model_dump(mode="json"))
+        assert res.status_code == 422
+        assert "cycle" in res.json()["detail"].lower()
+
+        cap = client.get("/api/v1/capabilities")
+        assert cap.status_code == 200
+        cap_body = cap.json()
+        assert cap_body["license"] == "MPL-2.0"
+        assert "itil_process_builder" in cap_body["capabilities"]
+        assert "bundled_vendor_airlock" in cap_body["capabilities"]
+        assert "gemini" in cap_body["capabilities"]["ai_and_concierge"]["supported_providers"]
+        assert "deepseek" in cap_body["capabilities"]["ai_and_concierge"]["supported_providers"]
+        assert "openrouter" in cap_body["capabilities"]["ai_and_concierge"]["supported_providers"]

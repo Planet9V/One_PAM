@@ -1,6 +1,6 @@
-# 06 · Implementation Guide: Eigenia Airlock with Virtual SCADA Lab
+# 06 · Implementation & System Administrator Guide
 
-This guide covers sizing, installation topologies, day-1 configuration, identity/email wiring, and running the turnkey **Virtual Electric Co-op SCADA Lab** across workstations, Raspberry Pi 5 HA clusters, Kubernetes, and remote substation edges.
+This guide gives **System Administrators** and **OT Systems Integrators** everything needed to size, deploy, harden, and operate **Eigenia Airlock (`v2.8`)** — including the **5-Lab Industrial OT Suite (`/admin/labs`)**, **Multi-Provider AI Settings (`/admin/settings`)**, **Approval Groups (`/admin/users`)**, **Outbound Email**, **Malcolm SOC**, and **High Availability**.
 
 ---
 
@@ -8,99 +8,77 @@ This guide covers sizing, installation topologies, day-1 configuration, identity
 
 | Scenario | Recommended Files / Command | External Ports | Minimum Hardware |
 | :--- | :--- | :--- | :--- |
-| **Jim's Home Lab / Public Demo + SCADA Lab** | `docker-compose.yml` + `docker-compose.lab.yml` + `docker-compose.public-demo.yml` (`--profile tls --profile ops`) | **`80`, `443` ONLY** (optional `2224`) | 4+ vCPU, 16 GB RAM, 60 GB SSD *(RTX 5060 Ti + 192 GB RAM recommended when co-hosting Ollama + Malcolm + CDT)* |
-| **Local Workstation Eval** | `docker-compose.yml` + `docker-compose.lab.yml` (`--profile ops`) | `4600`, `8600`, lab local ports | 4 vCPU, 8–16 GB RAM, 40 GB disk |
+| **Local Workstation / Full 5-Lab Demo** | `docker compose -p airlock -f docker/docker-compose.yml -f docker/docker-compose.lab.yml --env-file docker/.env up -d --build` | `4600` (Web), `8600` (API) | 4–8 vCPU, 12–16 GB RAM, 40 GB disk |
+| **Home Lab / Public Demo + SCADA Labs** | `docker-compose.yml` + `docker-compose.lab.yml` + `docker-compose.public-demo.yml` (`--profile tls --profile ops`) | **`80`, `443` ONLY** (optional `2224`) | 4+ vCPU, 16 GB RAM, 60 GB SSD *(extra RAM when co-hosting Ollama + Malcolm SOC)* |
 | **Fail-Closed Single Server Production** | `docker-compose.yml` + `docker-compose.prod.yml` (`--profile rdp --profile ops`) | HTTPS proxy `:443` (+ `:2222` if native SSH used) | 4 vCPU, 8 GB RAM, 80 GB NVMe SSD |
-| **Raspberry Pi 5 (Single or 2-Node HA)** | `docker-compose.yml` + `docker-compose.ha.yml` + `scripts/ha_*.sh` + `docker/keepalived/` | `:443` on Keepalived VIP (`:5432` replication private LAN only) | **2 × Pi 5 (8 GB) + NVMe SSD HAT** (no microSD for Postgres WAL) |
-| **Kubernetes Enterprise / FIPS 140-3** | `deploy/helm/airlock` (`values.yaml`, optional `values-fips.yaml` / `values-lab.yaml`) | Ingress `:443` | K8s `1.28+`, StorageClass supporting PVCs |
-| **Offline Air-Gapped Site** | `scripts/build_airgap_bundle.py --verify ...` + Docker / Helm offline import | Internal LAN HTTPS `:443` | Target offline Linux host / K8s cluster |
-| **Remote Substation / Plant Edge** | `docker/docker-compose.edge.yml` | **ZERO INBOUND** (outbound WSS `443` only) | 2 vCPU, 1–2 GB RAM edge gateway / industrial PC |
+| **Raspberry Pi 5 (Single or 2-Node HA)** | `docker-compose.yml` + `docker-compose.ha.yml` + `scripts/ha_*.sh` + `docker/keepalived/` | `:443` on Keepalived VIP (`:5432` replication private LAN only) | **2 × Pi 5 (8 GB) + NVMe SSD HAT** |
+| **Kubernetes Enterprise / FIPS 140-3** | `deploy/helm/airlock` (`values.yaml`, optional `values-fips.yaml` / `values-lab.yaml`) | Ingress `:443` | K8s `1.28+`, PVC StorageClass |
+| **Offline Air-Gapped Site** | `scripts/build_airgap_bundle.py --verify ...` + Docker / Helm offline import | Internal LAN HTTPS `:443` | Offline Linux host / K8s cluster |
+| **Remote Substation / Plant Edge** | `docker/docker-compose.edge.yml` | **ZERO INBOUND** (outbound WSS `443` only) | 2 vCPU, 1–2 GB RAM industrial PC |
 
 ---
 
-## 2. Resource Sizing Breakdown (With & Without Lab + Local AI)
+## 2. Day-1 System Administrator Checklist
 
-| Component Group | Steady-State RAM | Build / Peak RAM | Disk Storage | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Core PAM** (`db`, `redis`, `api`, `web`, `caddy`) | ~0.9 – 1.3 GB | ~3.0 GB *(during `web` `npm run build`)* | ~6 GB + session recordings | Runs comfortably on 8 GB Pi 5 or 4 GB VM if prebuilt |
-| **Ops & RDP Profiles** (`rotator`, `embedder`, `guacd`, optional `storage`/`vault`) | ~0.5 – 0.9 GB | ~1.0 GB | +5–20 GB object/replay storage | Enable `--profile rdp --profile ops` |
-| **Virtual Electric Co-op SCADA Lab** (`6` containers) | ~0.6 – 0.9 GB | ~1.2 GB | ~3 GB (`lab_historian_pg_data` 10k rows) | Synthetic Modbus/DNP3/OPC-UA/IEC 61850 + RTAC + Relay |
-| **Local GPU AI (`Ollama` on RTX 5060 Ti 16 GB)** | ~6 GB VRAM / ~2 GB RAM | ~6 GB VRAM | ~6 GB models | `qwen3:8b` + `qwen3-embedding:0.6b` |
-| **Total PAM + Lab (Without Malcolm/CDT)** | **~2.0 – 3.0 GB RAM** | **~4.5 GB RAM** | **~15 GB** | Leaves >180 GB RAM on 192 GB workstation for Malcolm + CDT |
+### Step 1 — Initial Bootstrap (`/setup` or Headless API)
+- Open `http://localhost:4600/setup` (or `https://<your-domain>/setup`), enter `AIRLOCK_BOOTSTRAP_TOKEN`, set a strong admin password (12+ chars, mixed case + digit + symbol), organization name, public URL, and Sector Pack.
+- Enroll a **FIDO2 Passkey + TOTP** in `/account`.
 
----
+### Step 2 — Configure AI & LLM Providers (`/admin/settings` → *AI & LLM Providers*)
+All provider API keys are encrypted at rest in PostgreSQL (`AES-256-GCM`) and hot-reload with **zero container restarts**:
+- **Google Gemini:** Select `gemini`, enter your Google AI Studio API key (`AIza...`), and pick a model (e.g., `gemini-2.5-flash` or `gemini-2.5-pro`).
+- **OpenRouter:** Select `openrouter`, set base URL `https://openrouter.ai/api/v1`, paste your OpenRouter key, and choose any routed model (`qwen/qwen3-32b`, `deepseek/deepseek-chat`, Claude, GPT, etc.).
+- **DeepSeek:** Select `deepseek`, set base URL `https://api.deepseek.com/v1`, paste your DeepSeek API key, and choose `deepseek-chat` or `deepseek-reasoner`.
+- **OpenAI / Anthropic / Azure OpenAI:** Select the matching provider preset and paste your API key / endpoint.
+- **Local Sovereign GPU (Zero Cloud):** Select `ollama` (`http://host.docker.internal:11434/v1`, `qwen3:8b` + `qwen3-embedding:0.6b`), `vllm`, or `lmstudio`.
+- Toggle **Airlock Concierge AI** on or off dynamically per site policy.
 
-## 3. Day-1 Implementation Sequence (After Container Startup)
+### Step 3 — Configure Outbound Email Bus (`/admin/settings` → *Outbound Email Delivery*)
+1. Choose `smtp`, `resend`, `sendgrid`, or `console` (local debug).
+2. Set `From` address and credentials, save, and click **Send Test Email**.
+3. Assign notification emails on user profiles in `/admin/users`.
 
-Follow [`INSTALL_JIMS_HOME_LAB.md`](../INSTALL_JIMS_HOME_LAB.md) for workstation/split-DNS installation, then run through this day-1 production/demo hardening sequence:
+### Step 4 — Manage Users, RBAC Roles & Approval Groups (`/admin/users`)
+- Assign users one of 9 RBAC roles (`SystemAdmin`, `Operator`, `Approver`, `Dispatcher`, `TechSupport`, `Executive`, `SecurityAuditor`, `VendorGuest`, `ReadOnly`).
+- Assign **Approval Groups** (`ot-lead`, `facility-manager`, `ot-security`) to `Approver` accounts so sequential stages and escalation timers in `/workflows` route deterministically to the right leads.
+- Configure SSO (`OIDC PKCE`, `SAML 2.0 XMLDSig`, `LDAPS`, `RADIUS`, `CAS`) and **SCIM 2.0** bearer tokens in `/admin/identity` for sub-second offboarding revocation.
 
-### Phase 1 — Initial Bootstrap (`/setup` or Headless API)
-- Open `https://<your-domain>/setup` (or `http://localhost:4600/setup`), enter `AIRLOCK_BOOTSTRAP_TOKEN`, set a strong admin password (12+ chars, mixed case + digit + symbol), organization name, public URL, and initial Sector Pack (`electric_coop`, `critical_manufacturing`, or `water_utility`).
-- Or execute headlessly:
-  ```bash
-  curl -fsS -X POST http://127.0.0.1:8600/api/v1/setup/initialize \
-    -H "Content-Type: application/json" \
-    -H "X-Airlock-Bootstrap-Token: $AIRLOCK_BOOTSTRAP_TOKEN" \
-    -d '{"organization_name": "Valley Electric Co-op", "public_url": "https://demo.eigenia.nl", "sector_pack": "electric_coop"}'
-  ```
-- Sign in at `/login` and enroll a **FIDO2 Passkey + TOTP** in `/account`.
+### Step 5 — Operate the 5 Live Virtual OT Labs & Client Demo Profiles (`/admin/labs`)
+Airlock includes 5 live containerized industrial labs controllable from **Admin → Virtual Labs (`/admin/labs`)**:
+1. **Electric Energy Substation EMS (`lab-energy-ems`)** — Live 13.8 kV substation HMI & feeder telemetry.
+2. **Water Treatment Plant (`lab-water-wtp`)** — Clearwell level, chlorine dosing & intake valve SCADA HMI.
+3. **Metro Transit Rail Signaling (`lab-transit-rail`)** — Turnout interlocks & ATP consist spacing HMI.
+4. **Critical Manufacturing / Chemical Process (`grfics-chemical-plc`, `grfics-fuxa-hmi`, `grfics-ews-rdp`)** — GRFICSv2 Modbus PLC, FUXA web HMI, and Engineering Workstation RDP.
+5. **Valley Electric Co-op SCADA Lab (`lab-coop-plc`, `lab-substation-rtac`, `lab-serial-relay`, `lab-historian-pg`, `lab-hmi-portal`)** — Modbus/DNP3/OPC-UA/IEC 61850 PLC, SSH RTAC, RFC 2217 serial relay, PostgreSQL historian, and SVG HMI.
 
-### Phase 2 — Configure Outbound Email Bus (`/admin/settings`)
-1. Open **Admin > Settings** (`/admin/settings`) → **Outbound Email Delivery**.
-2. Choose provider (`smtp`, `resend`, `sendgrid`, or `console` for local debug).
-3. Set `From` address (e.g., `airlock@eigenia.nl`), credentials, and save (stored AES-256-GCM encrypted in PostgreSQL — **takes effect immediately with zero restart**).
-4. Click **Send Test Email** to verify inbox delivery.
-5. Assign real notification emails to operators/approvers under **People & Access -> Users & Roles** (`/admin/users`).
+From `/admin/labs`, admins can:
+- Probe live reachability & telemetry of every container (`Probe Status`).
+- Load one-click **Client Briefing Profiles** (Energy Utility, Water Utility, Manufacturing/Chemical, Transit, or Full Multi-Sector) that synchronize active lab assets and guided walkthrough tours automatically.
 
-### Phase 3 — Configure AI Providers & Toggle Concierge (`/admin/settings`)
-- Set **LLM Provider** (`ollama` -> `http://host.docker.internal:11434/v1` / `qwen3:8b`, or `openrouter`) and **Embeddings Provider** (`qwen3-embedding:0.6b`).
-- Toggle **Airlock Concierge** (`Enable` / `Disable`) dynamically as required by site policy.
-
-### Phase 4 — Identity Federation & SCIM 2.0 (`/admin/identity` & `/identity`)
-- Configure pinned **OIDC PKCE**, **SAML 2.0 XMLDSig**, **LDAPS**, **RADIUS**, or **CAS** providers with uploaded CA trust anchors.
-- Issue a **SCIM 2.0** bearer token for Microsoft Entra ID or Okta (`/scim/v2/Users`, `/scim/v2/Groups`) to enforce sub-second kill-switch revocation when staff or contractors leave.
-
-### Phase 5 — Asset Discovery, Vault Secrets & Workflows
-1. **Manual or Automated Lab Seeding:** When `docker-compose.lab.yml` is running, `lab-traffic-gen` automatically registers the Virtual SCADA Lab assets and vault credentials.
-2. **Passive OT Import (`/admin/assets`):** Import **Claroty, Dragos, Nozomi, NetBox, ServiceNow CMDB, CSV, or JSON** inventories with dry-run diff preview.
-3. **Target-First Rotation (`/admin/vault`):** Configure post-session rotation drivers (`linux_ssh`, `ad_ldaps`, `cisco_ie`, `postgres`, `mssql`, `openbao`).
-4. **4-Stage Workflows (`/workflows`):** Define 4-eyes approval stages per asset criticality tier.
-
-### Phase 6 — SIEM, CDT Provenance & FIPS Self-Test
-- Configure **Syslog TLS (`rfc5424` OCSF/CEF/LEEF)**, **Splunk HEC**, **Elastic**, **Webhook**, or **CDT Provenance URL** in `/admin/settings`.
-- If running under FIPS requirements (`AIRLOCK_FIPS_MODE=true` / `docker/api.fips.Dockerfile` / `values-fips.yaml`), run **NIST CAVP / AES-256-GCM Known-Answer Self-Tests** from `/admin/settings` (`POST /api/v1/admin/fips/self-test`).
+### Step 6 — Asset Discovery, Vault Rotation, SIEM & Malcolm SOC
+- **Passive OT Importers (`/admin/assets`):** Ingest Claroty, Dragos, Nozomi, NetBox, ServiceNow CMDB, CSV, or JSON with dry-run diff previews.
+- **Target-First Vault Rotation (`/admin/vault`):** Configure `linux_ssh`, `ad_ldaps`, `cisco_ie`, `postgres`, `mssql`, or `openbao` rotation drivers.
+- **SIEM, Malcolm SOC & FIPS (`/admin/settings`):** Point Syslog TLS (`rfc5424` OCSF/CEF/LEEF), Splunk HEC, Elastic, or **Malcolm SOC** (Zeek, Suricata, Arkime, OpenSearch in `docker/malcolm/`), and run **FIPS 140-3 KAT Self-Tests** (`POST /api/v1/admin/fips/self-test`).
 
 ---
 
-## 4. Managing the Virtual Electric Co-op SCADA Lab
-
-Control the lab cleanly before, during, or after Airlock deployment:
+## 3. Operational Scripts & Health Verification
 
 ```bash
-# Enable anytime after core stack is running
-./scripts/airlock-lab.sh enable
+# Check container health (all core & lab containers should report healthy)
+docker ps --filter "health=unhealthy"
+docker ps --filter "name=onepam-"
 
-# Check container health & local URLs
+# Check live API readiness & machine-readable capability manifest
+curl -fsS http://localhost:8600/api/health
+curl -fsS http://localhost:8600/api/v1/capabilities
+
+# Toggle or reset the virtual OT lab environment
 ./scripts/airlock-lab.sh status
-
-# Register lab targets into a running Airlock instance only
-./scripts/airlock-lab.sh register
-
-# Tear down lab containers without wiping Airlock DB
-./scripts/airlock-lab.sh disable
-
-# Reset tickets, lab telemetry, and sessions for a clean customer demo
 bash scripts/reset_demo_scenario.sh
-```
 
-Run automated live verification matrices & drills:
-```bash
-# Live protocol & gateway verification matrix
+# Run verification matrices & supply-chain checks
 cd api && uv run python ../scripts/verify_p5_live_matrix.py
-
-# Isolated 2-Node Active-Passive HA failover drill
 bash scripts/verify_ha_failover_drill.sh
-
-# Apache-2.0 zero-copyleft SBOM license verification
 python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --check
 ```

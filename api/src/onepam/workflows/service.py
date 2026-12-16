@@ -507,7 +507,10 @@ async def provision_approved_request(
     # 2. Mint bundled single-use pass if vendor_email present OR ITIL delivery card configured
     should_mint = bool(req.vendor_email.strip()) or (
         compiled is not None
-        and any(n.get("type") == "itilNode" for n in (wf.nodes if wf is not None else []))
+        and any(
+            n.get("type") == "itilNode" or isinstance((n.get("data") or {}).get("category"), str)
+            for n in (wf.nodes if wf is not None else [])
+        )
     )
     share_id = req.issued_share_id
     verification_code = req.issued_verification_code

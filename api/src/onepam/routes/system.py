@@ -53,6 +53,130 @@ async def get_metadata(state: StateDep) -> dict[str, object]:
     }
 
 
+@router.get("/api/v1/capabilities")
+async def get_capabilities(state: StateDep) -> dict[str, object]:
+    """Return a machine-readable manifest of Eigenia Airlock platform capabilities."""
+    cfg = state.settings
+    return {
+        "brand": cfg.brand_name or BRAND_NAME,
+        "version": __version__,
+        "license": "MPL-2.0",
+        "docs": {
+            "swagger_ui": "/docs",
+            "redoc": "/redoc",
+            "openapi_json": "/openapi.json",
+            "capabilities_reference": "CAPABILITIES.md",
+            "wiki_home": "wiki/Home.md",
+        },
+        "capabilities": {
+            "itil_process_builder": {
+                "enabled": True,
+                "categories": [
+                    "initiation",
+                    "approval",
+                    "window",
+                    "delivery",
+                    "target",
+                    "provisioning",
+                    "notification",
+                    "closeout",
+                ],
+                "features": [
+                    "drawio_fullbleed_canvas",
+                    "deterministic_policy_compiler",
+                    "save_time_cycle_rejection",
+                    "multi_stage_approval_groups",
+                    "criticality_branching",
+                    "overdue_approval_escalation",
+                    "six_gate_fail_closed_precheck",
+                    "delivery_outbox_with_pin_redaction",
+                    "watch_live_node_telemetry",
+                    "merkle_sealed_closeout",
+                ],
+                "approval_groups": ["ot-lead", "facility-manager", "ot-security"],
+            },
+            "bundled_vendor_airlock": {
+                "enabled": True,
+                "single_pin_multi_asset": True,
+                "access_modes": [
+                    "read_only",
+                    "guarded_l7",
+                    "interactive",
+                    "recorded_ssh",
+                    "supervised_rdp",
+                ],
+                "sentinel_modes": ["observe", "soft_freeze", "block"],
+            },
+            "ot_and_it_gateways": {
+                "layer7_ot_protocols": ["Modbus TCP", "DNP3", "OPC-UA", "IEC 61850"],
+                "interactive_protocols": [
+                    "SSH/SFTP (AV/CDR)",
+                    "HTML5 Guacamole RDP/VNC",
+                    "RFC 2217 Serial/Telnet",
+                    "SSRF-Guarded HTTPS OT Proxy",
+                    "Masked Historian SQL",
+                    "Native PostgreSQL & MSSQL Wire Proxy",
+                    "Outbound airlock-edge TLS/443 Tunnel",
+                ],
+            },
+            "ai_and_concierge": {
+                "concierge_enabled": bool(cfg.ai_concierge_enabled),
+                "supported_providers": [
+                    "gemini",
+                    "openrouter",
+                    "deepseek",
+                    "openai",
+                    "anthropic",
+                    "azure_openai",
+                    "ollama",
+                    "vllm",
+                    "lmstudio",
+                ],
+                "sentinel_tiers": [
+                    "T1 command de-obfuscator",
+                    "T2 pgvector MITRE ICS semantic guard",
+                    "T3 multi-step sequence monitor + OT Soft-Freeze",
+                ],
+            },
+            "operations_ux": {
+                "collection_views": ["kanban", "cards", "list", "small_icons", "large_icons"],
+                "virtual_ot_labs": [
+                    "energy_ems",
+                    "water_wtp",
+                    "transit_rail",
+                    "manufacturing_chemical",
+                    "valley_electric_coop",
+                ],
+                "malcolm_soc_ready": True,
+            },
+            "security_and_compliance": {
+                "rbac_roles": [
+                    "SystemAdmin",
+                    "Operator",
+                    "Approver",
+                    "Dispatcher",
+                    "TechSupport",
+                    "Executive",
+                    "SecurityAuditor",
+                    "VendorGuest",
+                    "ReadOnly",
+                ],
+                "frameworks": [
+                    "NERC CIP",
+                    "IEC 62443",
+                    "AWIA/EPA",
+                    "NIS2",
+                    "ISO 27001",
+                    "SOC 2",
+                ],
+                "fips_mode": bool(cfg.fips_mode),
+                "hash_chained_audit_ledger": True,
+                "scim_v2_killswitch": True,
+            },
+        },
+    }
+
+
 @router.get(
     "/api/v1/ha/status",
     dependencies=[Depends(require_permission("assets:read"))],

@@ -45,6 +45,20 @@ function getSupportedVendorViews(protocols: readonly string[]) {
   return { supportsHttpHmi, supportsTerminal, supportsRdp };
 }
 
+function resolveHmiSubpath(assetId: string, httpUrl?: string): string {
+  const raw = (httpUrl || "").trim();
+  if (raw) {
+    try {
+      const parsed = new URL(raw);
+      const cleanPath = parsed.pathname.replace(/^\/+/, "");
+      if (cleanPath) return cleanPath;
+    } catch {
+      // Fall back to default subpath when http_url is not a full URL
+    }
+  }
+  return assetId === "ast-lab-hmi" ? "ui" : "";
+}
+
 export default function GuestSharePage() {
   const params = useParams<{ shareId: string }>();
   const shareId = typeof params?.shareId === "string" ? params.shareId : "";
@@ -165,7 +179,7 @@ export default function GuestSharePage() {
     const matchedTicketRef = (activeSession.ticket_ref || share?.ticket_ref || "").trim();
     const rawHmiUrl = buildOtPortalProxyUrl(
       currentAssetId,
-      currentAssetId === "ast-lab-hmi" ? "ui" : ""
+      resolveHmiSubpath(currentAssetId, currentBundled?.http_url)
     );
     const hmiUrl = `${rawHmiUrl}${rawHmiUrl.includes("?") ? "&" : "?"}vendor_scope=1`;
 
@@ -288,7 +302,7 @@ export default function GuestSharePage() {
                 >
                   <span>{b.asset_name}</span>
                   <Badge variant={b.read_only ? "info" : "success"} className="text-[10px]">
-                    {b.access_mode.replace("_", " ")}
+                    {b.read_only ? "read only" : b.access_mode.replace(/_/g, " ")}
                   </Badge>
                 </button>
               );

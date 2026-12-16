@@ -676,6 +676,41 @@ export function ItilCardInspector({
                   })}
                 </div>
 
+                <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-subtle px-3 py-2">
+                  <span>Require 6-Digit Verification PIN</span>
+                  <input
+                    type="checkbox"
+                    checked={cfg.require_pin !== false}
+                    onChange={(e) => patchConfig({ require_pin: e.target.checked })}
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-subtle px-3 py-2">
+                  <span>Embed PIN Inside Email (Non-OOB)</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(cfg.embed_pin_in_email)}
+                    onChange={(e) => patchConfig({ embed_pin_in_email: e.target.checked })}
+                  />
+                </label>
+
+                <Field>
+                  <FieldLabel>Recipient Source</FieldLabel>
+                  <Select
+                    value={String(cfg.recipient_source ?? "requester_input")}
+                    onValueChange={(v) => patchConfig({ recipient_source: v })}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="requester_input">Vendor / Requester Intake Form</SelectItem>
+                      <SelectItem value="requester_profile">Requester Profile Email</SelectItem>
+                      <SelectItem value="approver_override">Approver Override</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+
                 <Field>
                   <FieldLabel>Optional SMS Webhook URL (HTTPS in prod)</FieldLabel>
                   <Input
@@ -831,6 +866,43 @@ export function ItilCardInspector({
                     className="h-8 text-xs"
                   />
                 </Field>
+
+                <div className="space-y-1.5">
+                  <FieldLabel>Trigger Events</FieldLabel>
+                  {(
+                    [
+                      ["submitted", "Request Submitted"],
+                      ["approved", "Access Approved"],
+                      ["denied", "Access Denied (On Deny)"],
+                      ["escalated", "Approval Escalated"],
+                      ["opened", "Session Opened"],
+                      ["closed", "Close-Out Sealed"],
+                    ] as const
+                  ).map(([evId, evLabel]) => {
+                    const current = Array.isArray(cfg.events)
+                      ? (cfg.events as string[])
+                      : ["approved", "denied", "closed"];
+                    const checked = current.includes(evId);
+                    return (
+                      <label
+                        key={evId}
+                        className="flex cursor-pointer items-center justify-between rounded-lg border border-hairline bg-subtle px-3 py-1.5"
+                      >
+                        <span>{evLabel}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...current, evId]
+                              : current.filter((x) => x !== evId);
+                            patchConfig({ events: next.length ? next : ["approved"] });
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

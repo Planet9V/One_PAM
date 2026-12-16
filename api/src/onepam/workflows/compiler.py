@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import deque
+import heapq
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -157,24 +157,19 @@ def _topological_order(
             adj[src].append(tgt)
             in_degree[tgt] += 1
 
-    ready = sorted(
-        [nid for nid, deg in in_degree.items() if deg == 0],
-        key=lambda n: order_hint[n],
-    )
-    queue: deque[str] = deque(ready)
+    heap: list[tuple[tuple[float, float, int], str]] = [
+        (order_hint[nid], nid) for nid, deg in in_degree.items() if deg == 0
+    ]
+    heapq.heapify(heap)
     ordered_ids: list[str] = []
 
-    while queue:
-        cur = queue.popleft()
+    while heap:
+        _, cur = heapq.heappop(heap)
         ordered_ids.append(cur)
-        newly_ready: list[str] = []
         for nxt in adj[cur]:
             in_degree[nxt] -= 1
             if in_degree[nxt] == 0:
-                newly_ready.append(nxt)
-        if newly_ready:
-            for item in sorted(newly_ready, key=lambda n: order_hint[n]):
-                queue.append(item)
+                heapq.heappush(heap, (order_hint[nxt], nxt))
 
     has_cycle = len(ordered_ids) < len(by_id)
     if has_cycle:

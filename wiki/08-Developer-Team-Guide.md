@@ -1,107 +1,99 @@
-# 08 · Developer Team Guide (Principal Architecture & Zero-to-Hero Onboarding)
+# 08 · Developer Team Guide (Principal Architecture & Extension Recipes)
 
-This guide gives engineering teams both a **Principal-Level Architectural Mental Model** and a **Zero-to-Hero Practical Onboarding Path** into **Eigenia Airlock (`v2.6`)**.
+This guide gives software engineers both a **Principal-Level Architectural Mental Model** and a **Zero-to-Hero Onboarding & Extension Handbook** for **Eigenia Airlock (`One_PAM` · `v2.8`)**.
 
 ---
 
-## Part I — Principal-Level Guide
+## Part I — Principal-Level Architecture
 
-### The ONE Core Architectural Insight
-Eigenia Airlock is **not** a credential password manager with a web UI bolted on — it is a **deterministic, fail-closed protocol-brokering state machine** wrapped around an **immutable advisory-locked audit ledger**. Every privileged interaction follows one invariant pipeline regardless of transport (Web PTY, Native SSH, Guacamole RDP/VNC, Serial RFC 2217, HTTPS Proxy, Historian SQL, Native PG/MSSQL Wire, Layer-7 OT Protocol, or Outbound `airlock-edge`):
+### The Core Architectural Invariant
+Eigenia Airlock is a **deterministic, fail-closed protocol-brokering and ITIL policy state machine** wrapped around an **immutable advisory-locked audit ledger**. Every human operator, bundled external vendor, CLI/DB client, HMI tab, or MCP AI agent passes through the same pipeline:
 
-```go
-// Conceptual invariant expressed in Go for clarity (actual runtime is Python 3.14 FastAPI)
-func BrokerSession(req AccessRequest) error {
-    principal := AuthenticateWithMFA(req.Token, EnforceRevokedBefore)
-    if err := CheckSixPolicyEngines(principal, req.Asset, req.Ticket, req.Workflow); err != nil {
-        AuditAppendLocked("ACCESS_DENIED", principal, req.Asset, err)
-        return err // fail-closed
-    }
-    secret := VaultEnvelopeDecrypt(req.Asset.VaultAccountID) // never returned to caller
-    session := OpenPinnedGateway(req.Asset, secret)
-    defer RotateTargetFirstAndArchiveReplay(req.Asset, session)
+1. **Authenticate** (`auth/tokens.py`, `auth/rbac.py`, `auth/passkey.py`, `auth/totp.py`) — Passkey/TOTP/SSO or HttpOnly scoped `airlock_vendor_token` cookie.
+2. **Compile & Authorize** (`workflows/compiler.py`, `workflows/store.py`, `policies/enforcer.py`) — Deterministic ITIL graph compilation (acyclic min-heap topological sort), multi-stage Approval Groups (`ot-lead`, `facility-manager`, `ot-security`), criticality branching, escalation timers, and 6 Policy ACL engines.
+3. **Precheck & Provision** (`workflows/service.py`, `accounts/single_use.py`) — Fail-closed 6-gate readiness verification, bundled multi-asset share minting, SSRF-hardened Delivery Outbox dispatch, and role-scoped PIN redaction.
+4. **Broker & Guard** (`sentinel/session_guard.py`, `gateways/*`, `routes/terminal_ws.py`, `routes/rdp_ws.py`, `routes/gateways.py`) — Server-side vault credential injection, Layer-7 OT inspection, 3-Tier AI Sentinel evaluation, and OT-Safe **Soft-Freeze** (`authorizer_soft_freeze` / `authorizer_emergency_stop`).
+5. **Close-Out & Seal** (`workflows/service.py::closeout_jit_request`, `audits/compliance.py`, `accounts/rotator.py`) — Active guard shutdown, target-first credential rotation drain, Work Order auto-close, and advisory-locked SHA-256 / Merkle audit sealing.
 
-    for frame := range session.Frames() {
-        verdict := SentinelThreeTierEvaluate(frame, session.History)
-        AuditAppendLocked("FRAME_EVENT", principal, session, verdict)
-        if verdict.Action == BlockOrFreeze {
-            session.EngageSoftExitFreeze() // protect live OT equipment state
-        } else {
-            session.Forward(frame)
-        }
-    }
-    return nil
-}
-```
-
-### Critical Design Tradeoffs & Why We Made Them
-1. **Stateful Gateway + Single `AirlockState` Container (`api/src/onepam/core/state.py`):** Rather than scattering microservices across a dozen message queues, the control plane wires explicit dependencies inside `create_app()` (`api/src/onepam/core/factory.py`) onto a single typed `AirlockState`. That makes local development, Raspberry Pi 5 ARM64 deployment, and offline air-gapped installs trivial while keeping 2-node Active-Passive HA deterministic.
-2. **PostgreSQL 18 for Relational + Hierarchical (`ltree`) + Vector (`pgvector`) + Advisory-Locked Ledger:** Consolidates graph zone filtering, semantic transcript search (`qwen3-embedding:0.6b`), and cryptographic audit chaining in one ACID database — eliminating Elasticsearch/Neo4j/Kafka ops sprawl.
-3. **Database-Backed Encrypted Runtime Settings (`api/src/onepam/core/runtime_settings.py`):** All dynamic integration settings (LLM/Embeddings provider, Concierge toggle, Email SMTP/Resend/SendGrid, SIEM, ITSM, CA certs) live encrypted in PostgreSQL and hot-reload into `AirlockState` with zero container restarts.
-4. **Human-Confirmable Concierge Tools (`api/src/onepam/concierge/tools.py`):** Mutating AI actions never fire silently; they produce a typed pending confirmation proposal stored in PostgreSQL (`api/src/onepam/concierge/store.py`) until a human operator confirms.
-5. **Apache-2.0 Pure Dependency Policy:** Enforced automatically by `scripts/generate_sbom_and_check_licenses.py` — developers **must never** add GPLv3, AGPLv3, or SSPL libraries to `api/pyproject.toml` or `web/package.json`.
+### Key Design Decisions
+- **Single Typed `AirlockState` Container (`api/src/onepam/core/state.py`):** Explicit startup wiring inside `create_app()` (`api/src/onepam/core/factory.py`) keeps local dev, Raspberry Pi 5 ARM64 HA, and offline air-gap bundles fast and predictable without microservice sprawl.
+- **PostgreSQL 18 All-in-One ACID Store:** Combines relational tables, `ltree` asset zone hierarchies, `pgvector` HNSW transcript embeddings, encrypted runtime settings, and advisory-locked audit chaining.
+- **Deterministic Visual Workflows (No Arbitrary BPMN Eval):** `api/src/onepam/workflows/compiler.py` compiles visual React Flow graphs into typed Pydantic `CompiledWorkflowSpec` objects — guaranteeing safe, auditable execution with zero untrusted code evaluation.
+- **Zero-Restart Encrypted Runtime Config (`api/src/onepam/core/runtime_settings.py`):** AI providers (Gemini, OpenRouter, DeepSeek, OpenAI, Anthropic, Azure, Ollama/vLLM), Concierge toggle, Email Bus, SIEM, and CA certs persist AES-256-GCM encrypted in PostgreSQL and hot-reload into `AirlockState`.
+- **`MPL-2.0` License & Zero-Copyleft Dependencies:** Enforced by `scripts/generate_sbom_and_check_licenses.py` (no GPLv3/AGPL/SSPL runtime dependencies).
 
 ### Principal Reading Order
-1. [`api/src/onepam/core/config.py`](../api/src/onepam/core/config.py) & [`api/src/onepam/core/factory.py`](../api/src/onepam/core/factory.py) — Startup validation, middleware security headers, and dependency graph.
-2. [`api/src/onepam/core/runtime_settings.py`](../api/src/onepam/core/runtime_settings.py) — Dynamic config encryption & live service reloading.
-3. [`api/src/onepam/policies/enforcer.py`](../api/src/onepam/policies/enforcer.py) & [`api/src/onepam/sentinel/session_guard.py`](../api/src/onepam/sentinel/session_guard.py) — Enforcement & OT Soft-Exit mechanics.
-4. [`api/src/onepam/audits/compliance.py`](../api/src/onepam/audits/compliance.py) — Advisory-locked SHA-256 hash chain + CDT Merkle batching.
-5. [`web/src/lib/navigation.ts`](../web/src/lib/navigation.ts) & [`web/src/lib/api.ts`](../web/src/lib/api.ts) — Persona RBAC UI gating and typed API client.
+1. [`api/src/onepam/core/config.py`](../api/src/onepam/core/config.py) & [`api/src/onepam/core/factory.py`](../api/src/onepam/core/factory.py) — Settings, middleware, OpenAPI tags, and lifespan wiring.
+2. [`api/src/onepam/workflows/compiler.py`](../api/src/onepam/workflows/compiler.py), [`service.py`](../api/src/onepam/workflows/service.py) & [`run_state.py`](../api/src/onepam/workflows/run_state.py) — ITIL graph compiler, 6-gate provisioning, Delivery Outbox, Close-Out, and live node state projection.
+3. [`api/src/onepam/policies/enforcer.py`](../api/src/onepam/policies/enforcer.py) & [`api/src/onepam/sentinel/session_guard.py`](../api/src/onepam/sentinel/session_guard.py) — Enforcement, multi-asset bundled scopes, and OT Soft-Exit state machine.
+4. [`web/src/components/ops/itil/`](../web/src/components/ops/itil/) & [`web/src/components/ops/VisualFlowDesigner.tsx`](../web/src/components/ops/VisualFlowDesigner.tsx) — Draw.io-style ITIL Process Studio & Watch Live frontend.
+5. [`web/src/components/shared/CollectionExplorer.tsx`](../web/src/components/shared/CollectionExplorer.tsx) & [`web/src/lib/navigation.ts`](../web/src/lib/navigation.ts) — Shared 5-view operational collection engine & RBAC nav gating.
 
 ---
 
-## Part II — Zero-to-Hero Codebase Map
+## Part II — Codebase Map
 
 ### Backend (`api/src/onepam/`) — Python 3.14 + FastAPI + SQLAlchemy Async
-Compared to an Express/NestJS TypeScript backend, dependencies are initialized once at lifespan startup on `app.state.airlock` rather than per-request DI containers, and Pydantic v2 validates every boundary.
 
 | Package | Purpose | Key Files |
 | :--- | :--- | :--- |
 | `core/` | App factory, env config, AES-GCM crypto, DB pool, FIPS 140-3, KMS, runtime settings | `factory.py`, `config.py`, `crypto.py`, `fips.py`, `runtime_settings.py`, `state.py` |
-| `auth/` & `scim/` | Passkeys, TOTP replay guard, OIDC/SAML/LDAPS/RADIUS/CAS, RBAC, rate limit, SCIM kill-switch | `store.py`, `rbac.py`, `passkey.py`, `totp.py`, `../scim/killswitch.py` |
-| `accounts/` & `assets/` | Envelope Vault, SSH CA issuer, target-first rotation drivers, single-use Vendor shares, `ltree` assets | `vault.py`, `rotator.py`, `drivers_targets.py`, `single_use.py`, `../assets/store.py` |
-| `workflows/` & `notifications/` | Persistent Ticket Desk, 4-Stage Workflow Engine, ChatOps, zero-dep SMTP/Resend/SendGrid Email Bus | `ticketing.py`, `service.py`, `store.py`, `chatops.py`, `../notifications/service.py` |
-| `concierge/` & `ai/` | Toggleable Multi-Agent Concierge orchestrator, tool registry, universal LLM/Embedding adapters | `orchestrator.py`, `tools.py`, `store.py`, `../ai/llm_client.py`, `../ai/embed_client.py` |
-| `sentinel/` & `policies/` | T1 De-obfuscator, T2 `pgvector` guard, T3 multi-step sequence monitor, Soft-Exit copilot, 6 ACL engines | `deobfuscator.py`, `vector_guard.py`, `sequence_monitor.py`, `copilot.py`, `../policies/enforcer.py` |
-| `gateways/` & `edge/` | SSH-2/SFTP+AV/CDR, Guac inspector, Serial RFC 2217, HTTPS OT, Historian SQL, PG/MSSQL wire, Layer-7 OT, outbound edge | `ssh_server.py`, `av_scanner.py`, `ot_l7_proxy.py`, `db_wire_proxy.py`, `../edge/broker.py` |
+| `workflows/` & `notifications/` | ITIL compiler, Watch Live run-state projector, 6-gate provisioning, Delivery Outbox, Close-Out, Ticket Desk, Email Bus | `compiler.py`, `run_state.py`, `service.py`, `store.py`, `models.py`, `ticketing.py`, `../notifications/service.py` |
+| `auth/` & `scim/` | Passkeys, TOTP replay guard, OIDC/SAML/LDAPS/RADIUS/CAS, RBAC & Approval Groups, SCIM kill-switch | `store.py`, `rbac.py`, `tokens.py`, `passkey.py`, `totp.py`, `../scim/killswitch.py` |
+| `accounts/` & `assets/` | Envelope Vault, SSH CA issuer, target-first rotation drivers, bundled Vendor shares, `ltree` assets | `vault.py`, `rotator.py`, `drivers_targets.py`, `single_use.py`, `../assets/store.py` |
+| `labs/` | 5-Lab Industrial OT Manager, presets, telemetry probes, client demo profiles | `store.py`, `../routes/labs.py` |
+| `concierge/` & `ai/` | Toggleable Multi-Agent Concierge, tool registry, universal LLM/Embedding adapters (Gemini, OpenRouter, DeepSeek, OpenAI, Anthropic, Ollama) | `orchestrator.py`, `tools.py`, `store.py`, `../ai/llm_client.py`, `../ai/embed_client.py` |
+| `sentinel/` & `policies/` | T1 De-obfuscator, T2 `pgvector` guard, T3 multi-step monitor, Soft-Exit guard, 6 ACL engines | `session_guard.py`, `deobfuscator.py`, `vector_guard.py`, `sequence_monitor.py`, `../policies/enforcer.py` |
+| `gateways/` & `edge/` | SSH-2/SFTP+AV/CDR, Guac RDP/VNC, Serial RFC 2217, HTTPS OT proxy, Historian SQL, PG/MSSQL wire, Layer-7 OT, outbound edge | `ssh_server.py`, `av_scanner.py`, `ot_l7_proxy.py`, `https_ot_proxy.py`, `db_wire_proxy.py`, `../edge/broker.py` |
 | `audits/`, `graph/`, `importers/`, `fleet/`, `packs/`, `solutions/` | Hash-chained audit & exports, NetworkX blast-radius, OT/CMDB sync, Fleet rollup, Sector Packs, Lead inbox | `compliance.py`, `../graph/engine.py`, `../importers/service.py`, `../fleet/store.py` |
 
 ### Frontend (`web/src/`) — Next.js App Router + React + TypeScript + Tailwind CSS
-- `web/src/app/`: 29 App Router routes (see [02 · Site Map](02-Site-Map-and-Console-Guide.md)).
-- `web/src/components/`: Feature panels (`WorkspacePanel.tsx`, `WorkflowBuilderPanel.tsx`, `TicketDeskPanel.tsx`, `ConciergeCommandCenter.tsx`, `OtGatewaysPanel.tsx`, etc.) + `admin/` + `shared/` (`AirlockTerminal.tsx`, `AirlockRdpCanvas.tsx`, `AirlockFlowCanvas.tsx`) + `solutions/` + `ui/`.
-- `web/src/lib/`: `api.ts`, `openapi.generated.ts`, `navigation.ts`, `workflowStudio.ts`, `conciergeFormat.ts`, `subdomainRouting.ts`, `passkey.ts`.
-- `web/src/locales/`: Multi-language dictionaries (6 EU locales) + unit tests.
+- `web/src/app/`: 35 App Router routes (see [02 · Site Map](02-Site-Map-and-Console-Guide.md)).
+- `web/src/components/ops/itil/`: `itilCatalog.ts`, `itilFlowModel.ts`, `ItilNodeCard.tsx`, `ItilLibrarySidebar.tsx`, `ItilCardInspector.tsx`, `ItilWatchLiveBar.tsx`.
+- `web/src/components/shared/`: `CollectionExplorer.tsx` (Kanban/Cards/List/Small Icons/Large Icons), `AirlockTerminal.tsx`, `AirlockRdpCanvas.tsx`.
+- `web/src/lib/`: `api.ts`, `openapi.generated.ts`, `navigation.ts`, `workflowStudio.ts`, `subdomainRouting.ts`, `passkey.ts`.
+- `web/src/hooks/`: `useAirlockQueries.ts` (TanStack Query hooks + polling for Watch Live run states).
 
 ---
 
-## Part III — Common Extension Recipes & CI Gates
+## Part III — Common Extension Recipes
 
 ### Recipe A: Adding a Backend Endpoint + Migration + Test
-1. Add Pydantic models and route handler in the domain router under `api/src/onepam/routes/`.
-2. If adding tables/columns, create an Alembic migration in `api/alembic/versions/` (`0017_...`).
-3. Register new routers (if creating a new file) in `api/src/onepam/routes/__init__.py` and `api/src/onepam/core/factory.py`.
-4. Write async pytest tests in `api/tests/`.
+1. Add Pydantic models and route handler in `api/src/onepam/routes/`.
+2. If adding tables/columns, create an idempotent Alembic migration (`ADD COLUMN IF NOT EXISTS`) in `api/alembic/versions/`.
+3. Register new routers (if adding a new file) in `api/src/onepam/routes/__init__.py` and `api/src/onepam/core/factory.py`.
+4. Add async pytest tests in `api/tests/` (note: use `TestClient(app, base_url="http://localhost")` since `allowed_hosts` forbids wildcards).
 5. Regenerate frontend types: `python3 scripts/generate_openapi_types.py`.
 
-### Recipe B: Adding an Airlock Concierge Tool
+### Recipe B: Adding an ITIL Process Builder Block
+1. Define the block's category, defaults, and summary formatter in `web/src/components/ops/itil/itilCatalog.ts`.
+2. Add structured form fields (no raw JSON) in `web/src/components/ops/itil/ItilCardInspector.tsx`.
+3. Add deterministic compilation logic in `api/src/onepam/workflows/compiler.py` (`compile_workflow_graph`) and live status projection in `api/src/onepam/workflows/run_state.py`.
+4. Add backend tests in `api/tests/test_v2_8_itil_process_builder.py` and frontend tests in `web/src/components/ops/itil/__tests__/itilFlowModel.test.ts`.
+
+### Recipe C: Wrapping an Operational List with `CollectionExplorer`
+1. Import `CollectionExplorer` from `@/components/shared/CollectionExplorer` and `CollectionColumn` / view configs from `@/components/shared/collectionModel`.
+2. Provide `items`, `searchText`, `sortOptions`, `filterOptions`, `kanbanGroupBy`, and compact/full card renderers — users immediately get **Kanban**, **Cards**, **List**, **Small Icons**, and **Large Icons** with persisted view preferences.
+
+### Recipe D: Adding an Airlock Concierge Tool
 1. Define the schema & handler in `api/src/onepam/concierge/tools.py`.
 2. Mark mutating actions as **confirmation-required** so `orchestrator.py` returns a safe preview card instead of mutating state autonomously.
-3. Add unit tests covering permission enforcement (`SystemAdmin` vs `Operator` vs `ReadOnly`) and disabled-toggle (`503`) behavior.
-
-### Recipe C: Adding a Console Page
-1. Create `web/src/app/<route>/page.tsx` and its feature component in `web/src/components/`.
-2. Register the section key, label, and `SECTION_PERMISSIONS` inside `web/src/lib/navigation.ts`.
-3. Add Vitest specs under `web/src/**/__tests__/`.
+3. Add unit tests covering RBAC enforcement and disabled-toggle (`503`) behavior.
 
 ### Mandatory Pre-Merge Checks
 ```bash
-# Backend
-cd api && uv run ruff check src tests && uv run pytest
+# Backend (local uv or inside airlock-api Docker image)
+docker run --rm -v "$PWD:/repo" -w /repo/api -v airlock_pytest_deps:/deps \
+  -e PYTHONPATH=/deps:/repo/api/src airlock-api \
+  python -m pytest /repo/api/tests/test_v2_8_itil_process_builder.py \
+    /repo/api/tests/test_v2_7_ops_ux_and_labs.py \
+    /repo/api/tests/test_v2_2_0_admin_and_setup.py \
+    /repo/api/tests/test_v2_1_1_p0_rdp_and_acl.py -v
 
 # Frontend
-cd web && npx tsc --noEmit && npm test && npm run build
+cd web && npx tsc --noEmit && npx vitest run && npm run build
 
-# License / Supply Chain Gate
+# License / Supply Chain Gate (MPL-2.0 / zero-copyleft runtime deps)
 python3 scripts/generate_sbom_and_check_licenses.py --repo-root . --check
 ```
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for commit conventions, Railway deploy notes, and Playwright PDF brochure rebuild commands.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) and live API docs at `http://localhost:8600/docs`.

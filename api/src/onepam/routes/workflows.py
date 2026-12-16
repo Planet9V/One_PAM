@@ -53,6 +53,12 @@ async def upsert_workflow(
     state: StateDep,
 ) -> WorkflowDefinition:
     """Create or save an edited visual React Flow approval workflow."""
+    validation = validate_workflow_graph(payload)
+    if not validation.valid:
+        raise HTTPException(
+            status_code=422,
+            detail="; ".join(validation.errors) or "Invalid workflow graph",
+        )
     return await state.workflow_store.upsert_workflow(payload)
 
 

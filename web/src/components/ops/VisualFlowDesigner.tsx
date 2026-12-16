@@ -116,7 +116,7 @@ export function VisualFlowDesigner() {
   const openTickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
   const allRequests = useMemo(() => jitRequestsQuery.data ?? [], [jitRequestsQuery.data]);
   const isDemoMode =
-    Boolean(metaQuery.data?.demo_sandbox) || metaQuery.data?.production_mode === false;
+    Boolean(metaQuery.data?.demo_sandbox) && metaQuery.data?.production_mode !== true;
 
   const initialTpl = ITIL_STARTER_TEMPLATES[0];
   const initialNodes = useMemo(
@@ -655,13 +655,6 @@ export function VisualFlowDesigner() {
             </SelectContent>
           </Select>
 
-          <Input
-            value={workflowName}
-            onChange={(e) => setWorkflowName(e.target.value)}
-            aria-label="Workflow name"
-            className="hidden h-8 w-[200px] text-xs font-medium 2xl:block"
-          />
-
           <Select value="__tpl__" onValueChange={(v) => v !== "__tpl__" && handleLoadTemplate(v)}>
             <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Load starter template">
               <Sparkles className="mr-1 size-3.5 text-dutchOrange" />
@@ -780,6 +773,57 @@ export function VisualFlowDesigner() {
         </div>
       </div>
 
+      {/* Inline Workflow Name & Zone Editor (visible on all viewports in Design mode) */}
+      {mode === "design" && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-hairline bg-subtle/50 px-3 py-1.5 text-xs">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-[340px]">
+            <span className="shrink-0 text-[11px] font-medium text-muted">Flow Name</span>
+            <Input
+              value={workflowName}
+              onChange={(e) => setWorkflowName(e.target.value)}
+              aria-label="Workflow name"
+              className="h-7 min-w-0 flex-1 bg-surface text-xs font-medium"
+            />
+          </label>
+          <label className="flex items-center gap-1.5">
+            <span className="shrink-0 text-[11px] font-medium text-muted">Target Zone</span>
+            <Select value={workflowZone} onValueChange={setWorkflowZone}>
+              <SelectTrigger
+                className="h-7 w-[180px] bg-surface font-mono text-[11px]"
+                aria-label="Workflow target zone"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[
+                  "*",
+                  "ot-energy-ems",
+                  "ot-water-wtp",
+                  "ot-transit-rail",
+                  "ot-l1-sis",
+                  "ot-scada",
+                  ...(workflowZone &&
+                  ![
+                    "*",
+                    "ot-energy-ems",
+                    "ot-water-wtp",
+                    "ot-transit-rail",
+                    "ot-l1-sis",
+                    "ot-scada",
+                  ].includes(workflowZone)
+                    ? [workflowZone]
+                    : []),
+                ].map((z) => (
+                  <SelectItem key={z} value={z}>
+                    {z === "*" ? "* (All OT Zones)" : z}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        </div>
+      )}
+
       {/* Notices & Validation Feedback */}
       {(statusNotice || errorMsg || (validationReport && validationReport.warnings.length > 0)) && (
         <div className="space-y-1.5 border-b border-hairline bg-subtle/60 px-4 py-2">
@@ -807,6 +851,7 @@ export function VisualFlowDesigner() {
       {/* Watch Live Run Selector & Launch Form */}
       {mode === "watch" && (
         <ItilWatchLiveBar
+          key={workflowId}
           workflowName={workflowName}
           runs={workflowRuns}
           selectedRunId={selectedRunId}

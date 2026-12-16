@@ -489,8 +489,25 @@ def create_app(
 
     app = FastAPI(
         title=cfg.brand_name,
-        description=cfg.tagline,
+        description=(
+            f"{cfg.tagline}\n\n"
+            "**Guides & Discovery:**\n"
+            "- Machine-readable platform manifest: `GET /api/v1/capabilities`\n"
+            "- Deployment metadata & locales: `GET /api/v1/meta`\n"
+            "- Health & PostgreSQL/Redis readiness: `GET /api/health`\n"
+            "- Full User, Admin & Developer Documentation: `README.md`, `CAPABILITIES.md`, and `wiki/Home.md`"
+        ),
         version=__version__,
+        openapi_tags=[
+            {"name": "system", "description": "Health, deployment metadata, HA status, and `/api/v1/capabilities` manifest."},
+            {"name": "workflows-jit", "description": "Draw.io ITIL Process Builder compiler/validator, Watch Live run states, multi-stage Approval Groups, 6-gate provisioning, Delivery Outbox, Close-Out, and Ticket Desk."},
+            {"name": "assets-vault", "description": "OT/IT asset hierarchy (`ltree`), envelope vault, target-first credential rotation, and Bundled Multi-Asset Vendor Airlock shares."},
+            {"name": "sessions", "description": "Live session monitoring, OT-Safe Soft-Freeze, window extensions, Emergency Stop, and recorded transcript history."},
+            {"name": "gateways", "description": "Layer-7 OT industrial proxy (Modbus/DNP3/OPC-UA/IEC 61850), HTTPS OT portal proxy, Historian SQL, and DB wire proxy."},
+            {"name": "sentinel", "description": "Active 3-Tier AI Sentinel evaluation, de-obfuscation, and OT Soft-Exit controls."},
+            {"name": "audits", "description": "Tamper-evident SHA-256 hash chain verification, CDT Merkle batches, and regulatory compliance exports."},
+            {"name": "admin", "description": "Encrypted runtime settings (AI providers, Email Bus, SIEM/CDT), diagnostics, CA certs, and 5-Lab Manager."},
+        ],
         lifespan=lifespan,
     )
 
