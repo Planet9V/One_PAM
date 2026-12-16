@@ -20,6 +20,7 @@ from onepam.ai.providers import (
     list_ai_presets_payload,
 )
 from onepam.auth.rbac import Principal, require_permission
+from onepam.core.background_gen import generate_workstation_background
 from onepam.core.health import check_postgres_health
 from onepam.core.runtime_settings import CACertOut
 from onepam.core.state import StateDep
@@ -502,3 +503,77 @@ async def get_notification_deliveries(
     if svc is None:
         return []
     return [d.model_dump() for d in svc.list_recent_deliveries()]
+
+
+class WorkstationBgGenerateIn(BaseModel):
+    """Payload to generate an engineering workstation background plate."""
+
+    prompt: str = Field(default="Monolithic substation glass gallery", max_length=600)
+    style: Literal[
+        "sapphire_hardware",
+        "obsidian_substation",
+        "alabaster_lab",
+        "orthographic_blueprint",
+        "custom",
+    ] = "sapphire_hardware"
+    theme: Literal["dark", "light"] = "dark"
+    provider: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+    api_key: str | None = None
+    save_as_active: bool = True
+
+
+@router.post("/workstation/generate-background")
+async def generate_workstation_bg(
+    payload: WorkstationBgGenerateIn,
+    state: StateDep,
+    principal: AdminDep,
+) -> dict[str, Any]:
+    """Generate a workstation background plate (air-gapped procedural SVG or external image AI)."""
+    cfg = state.settings
+    provider = (payload.provider if payload.provider is not None else cfg.ui_image_gen_provider).strip().lower()
+    base_url = payload.base_url if payload.base_url is not None else cfg.ui_image_gen_base_url
+    model = payload.model if payload.model is not None else cfg.ui_image_gen_model
+    api_key = _resolve_probe_secret(payload.api_key, cfg.ui_image_gen_api_key)
+
+    result = await generate_workstation_background(
+        prompt=payload.prompt,
+        style=payload.style,
+        theme=payload.theme,
+        provider=provider,
+        base_url=base_url,
+        model=model,
+        api_key=api_key,
+        verify_ssl=cfg.verify_ssl,
+    )
+
+    saved = False
+    if payload.save_as_active and state.runtime_settings is not None:
+        await state.runtime_settings.update_settings(
+            {
+                "ui_background_preset": "custom",
+                "ui_background_custom_data_url": result["data_url"],
+            },
+            settings=cfg,
+            updated_by=principal.username,
+        )
+        saved = True
+
+    await state.audit_service.record_event(
+        event_category="system",
+        actor=principal.username,
+        zone="corp",
+        action="WORKSTATION_BACKGROUND_GENERATED",
+        target=result["provider_used"],
+        payload={"style": payload.style, "saved": saved},
+    )
+    return {
+        "ok": True,
+        "provider_used": result["provider_used"],
+        "model": result["model"],
+        "style": payload.style,
+        "data_url": result["data_url"],
+        "saved": saved,
+    }
+

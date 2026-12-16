@@ -446,15 +446,19 @@ export function AirlockTerminal(props: AirlockTerminalProps) {
               {t("terminalRun")}
             </Button>
           </form>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={connStatus !== "open" || inputLocked}
-            onClick={() => sendDraftCommand("whoami")}
-          >
-            whoami
-          </Button>
+          {(["whoami", "hostname", "uname -a", "uptime"] as const).map((quickCmd) => (
+            <Button
+              key={quickCmd}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={connStatus !== "open" || inputLocked}
+              onClick={() => sendDraftCommand(quickCmd)}
+              className="font-mono text-xs"
+            >
+              {quickCmd}
+            </Button>
+          ))}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">

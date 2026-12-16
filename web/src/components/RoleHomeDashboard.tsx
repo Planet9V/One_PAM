@@ -2,38 +2,34 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  ArrowRight,
   Check,
   CheckCircle2,
-  ClipboardCheck,
   Copy,
   Download,
   ExternalLink,
   FileCheck2,
-  FlaskConical,
-  Lock,
+  KeyRound,
   Network,
   Server,
   ShieldCheck,
-  Terminal,
+  SlidersHorizontal,
   Ticket,
   UserCheck,
-  Users,
   X,
 } from "lucide-react";
-import { EigeniaCard } from "@/components/airlock/EigeniaCard";
-import { HERO_SERIF } from "@/components/airlock/sectionType";
-import { AirlockLiveGlassCard } from "@/components/shared/AirlockLiveGlassCard";
-import { FacilityGlassRoomCard } from "@/components/shared/FacilityGlassRoomCard";
-import { useAuth } from "@/context/AuthContext";
+import { LabConnectionMatrix } from "@/components/ops/LabConnectionMatrix";
+import { LiveOpenAccessMonitor } from "@/components/ops/LiveOpenAccessMonitor";
+import {
+  canCurrentUserDecideRequest,
+  summarizeActiveLabConnectivity,
+} from "@/components/ops/operationsMonitorModel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -41,91 +37,125 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuth } from "@/context/AuthContext";
+import { useDemoOps } from "@/context/DemoOpsContext";
 import {
   useActiveSessionsQuery,
+  useAdminLabsQuery,
   useAssetsQuery,
+  useAssetsReachabilityQuery,
+  useAuditEventsQuery,
   useAuditVerifyQuery,
-  useCreateGuestShareMutation,
-  useCreateTicketMutation,
   useDecideJitMutation,
   useJitRequestsQuery,
   useMetaQuery,
-  useSessionAlertsQuery,
-  useSessionsQuery,
   useTicketsQuery,
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
-import { buildOtPortalProxyUrl, type GuestShareStatus } from "@/lib/api";
 import {
+  type ComplianceFramework,
+  exportComplianceBundle,
+  type JITRequestOut,
+} from "@/lib/api";
+import { hasAnyPermission } from "@/lib/navigation";
+import { detectActiveClientSector } from "@/lib/sectorDemos";
+import {
+  formatAuditEventHuman,
+  formatHumanTimestamp,
   friendlySiteName,
-  PERSONA_WORKSPACES,
-  type PersonaId,
-  resolvePersonaWorkspace,
 } from "@/lib/workflowStudio";
 
+const FRAMEWORKS: Array<{ id: ComplianceFramework; label: string }> = [
+  { id: "NERC_CIP", label: "NERC CIP (Energy)" },
+  { id: "AWIA_EPA", label: "AWIA / EPA (Water)" },
+  { id: "IEC62443", label: "IEC 62443 (Manufacturing / OT)" },
+  { id: "NIS2", label: "NIS2 (EU Critical Infra)" },
+  { id: "ISO27001", label: "ISO 27001" },
+  { id: "SOC2", label: "SOC 2 Type II" },
+];
+
 export function RoleHomeDashboard() {
-  const { principal } = useAuth();
+  const queryClient = useQueryClient();
+  const { principal, signIn } = useAuth();
+  const { openGrantDrawer, startTour } = useDemoOps();
+
   const assetsQuery = useAssetsQuery();
-  const requestsQuery = useJitRequestsQuery();
+  const reachQuery = useAssetsReachabilityQuery();
+  const labsQuery = useAdminLabsQuery();
   const activeSessionsQuery = useActiveSessionsQuery();
-  const sessionsQuery = useSessionsQuery();
+  const requestsQuery = useJitRequestsQuery();
   const ticketsQuery = useTicketsQuery("all");
   const auditVerifyQuery = useAuditVerifyQuery();
+  const auditEventsQuery = useAuditEventsQuery();
   const topologyQuery = useTopologyQuery();
-  const alertsQuery = useSessionAlertsQuery();
   const metaQuery = useMetaQuery();
-
   const decideJit = useDecideJitMutation();
-  const createTicket = useCreateTicketMutation();
-  const createShare = useCreateGuestShareMutation();
 
-  const [previewPersona, setPreviewPersona] = useState<PersonaId | null>(null);
-  const [siteFilter, setSiteFilter] = useState<string>("all");
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  // Unified Dispatcher 1-Sheet State
-  const [dispatchAssetId, setDispatchAssetId] = useState<string>("");
-  const [dispatchVendorEmail, setDispatchVendorEmail] = useState<string>("");
-  const [dispatchMinutes, setDispatchMinutes] = useState<string>("45");
-  const [dispatchSummary, setDispatchSummary] = useState<string>("");
-  const [issuedDispatchShare, setIssuedDispatchShare] = useState<GuestShareStatus | null>(null);
-  const [copiedDispatch, setCopiedDispatch] = useState(false);
+  const [framework, setFramework] = useState<ComplianceFramework>("IEC62443");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [switchingApprover, setSwitchingApprover] = useState(false);
+  const [justMintedPass, setJustMintedPass] = useState<JITRequestOut | null>(null);
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
 
   const isDemoMode =
     Boolean(metaQuery.data?.demo_sandbox) || metaQuery.data?.production_mode === false;
-  const activePersona = resolvePersonaWorkspace(principal?.role, previewPersona);
-
   const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
-  const requests = useMemo(() => requestsQuery.data ?? [], [requestsQuery.data]);
+  const reachMap = useMemo(() => reachQuery.data ?? {}, [reachQuery.data]);
+  const labs = useMemo(() => labsQuery.data?.labs ?? [], [labsQuery.data]);
   const activeSessions = activeSessionsQuery.data ?? [];
-  const recordedSessions = sessionsQuery.data ?? [];
+  const requests = requestsQuery.data ?? [];
+  const pendingRequests = requests.filter((r) => r.status === "pending");
   const tickets = ticketsQuery.data ?? [];
   const openTickets = tickets.filter((t) => t.status !== "closed");
-  const pendingRequests = requests.filter((r) => r.status === "pending");
+  const auditEvents = auditEventsQuery.data ?? [];
+  const canReadAudits = hasAnyPermission(["audits:read"], principal);
+  const canExportAudits = hasAnyPermission(["audits:export"], principal);
+  const canRequestJit = hasAnyPermission(["jit:request"], principal);
+  const auditChainValid =
+    canReadAudits && !auditVerifyQuery.isError && auditVerifyQuery.data?.valid === true;
+  const auditStatusLabel = !canReadAudits
+    ? "Auditor Role"
+    : auditVerifyQuery.isLoading
+      ? "Checking..."
+      : auditChainValid
+        ? "Verified"
+        : "Check Needed";
   const standingPaths = topologyQuery.data?.summary?.standing_edges ?? 0;
-  const auditChainValid = auditVerifyQuery.data?.valid !== false;
-  const alerts = alertsQuery.data ?? [];
 
-  const operatorSites = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const a of assets) {
-      map.set(friendlySiteName(a.zone), a.zone);
-    }
-    return ["all", ...Array.from(map.keys())];
-  }, [assets]);
-
-  const filteredAssets = useMemo(() => {
-    if (siteFilter === "all") return assets;
-    return assets.filter((a) => friendlySiteName(a.zone) === siteFilter);
-  }, [assets, siteFilter]);
-
-  const resolvedDispatchAsset = useMemo(
-    () => assets.find((a) => a.id === dispatchAssetId) ?? assets[0] ?? null,
-    [assets, dispatchAssetId]
+  const activeSector = detectActiveClientSector(labs);
+  const labConnectivity = useMemo(
+    () => summarizeActiveLabConnectivity(labs, assets, reachMap),
+    [labs, assets, reachMap]
   );
 
-  async function handleQuickDecision(requestId: string, decision: "approve" | "deny") {
+  const mintedApprovedRequests = useMemo(() => {
+    const byId = new Map<string, JITRequestOut>();
+    if (justMintedPass?.issued_share_id) {
+      byId.set(justMintedPass.id, justMintedPass);
+    }
+    for (const r of requests) {
+      if (r.status === "approved" && r.issued_share_id && !byId.has(r.id)) {
+        byId.set(r.id, r);
+      }
+    }
+    return Array.from(byId.values()).slice(0, 3);
+  }, [justMintedPass, requests]);
+
+  const ticketByRef = useMemo(() => {
+    const map = new Map<string, (typeof tickets)[number]>();
+    for (const tk of tickets) map.set(tk.ticket_ref, tk);
+    return map;
+  }, [tickets]);
+
+  const assetNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of assets) map.set(a.id, a.name);
+    return map;
+  }, [assets]);
+
+  const handleDecision = async (requestId: string, decision: "approve" | "deny") => {
     setActionNotice(null);
     setActionError(null);
     try {
@@ -134,202 +164,111 @@ export function RoleHomeDashboard() {
         approver: principal?.username || "approver",
         decision,
       });
+      if (decision === "approve" && updated.issued_share_id) {
+        setJustMintedPass(updated);
+      }
       setActionNotice(
         decision === "approve"
-          ? `Approved access for ${updated.requester} on ${updated.asset_id} (${updated.status}).`
+          ? updated.issued_share_id
+            ? `Approved 4-eyes request and auto-minted Vendor Pass /share/${updated.issued_share_id} (PIN: ${updated.issued_verification_code ?? "see below"}).`
+            : updated.status === "pending"
+              ? `Recorded approval ${updated.approvers.length}/${updated.approvals_required} from ${principal?.username || "approver"} — one more approver sign-off needed to mint the pass.`
+              : `Approved access for ${updated.requester} on ${assetNameMap.get(updated.asset_id) ?? updated.asset_id}.`
           : `Declined access request ${updated.id}.`
       );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unable to update request.");
+      setActionError(err instanceof Error ? err.message : "Unable to update approval request.");
     }
-  }
-
-  async function handleUnifiedDispatch(e: React.FormEvent) {
-    e.preventDefault();
-    setActionNotice(null);
-    setActionError(null);
-    setCopiedDispatch(false);
-    const target = resolvedDispatchAsset;
-    if (!target) {
-      setActionError("Select a protected machine first.");
-      return;
-    }
-    if (!dispatchVendorEmail.trim()) {
-      setActionError("Enter the contractor email address.");
-      return;
-    }
-    const mins = Math.max(15, Math.min(240, Number(dispatchMinutes) || 45));
-    const title = dispatchSummary.trim() || `Supervised ${mins}m work on ${target.name}`;
-    try {
-      const createdTicket = await createTicket.mutateAsync({
-        title,
-        requester: principal?.username || "dispatcher",
-        asset_id: target.id,
-        zone: target.zone,
-        reason: title,
-        priority: "high",
-      });
-      const share = await createShare.mutateAsync({
-        session_id: target.id,
-        host_username: principal?.username || "dispatcher",
-        vendor_email: dispatchVendorEmail.trim(),
-        ttl_seconds: mins * 60,
-      });
-      setIssuedDispatchShare(share);
-      setDispatchVendorEmail("");
-      setDispatchSummary("");
-      setActionNotice(
-        `Work Order ${createdTicket.ticket_ref} logged & single-use vendor pass issued for ${target.name}.`
-      );
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Failed to dispatch vendor pass.");
-    }
-  }
-
-  function handleDownloadBoardBrief() {
-    const summary = {
-      generated_at: new Date().toISOString(),
-      zero_standing_access: standingPaths === 0,
-      standing_paths: standingPaths,
-      protected_systems: assets.length,
-      active_vendor_windows: activeSessions.length,
-      recorded_sessions_total: recordedSessions.length,
-      audit_chain_verified: auditChainValid,
-      open_work_orders: openTickets.length,
-    };
-    const blob = new Blob([JSON.stringify(summary, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `airlock-executive-brief-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const copyDispatchInvite = () => {
-    if (!issuedDispatchShare) return;
-    const shareUrl = `${window.location.origin}/share/${issuedDispatchShare.share_id}`;
-    void navigator.clipboard?.writeText(
-      `Eigenia Airlock Vendor Pass\nURL: ${shareUrl}\n6-Digit Code: ${issuedDispatchShare.verification_code}`
-    );
-    setCopiedDispatch(true);
   };
 
-  const isGlassRoomHome = activePersona.id === "facility_manager";
-  const nextPendingRequest = pendingRequests[0] ?? null;
+  const handleCopyMintedInvite = (req: JITRequestOut) => {
+    if (!req.issued_share_id) return;
+    const url = `${window.location.origin}/share/${req.issued_share_id}`;
+    const assetLabel = assetNameMap.get(req.asset_id) ?? req.asset_id;
+    void navigator.clipboard?.writeText(
+      `Eigenia Airlock 4-Eyes Approved Vendor Pass\nWork Ticket: ${req.ticket_ref || "N/A"}\nEquipment: ${assetLabel}\nPortal Link: ${url}\n6-Digit Verification PIN: ${req.issued_verification_code || ""}`
+    );
+    setCopiedShareId(req.issued_share_id);
+  };
+
+  const handleSwitchDemoApprover = async () => {
+    setSwitchingApprover(true);
+    setActionError(null);
+    try {
+      await signIn("elena", "OTLead!2026");
+      await queryClient.invalidateQueries();
+      setActionNotice("Switched to Elena (Facility Manager · 2nd Approver) for 4-eyes sign-off.");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Unable to switch demo approver.");
+    } finally {
+      setSwitchingApprover(false);
+    }
+  };
+
+  const handleExportEvidence = async () => {
+    setExportBusy(true);
+    setActionError(null);
+    try {
+      const bundle = await exportComplianceBundle(framework);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `airlock-${framework.toLowerCase()}-evidence-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setActionNotice(`Exported ${framework} signed audit evidence package.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Unable to export compliance bundle.");
+    } finally {
+      setExportBusy(false);
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      {isGlassRoomHome ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-muted">
-            <span className="font-mono uppercase tracking-[0.14em] text-secondary">
-              Facility Glass Room
+    <div className="space-y-5">
+      {/* Calm Action Header Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-5 py-3.5 shadow-card">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-primary">
+              {metaQuery.data?.organization || "Facility OT Access Control"}
             </span>
-            {previewPersona && <Badge variant="warning">Previewing Role</Badge>}
+            <Badge variant={standingPaths === 0 ? "success" : "warning"}>
+              {standingPaths === 0 ? "0 Standing Access Paths" : `${standingPaths} Standing Paths`}
+            </Badge>
+            <Badge variant="info">{activeSector.title}</Badge>
           </div>
-
-          {isDemoMode && (
-            <div className="flex items-center gap-1.5">
-              <Select
-                value={activePersona.id}
-                onValueChange={(value) => setPreviewPersona(value as PersonaId)}
-              >
-                <SelectTrigger
-                  aria-label="Switch Role"
-                  className="h-8 w-auto min-w-[168px] cursor-pointer rounded-full border-white/[0.08] bg-white/[0.03] px-3 text-xs text-secondary hover:text-primary"
-                >
-                  <Users className="mr-1.5 size-3.5 text-dutchOrange" />
-                  <SelectValue placeholder="Switch Role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {PERSONA_WORKSPACES.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {previewPersona && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 cursor-pointer rounded-full px-2.5 text-xs text-muted hover:text-primary"
-                  onClick={() => setPreviewPersona(null)}
-                >
-                  Reset
-                </Button>
-              )}
-            </div>
-          )}
+          <p className="text-xs text-secondary">
+            Design access flows visually, tie vendor passes to Work Tickets, watch live actions, and
+            seal every session into an auditable compliance chain.
+          </p>
         </div>
-      ) : (
-        <div className="flex flex-col gap-3 border-b border-white/[0.06] pb-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="accent">{activePersona.badge}</Badge>
-              {previewPersona && <Badge variant="warning">Previewing Role</Badge>}
-              <span className="font-mono text-[11px] text-muted">
-                {principal?.username ?? "operator"}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1
-                style={HERO_SERIF}
-                className="text-2xl font-normal tracking-tight text-primary sm:text-[1.75rem]"
-              >
-                {activePersona.title}
-              </h1>
-              <p className="text-xs text-secondary">{activePersona.tagline}</p>
-            </div>
-          </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {isDemoMode && (
-              <div className="flex items-center gap-1.5">
-                <Select
-                  value={activePersona.id}
-                  onValueChange={(value) => setPreviewPersona(value as PersonaId)}
-                >
-                  <SelectTrigger
-                    aria-label="Switch Role"
-                    className="h-8 w-auto min-w-[168px] cursor-pointer rounded-full border-white/[0.08] bg-surface/85 px-3 text-xs text-primary"
-                  >
-                    <Users className="mr-1.5 size-3.5 text-dutchOrange" />
-                    <SelectValue placeholder="Switch Role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PERSONA_WORKSPACES.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {previewPersona && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 cursor-pointer rounded-full px-2.5 text-xs text-muted hover:text-primary"
-                    onClick={() => setPreviewPersona(null)}
-                  >
-                    Reset
-                  </Button>
-                )}
-              </div>
-            )}
-
-            <Button asChild size="sm" className="cursor-pointer rounded-full px-4">
-              <Link href={activePersona.quickActions[0]?.href ?? "/workspace"}>
-                {activePersona.quickActions[0]?.label ?? "Open Workspace"}
-                <ArrowRight className="ml-1.5 size-3.5" />
-              </Link>
-            </Button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+            <Link href="/workflows">
+              <SlidersHorizontal className="size-3.5 text-dutchOrange" data-icon="inline-start" />
+              Visual Flow Designer
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+            <Link href="/graph">
+              <Network className="size-3.5 text-emerald-500" data-icon="inline-start" />
+              Live Access Map
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 cursor-pointer text-xs"
+            onClick={() => startTour(activeSector.key)}
+          >
+            Start {activeSector.shortLabel} Tour
+          </Button>
         </div>
-      )}
+      </div>
 
       {actionNotice && (
         <Alert variant="info">
@@ -342,567 +281,467 @@ export function RoleHomeDashboard() {
         </Alert>
       )}
 
-      {/* 1. FACILITY MANAGER: True Two-Slab Obsidian Glass Room + Quiet Sign-Off Whisper */}
-      {isGlassRoomHome && (
-        <div className="space-y-5">
-          <div className="grid items-stretch gap-6 xl:grid-cols-12">
-            <div className="min-w-0 xl:col-span-7">
-              <FacilityGlassRoomCard
-                assets={assets}
-                activeSessionCount={activeSessions.length}
-                standingPaths={standingPaths}
-                facilityName={
-                  metaQuery.data?.organization || "Municipal Plant & Substation Perimeter"
-                }
+      {/* 1. Facility Posture Strip (4 Crisp KPI Cards) */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Link href="/workspace" className="group block">
+          <Card className="transition-colors group-hover:border-dutchOrange/50">
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span>
+                {labConnectivity.activeLabCount > 0
+                  ? "Active Lab Equipment"
+                  : "OT Equipment Online"}
+              </span>
+              <Server
+                className={`size-4 ${
+                  labConnectivity.activeLab.allHealthy
+                    ? "text-emerald-500"
+                    : "text-dutchOrange"
+                }`}
               />
             </div>
-            <div className="min-w-0 xl:col-span-5">
-              <AirlockLiveGlassCard
-                interactive
-                allowDemoLaunch={isDemoMode}
-                autoDemoOnEmpty={isDemoMode}
-                singleColumn
-                showDemoWalkthrough={false}
-              />
-            </div>
-          </div>
-
-          {nextPendingRequest && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-5 py-3.5 text-xs backdrop-blur-md">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-dutchOrange">
-                  <UserCheck className="size-3.5" />
-                  Awaiting Sign-Off
-                </span>
-                <span className="font-medium text-primary">
-                  {nextPendingRequest.requester} → {nextPendingRequest.asset_id}
-                </span>
-                <span className="truncate text-secondary">
-                  {nextPendingRequest.reason}
-                </span>
-                {nextPendingRequest.ticket_ref && (
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
-                    <Ticket className="size-3 text-dutchOrange" />
-                    {nextPendingRequest.ticket_ref}
+            {labConnectivity.activeLabCount > 0 && labConnectivity.activeLab.total > 0 ? (
+              <>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span
+                    className={`font-mono text-2xl font-bold ${
+                      labConnectivity.activeLab.allHealthy
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-primary"
+                    }`}
+                  >
+                    {labConnectivity.activeLab.online} / {labConnectivity.activeLab.total}
                   </span>
-                )}
-              </div>
+                  <Badge
+                    variant={
+                      labConnectivity.activeLab.allHealthy
+                        ? "success"
+                        : labConnectivity.activeLab.online > 0
+                          ? "warning"
+                          : "danger"
+                    }
+                  >
+                    Online
+                  </Badge>
+                </div>
+                <div className="mt-1 text-[11px] text-secondary">
+                  {labConnectivity.activeLab.allHealthy
+                    ? `All ${labConnectivity.activeLabCount} active labs healthy`
+                    : `${labConnectivity.activeLab.offline} offline${
+                        labConnectivity.activeLab.unknown > 0
+                          ? ` · ${labConnectivity.activeLab.unknown} unprobed`
+                          : ""
+                      }`}
+                  {labConnectivity.staticInventoryCount > 0
+                    ? ` · + ${labConnectivity.staticInventoryCount} static inventory`
+                    : ""}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="font-mono text-2xl font-bold text-primary">
+                    {labConnectivity.overall.online}
+                  </span>
+                  <span className="text-xs text-muted">
+                    / {labConnectivity.overall.total} reachable
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-secondary">
+                  {labConnectivity.overall.offline > 0 || labConnectivity.overall.unknown > 0
+                    ? `${labConnectivity.overall.offline} offline · ${labConnectivity.overall.unknown} unprobed`
+                    : labConnectivity.overall.online > 0
+                      ? "All probed equipment reachable"
+                      : "Waiting for live equipment probe"}
+                </div>
+              </>
+            )}
+          </Card>
+        </Link>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-8 cursor-pointer rounded-full px-3.5 text-xs"
-                  disabled={decideJit.isPending}
-                  onClick={() => void handleQuickDecision(nextPendingRequest.id, "approve")}
+        <Link href="/graph" className="group block">
+          <Card className="transition-colors group-hover:border-dutchOrange/50">
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span>Open Access Windows</span>
+              <Activity className="size-4 text-emerald-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-primary">
+                {activeSessions.length}
+              </span>
+              <Badge variant={activeSessions.length > 0 ? "success" : "default"}>
+                {activeSessions.length > 0 ? "OPEN NOW" : "All Closed"}
+              </Badge>
+            </div>
+            <div className="mt-1 text-[11px] text-secondary">
+              {activeSessions.some((s) => s.frozen)
+                ? "Includes paused (Soft-Frozen) window"
+                : "Every window auto-closes on timeout"}
+            </div>
+          </Card>
+        </Link>
+
+        <Link href="/approvals" className="group block">
+          <Card className="transition-colors group-hover:border-dutchOrange/50">
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span>Pending 4-Eyes Approvals</span>
+              <UserCheck className="size-4 text-amber-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-primary">
+                {pendingRequests.length}
+              </span>
+              <span className="text-xs text-muted">· {openTickets.length} open tickets</span>
+            </div>
+            <div className="mt-1 text-[11px] text-secondary">
+              {pendingRequests.length > 0
+                ? "Awaiting supervisor sign-off below"
+                : "Approval queue clear"}
+            </div>
+          </Card>
+        </Link>
+
+        <Link href="/audits" className="group block">
+          <Card className="transition-colors group-hover:border-dutchOrange/50">
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span>Audit Chain Integrity</span>
+              <ShieldCheck className="size-4 text-emerald-500" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-primary">
+                {auditStatusLabel}
+              </span>
+              {canReadAudits && (
+                <Badge
+                  variant={auditChainValid ? "success" : "warning"}
+                  className="whitespace-nowrap"
                 >
-                  <Check className="size-3.5" data-icon="inline-start" />
-                  Approve
-                </Button>
+                  {auditEvents.length} events
+                </Badge>
+              )}
+            </div>
+            <div className="mt-1 text-[11px] text-secondary">
+              Hash-chained &amp; exportable for auditors
+            </div>
+          </Card>
+        </Link>
+      </div>
+
+      {/* 2. Hero: Live Open Access Windows + Real-Time Vendor Activity & Ticket Match */}
+      <LiveOpenAccessMonitor
+        isDemoMode={isDemoMode}
+        defaultDemoPreset={
+          activeSector.key === "energy"
+            ? "substation_hmi"
+            : activeSector.key === "transit"
+              ? "metro_rail"
+              : "water_clearwell"
+        }
+      />
+
+      {/* 3. Pending 4-Eyes Approvals Matched to Work Tickets */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <UserCheck className="size-4 text-dutchOrange" />
+                Pending 4-Eyes Authorization Queue
+                <Badge variant={pendingRequests.length > 0 ? "warning" : "default"}>
+                  {pendingRequests.length} pending
+                </Badge>
+              </CardTitle>
+              <CardDescription>
+                Verify requester, target OT equipment, and matched Work Ticket before granting access.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              {canRequestJit && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 cursor-pointer rounded-full border-white/[0.12] px-3.5 text-xs"
-                  disabled={decideJit.isPending}
-                  onClick={() => void handleQuickDecision(nextPendingRequest.id, "deny")}
+                  className="h-8 cursor-pointer text-xs"
+                  onClick={() =>
+                    openGrantDrawer({
+                      mode: "approval",
+                      assetId: activeSector.primaryAssetId,
+                      vendorEmail: activeSector.defaultVendorEmail,
+                      reason: activeSector.defaultWorkSummary,
+                    })
+                  }
                 >
-                  <X className="size-3.5" data-icon="inline-start" />
-                  Decline
+                  <KeyRound className="size-3.5 text-dutchOrange" data-icon="inline-start" />
+                  New 4-Eyes Request
                 </Button>
-                {pendingRequests.length > 1 && (
-                  <Link
-                    href="/approvals"
-                    className="pl-1 font-mono text-[11px] text-muted transition-colors hover:text-primary"
-                  >
-                    +{pendingRequests.length - 1} more →
-                  </Link>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 2. CONTROLS ENGINEER: 1-Click Connect Grid ("My Machines") */}
-      {activePersona.id === "controls_engineer" && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {operatorSites.map((site) => (
-                <Button
-                  key={site}
-                  type="button"
-                  size="sm"
-                  variant={siteFilter === site ? "default" : "outline"}
-                  onClick={() => setSiteFilter(site)}
-                >
-                  {site === "all" ? "All Sites" : site}
-                </Button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 text-xs text-muted">
-              <span>{openTickets.length} Open Work Orders</span>
-              <span>·</span>
-              <Link href="/requests" className="font-medium text-link hover:underline">
-                Request Scheduled Window →
-              </Link>
+              )}
+              <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
+                <Link href="/approvals">All Approvals →</Link>
+              </Button>
             </div>
           </div>
+        </CardHeader>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredAssets.map((asset) => {
-              const primaryProto = asset.protocols[0] || "OT Console";
-              const isWebHmi = Boolean(asset.http_url);
-              return (
-                <Card key={asset.id} className="bg-surface/85 backdrop-blur-md">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <CardTitle className="flex items-center gap-2 text-sm">
-                          <Server className="size-4 text-dutchOrange" />
-                          {asset.name}
-                        </CardTitle>
-                        <CardDescription className="text-xs">
-                          {friendlySiteName(asset.zone)} · {primaryProto}
-                        </CardDescription>
+        <CardContent className="space-y-3">
+          {mintedApprovedRequests.length > 0 && (
+            <div className="space-y-2">
+              {mintedApprovedRequests.map((approvedReq) => {
+                const shareId = approvedReq.issued_share_id!;
+                const isCopied = copiedShareId === shareId;
+                return (
+                  <div
+                    key={approvedReq.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/45 bg-emerald-500/10 px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          4-Eyes Approved · Vendor Pass Ready
+                        </span>
+                        <span className="font-medium text-primary">
+                          {assetNameMap.get(approvedReq.asset_id) ?? approvedReq.asset_id}
+                        </span>
+                        {approvedReq.ticket_ref && (
+                          <Badge variant="info" className="font-mono">
+                            <Ticket className="mr-1 size-3" />
+                            {approvedReq.ticket_ref}
+                          </Badge>
+                        )}
                       </div>
-                      <Badge variant={asset.read_only ? "info" : "success"}>
-                        {asset.read_only ? "Read-Only" : "Ready"}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-secondary">
+                        {approvedReq.vendor_email && (
+                          <span>
+                            Contractor:{" "}
+                            <strong className="text-primary">{approvedReq.vendor_email}</strong>
+                          </span>
+                        )}
+                        {approvedReq.issued_verification_code && (
+                          <span className="inline-flex items-center gap-1">
+                            <span>6-Digit PIN:</span>
+                            <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs font-bold tracking-widest text-primary">
+                              {approvedReq.issued_verification_code}
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </CardHeader>
-                  <CardContent className="flex items-center justify-between gap-2 pt-0">
-                    {isWebHmi ? (
-                      <Button asChild size="sm">
-                        <a
-                          href={buildOtPortalProxyUrl(asset.id, "ui")}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 cursor-pointer text-xs"
+                        onClick={() => handleCopyMintedInvite(approvedReq)}
+                      >
+                        <Copy className="size-3.5" data-icon="inline-start" />
+                        {isCopied ? "Invite Copied" : "Copy Invite"}
+                      </Button>
+                      <Button asChild size="sm" className="h-8 text-xs">
+                        <a href={`/share/${shareId}`} target="_blank" rel="noreferrer">
                           <ExternalLink className="size-3.5" data-icon="inline-start" />
-                          Open HMI
+                          Open Vendor Portal: /share/{shareId}
                         </a>
                       </Button>
-                    ) : (
-                      <Button asChild size="sm">
-                        <Link href={`/workspace?asset=${encodeURIComponent(asset.id)}`}>
-                          <Terminal className="size-3.5" data-icon="inline-start" />
-                          Connect
-                        </Link>
-                      </Button>
-                    )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-                    <Button asChild size="sm" variant="ghost">
-                      <Link href={`/workspace?asset=${encodeURIComponent(asset.id)}`} className="text-xs text-muted">
-                        Options
-                      </Link>
-                    </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
-      )}
+          {pendingRequests.length === 0 ? (
+            <div className="rounded-lg border border-hairline bg-subtle/50 px-4 py-3 text-xs text-muted">
+              No pending 4-eyes approval requests right now. Submit one via{" "}
+              <button
+                type="button"
+                onClick={() =>
+                  openGrantDrawer({
+                    mode: "approval",
+                    assetId: activeSector.primaryAssetId,
+                    vendorEmail: activeSector.defaultVendorEmail,
+                    reason: activeSector.defaultWorkSummary,
+                  })
+                }
+                className="cursor-pointer font-semibold text-dutchOrange hover:underline"
+              >
+                Grant Vendor Access → Require 4-Eyes Approval
+              </button>{" "}
+              to demonstrate dual-person sign-off.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {pendingRequests.slice(0, 5).map((req) => {
+                const guard = canCurrentUserDecideRequest(req, principal?.username);
+                const linkedTicket = req.ticket_ref ? ticketByRef.get(req.ticket_ref) : null;
+                return (
+                  <div
+                    key={req.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-subtle/40 px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-primary">
+                          {req.requester} → {assetNameMap.get(req.asset_id) ?? req.asset_id}
+                        </span>
+                        <Badge variant="default">{friendlySiteName(req.zone)}</Badge>
+                        <Badge variant="warning" className="font-mono">
+                          {req.approvers.length}/{req.approvals_required} signed
+                        </Badge>
+                        {req.ticket_ref ? (
+                          <Badge variant="info" className="font-mono">
+                            <Ticket className="mr-1 size-3" />
+                            {req.ticket_ref}
+                            {linkedTicket ? ` · ${linkedTicket.status}` : ""}
+                          </Badge>
+                        ) : (
+                          <Badge variant="warning">No Work Ticket Linked</Badge>
+                        )}
+                      </div>
+                      <p className="text-secondary">{req.reason}</p>
+                      {!guard.allowed && guard.reason && (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                          {guard.reason}
+                        </p>
+                      )}
+                    </div>
 
-      {/* 3. TICKET DESK / DISPATCHER: One Unified Dispatch & Vendor Pass Sheet */}
-      {activePersona.id === "dispatcher" && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-7 bg-surface/85 backdrop-blur-md">
-            <CardHeader>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {!guard.allowed && isDemoMode && principal?.username !== "elena" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={switchingApprover}
+                          className="h-8 cursor-pointer text-xs"
+                          onClick={() => void handleSwitchDemoApprover()}
+                        >
+                          Switch to Elena (2nd Approver)
+                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 cursor-pointer text-xs"
+                            disabled={!guard.allowed || decideJit.isPending}
+                            onClick={() => void handleDecision(req.id, "approve")}
+                          >
+                            <Check className="size-3.5" data-icon="inline-start" />
+                            Approve
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 cursor-pointer text-xs"
+                            disabled={!guard.allowed || decideJit.isPending}
+                            onClick={() => void handleDecision(req.id, "deny")}
+                          >
+                            <X className="size-3.5" data-icon="inline-start" />
+                            Decline
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 4. Active Client Labs & Live Connection Readiness Matrix */}
+      <LabConnectionMatrix />
+
+      {/* 5. Recent Auditable Proof & Instant Compliance Export */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Ticket className="size-4 text-dutchOrange" />
-                One-Step Vendor Dispatch
+                <FileCheck2 className="size-4 text-dutchOrange" />
+                Recent Auditable Proof
+                <Badge
+                  variant={!canReadAudits ? "default" : auditChainValid ? "success" : "warning"}
+                  className="whitespace-nowrap"
+                >
+                  <CheckCircle2 className="mr-1 size-3" />
+                  {!canReadAudits
+                    ? "Auditor Access Required"
+                    : auditChainValid
+                      ? "Hash Chain Verified"
+                      : "Verification Pending"}
+                </Badge>
               </CardTitle>
               <CardDescription>
-                Log the work order and mint a time-boxed single-use vendor link + PIN in one move.
+                Every ticket, approval, vendor pass, command, and pause is sealed automatically.
               </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={(e) => void handleUnifiedDispatch(e)} className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field>
-                    <FieldLabel>Target System</FieldLabel>
-                    <Select
-                      value={resolvedDispatchAsset?.id ?? ""}
-                      onValueChange={setDispatchAssetId}
-                    >
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue placeholder="Choose machine..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {assets.map((a) => (
-                          <SelectItem key={a.id} value={a.id}>
-                            {a.name} ({friendlySiteName(a.zone)})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
+            </div>
 
-                  <Field>
-                    <FieldLabel>Window Duration</FieldLabel>
-                    <Select value={dispatchMinutes} onValueChange={setDispatchMinutes}>
-                      <SelectTrigger className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="30">30 minutes</SelectItem>
-                        <SelectItem value="45">45 minutes</SelectItem>
-                        <SelectItem value="60">60 minutes</SelectItem>
-                        <SelectItem value="120">2 hours</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-
-                <Field>
-                  <FieldLabel>Vendor Contact Email</FieldLabel>
-                  <Input
-                    type="email"
-                    value={dispatchVendorEmail}
-                    onChange={(e) => setDispatchVendorEmail(e.target.value)}
-                    placeholder="field.engineer@siemens.example"
-                    required
-                  />
-                </Field>
-
-                <Field>
-                  <FieldLabel>Work Order Summary</FieldLabel>
-                  <Input
-                    value={dispatchSummary}
-                    onChange={(e) => setDispatchSummary(e.target.value)}
-                    placeholder="Inspect Substation Feeder 2 protection settings"
-                  />
-                </Field>
-
+            {canExportAudits && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  value={framework}
+                  onValueChange={(v) => setFramework(v as ComplianceFramework)}
+                >
+                  <SelectTrigger className="h-8 w-[210px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FRAMEWORKS.map((fw) => (
+                      <SelectItem key={fw.id} value={fw.id}>
+                        {fw.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button
-                  type="submit"
-                  disabled={createTicket.isPending || createShare.isPending || !resolvedDispatchAsset}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={exportBusy}
+                  className="h-8 cursor-pointer text-xs"
+                  onClick={() => void handleExportEvidence()}
                 >
-                  Dispatch &amp; Issue Vendor Pass
-                  <ArrowRight className="ml-1.5 size-3.5" />
+                  <Download className="size-3.5 text-dutchOrange" data-icon="inline-start" />
+                  {exportBusy ? "Exporting..." : "Export Evidence"}
                 </Button>
-              </form>
-
-              {issuedDispatchShare && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3 text-xs">
-                  <div>
-                    <Link
-                      href={`/share/${issuedDispatchShare.share_id}`}
-                      className="font-mono font-semibold text-dutchOrange underline"
-                    >
-                      /share/{issuedDispatchShare.share_id}
-                    </Link>
-                    <p className="text-muted">
-                      PIN: <span className="font-mono font-semibold text-primary">{issuedDispatchShare.verification_code}</span> ·{" "}
-                      {issuedDispatchShare.vendor_email}
-                    </p>
-                  </div>
-                  <Button type="button" size="sm" variant="outline" onClick={copyDispatchInvite}>
-                    <Copy className="size-3.5" data-icon="inline-start" />
-                    {copiedDispatch ? "Copied" : "Copy Invite"}
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-5 bg-surface/85 backdrop-blur-md">
-            <CardHeader>
-              <CardTitle className="text-sm">Open Work Orders ({openTickets.length})</CardTitle>
-              <CardDescription>Active plant maintenance dispatches.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {openTickets.slice(0, 5).map((t) => (
-                <div
-                  key={t.ticket_ref}
-                  className="flex items-center justify-between gap-2 rounded-md border border-hairline bg-subtle px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-primary">{t.title}</div>
-                    <div className="font-mono text-[11px] text-muted">{t.ticket_ref}</div>
-                  </div>
-                  <Badge variant="info">{t.priority}</Badge>
-                </div>
-              ))}
-              <Button asChild size="sm" variant="outline" className="mt-2 w-full">
-                <Link href="/tickets">Open Full Ticket Desk →</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* 4. IT SECURITY MANAGER: Zero-Trust Posture + Live Glass + Spatial Graph */}
-      {activePersona.id === "security_manager" && (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card className="bg-surface/85 backdrop-blur-md">
-              <CardHeader className="pb-2">
-                <CardDescription>Standing OT Passwords</CardDescription>
-                <CardTitle className="flex items-center gap-2 text-2xl">
-                  {standingPaths}
-                  <Badge variant={standingPaths === 0 ? "success" : "warning"}>
-                    {standingPaths === 0 ? "Zero Standing" : "Review"}
-                  </Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Link href="/graph" className="text-xs text-link hover:underline">
-                  Inspect Access Map →
-                </Link>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-surface/85 backdrop-blur-md">
-              <CardHeader className="pb-2">
-                <CardDescription>Protected Critical Assets</CardDescription>
-                <CardTitle className="text-2xl">{assets.length}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Link href="/admin/labs" className="text-xs text-link hover:underline">
-                  Configure Virtual OT Labs →
-                </Link>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-surface/85 backdrop-blur-md">
-              <CardHeader className="pb-2">
-                <CardDescription>Cryptographic Audit Chain</CardDescription>
-                <CardTitle className="flex items-center gap-2 text-2xl">
-                  <ShieldCheck className="size-5 text-emerald-400" />
-                  {auditChainValid ? "Verified" : "Check"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Link href="/audits" className="text-xs text-link hover:underline">
-                  Verify Merkle Chain →
-                </Link>
-              </CardContent>
-            </Card>
+                <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
+                  <Link href="/audits">Full Audit Trail →</Link>
+                </Button>
+              </div>
+            )}
           </div>
+        </CardHeader>
 
-          <AirlockLiveGlassCard
-            interactive
-            compact
-            allowDemoLaunch={isDemoMode}
-            showDemoWalkthrough={isDemoMode}
-          />
-
-          <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <Link href="/graph">
-                <Network className="size-3.5" data-icon="inline-start" />
-                Access Map &amp; AI Onboarding
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/labs">
-                <FlaskConical className="size-3.5" data-icon="inline-start" />
-                Virtual OT Labs
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/workflows">Workflow Studio</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/settings">System Settings</Link>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* 5. GENERAL MANAGER: 10-Second Boardroom Briefing */}
-      {activePersona.id === "executive" && (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Card className="bg-surface/85 backdrop-blur-md">
-              <CardHeader className="pb-2">
-                <CardDescription>Active External Vendors</CardDescription>
-                <CardTitle className="text-3xl">{activeSessions.length}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted">
-                Every session recorded and bounded by automatic expiration.
-              </CardContent>
-            </Card>
-
-            <Card className="bg-surface/85 backdrop-blur-md">
-              <CardHeader className="pb-2">
-                <CardDescription>Protected Critical Assets</CardDescription>
-                <CardTitle className="text-3xl">{assets.length}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted">
-                {standingPaths === 0
-                  ? "Zero standing access paths open."
-                  : `${standingPaths} paths flagged for review.`}
-              </CardContent>
-            </Card>
-
-            <Card className="bg-surface/85 backdrop-blur-md">
-              <CardHeader className="pb-2">
-                <CardDescription>Audit &amp; Insurance Readiness</CardDescription>
-                <CardTitle className="flex items-center gap-2 text-2xl">
-                  <CheckCircle2 className="size-5 text-emerald-400" />
-                  {auditChainValid ? "100% Verified" : "Attention"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Button type="button" size="sm" variant="outline" onClick={handleDownloadBoardBrief}>
-                  <Download className="size-3.5" data-icon="inline-start" />
-                  Export Board Briefing
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-
-          <AirlockLiveGlassCard interactive={false} allowDemoLaunch={false} />
-        </div>
-      )}
-
-      {/* 6. AUDITOR: The Evidence Binder */}
-      {activePersona.id === "auditor" && (
-        <div className="space-y-5">
-          <EigeniaCard variant="elevated" hoverEffect={false} innerClassName="space-y-4 p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3
-                  style={HERO_SERIF}
-                  className="flex items-center gap-2 text-lg font-normal text-primary"
-                >
-                  <FileCheck2 className="size-4 text-dutchOrange" />
-                  Compliance Evidence Binder
-                </h3>
-                <p className="text-xs text-secondary">
-                  Unbroken chain from Work Order → Dual Sign-Off → Recorded Session → Exit Rotation.
-                </p>
-              </div>
-              <Badge variant={auditChainValid ? "success" : "danger"}>
-                Hash Chain: {auditChainValid ? "Verified Intact" : "Alert"}
-              </Badge>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-hairline/80 bg-black/25 p-3">
-                  <span className="text-muted">Recorded Sessions</span>
-                  <div className="mt-1 text-xl font-semibold text-primary">
-                    {recordedSessions.length}
+        <CardContent>
+          <div className="space-y-1.5">
+            {auditEvents.slice(0, 5).map((ev) => (
+              <div
+                key={ev.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-subtle/40 px-3.5 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <span className="font-medium text-primary">{formatAuditEventHuman(ev.action).label}</span>
+                  <div className="font-mono text-[10px] text-muted">
+                    {ev.actor} · {ev.target} · {formatHumanTimestamp(ev.occurred_at)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-hairline/80 bg-black/25 p-3">
-                  <span className="text-muted">Access Decisions Logged</span>
-                  <div className="mt-1 text-xl font-semibold text-primary">{requests.length}</div>
-                </div>
-                <div className="rounded-xl border border-hairline/80 bg-black/25 p-3">
-                  <span className="text-muted">Verified Work Orders</span>
-                  <div className="mt-1 text-xl font-semibold text-primary">{tickets.length}</div>
-                </div>
+                <Badge variant="default" className="font-mono text-[10px]">
+                  {ev.event_hash.slice(0, 10)}…
+                </Badge>
               </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button asChild size="sm" className="rounded-full">
-                  <Link href="/audits">Open Immutable Audit Trail →</Link>
-                </Button>
-                <Button asChild size="sm" variant="outline" className="rounded-full">
-                  <Link href="/sessions">Inspect Session Replays →</Link>
-                </Button>
+            ))}
+            {auditEvents.length === 0 && (
+              <div className="rounded-lg border border-hairline bg-subtle/40 p-3 text-xs text-muted">
+                Audit log ready — new vendor access events appear here immediately.
               </div>
-            </div>
-          </EigeniaCard>
-        </div>
-      )}
-
-      {/* 7. TECHNICAL SUPPORT: Live Diagnostics Desk */}
-      {activePersona.id === "tech_support" && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Card className="bg-surface/85 backdrop-blur-md">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <Activity className="size-4 text-dutchOrange" />
-                Recent Session Alerts &amp; Freezes ({alerts.length})
-              </CardTitle>
-              <CardDescription>Immediate visibility into paused or blocked sessions.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {alerts.length === 0 ? (
-                <p className="text-muted">No recent command blocks or freezes reported.</p>
-              ) : (
-                alerts.slice(0, 5).map((al, i) => (
-                  <div
-                    key={String(al.id ?? i)}
-                    className="flex items-center justify-between gap-2 rounded-md border border-hairline bg-subtle px-3 py-2"
-                  >
-                    <span className="text-primary">{String(al.reason ?? al.phase ?? "Alert")}</span>
-                    <Badge variant="warning">{String(al.phase ?? "Notice")}</Badge>
-                  </div>
-                ))
-              )}
-              <Button asChild size="sm" variant="outline" className="mt-2">
-                <Link href="/gateways">Run Gateway Diagnostics →</Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-surface/85 backdrop-blur-md">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <ClipboardCheck className="size-4 text-dutchOrange" />
-                Active Support Queue ({openTickets.length})
-              </CardTitle>
-              <CardDescription>Open field and connectivity work orders.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {openTickets.slice(0, 5).map((t) => (
-                <div
-                  key={t.ticket_ref}
-                  className="flex items-center justify-between gap-2 rounded-md border border-hairline bg-subtle px-3 py-2"
-                >
-                  <span className="truncate text-primary">{t.title}</span>
-                  <span className="font-mono text-muted">{t.ticket_ref}</span>
-                </div>
-              ))}
-              <Button asChild size="sm" variant="outline" className="mt-2">
-                <Link href="/fleet">Inspect Edge &amp; Fleet Health →</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* 8. VENDOR PREVIEW: Isolated Single-Target Experience */}
-      {activePersona.id === "vendor_preview" && (
-        <Card className="border-emerald-500/35 bg-emerald-500/5 backdrop-blur-md">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Lock className="size-4 text-emerald-400" />
-              What Your Invited Vendor Actually Sees
-            </CardTitle>
-            <CardDescription>
-              Zero navigation menus. One assigned machine. Ticking timer. Instant kill or soft-freeze.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <div className="rounded-xl border border-hairline bg-surface p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-primary">
-                  Water Plant Clearwell · Siemens Maintenance Window
-                </span>
-                <Badge variant="success">18:42 Remaining</Badge>
-              </div>
-              <p className="text-secondary">
-                Contractors enter their 6-digit verification PIN on an isolated Airlock URL and
-                cannot see your asset inventory, directories, tickets, or audit logs.
-              </p>
-            </div>
-            <Button asChild size="sm">
-              <Link href="/workspace">
-                Create a Single-Use Vendor Invite
-                <ArrowRight className="ml-1.5 size-3.5" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+            )}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

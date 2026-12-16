@@ -221,6 +221,8 @@ async def list_active_sessions(state: StateDep) -> list[dict[str, object]]:
     results: list[dict[str, object]] = []
     for sid in session_ids:
         guard = state.active_session_guards.get(sid)
+        if guard is not None and guard.phase == "EMERGENCY_STOP":
+            continue
         koko = state.koko_active_sessions.get(sid, {})
         results.append(_serialize_live_glass_session(sid, guard, koko, state))
     return results
@@ -463,6 +465,8 @@ async def emergency_stop_session(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     state.koko_kill_queue.add(session_id)
+    state.active_session_guards.pop(session_id, None)
+    state.koko_active_sessions.pop(session_id, None)
     if session_id.startswith("vendor-"):
         try:
             await state.single_use.revoke_guest_share_async(session_id.removeprefix("vendor-"))

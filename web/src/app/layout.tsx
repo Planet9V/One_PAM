@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { AuthProvider } from "@/context/AuthContext";
+import { DemoOpsProvider } from "@/context/DemoOpsContext";
 import { QueryProvider } from "@/context/QueryProvider";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { WorkstationCanvasProvider } from "@/context/WorkstationCanvasContext";
 import "./globals.css";
 
 const sansFont = localFont({
@@ -46,9 +48,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="bg-canvas text-primary font-sans antialiased selection:bg-dutchOrange selection:text-white">
         <QueryProvider>
           <ThemeProvider>
-            <LanguageProvider>
-              <AuthProvider>{children}</AuthProvider>
-            </LanguageProvider>
+            <WorkstationCanvasProvider>
+              <LanguageProvider>
+                <AuthProvider>
+                  <DemoOpsProvider>{children}</DemoOpsProvider>
+                </AuthProvider>
+              </LanguageProvider>
+            </WorkstationCanvasProvider>
           </ThemeProvider>
         </QueryProvider>
       </body>

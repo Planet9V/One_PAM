@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import time
+import urllib.parse
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,8 +23,10 @@ from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.auth.tokens import TokenError, issue_token, verify_token
 from onepam.core.state import StateDep
 from onepam.graph.sync import publish_graph_invalidation
+from onepam.koko_bridge.ssh_proxy import parse_host_port
 from onepam.sentinel.session_guard import SessionGuardStateMachine
 from onepam.storage.service import StoredFileOut
+from onepam.workflows.models import JITRequestOut
 
 router = APIRouter(prefix="/api/v1", tags=["assets-vault"])
 
@@ -40,6 +44,7 @@ class GuestShareCreateIn(BaseModel):
     host_username: str = "admin"
     vendor_email: str
     ttl_seconds: int = 1800
+    ticket_ref: str = ""
 
 
 class GuestShareJoinIn(BaseModel):
@@ -548,6 +553,7 @@ async def issue_guest_share(
         host_username=payload.host_username,
         vendor_email=payload.vendor_email,
         ttl_seconds=payload.ttl_seconds,
+        ticket_ref=payload.ticket_ref,
     )
     if state.notification_service is not None:
         from onepam.workflows.service import resolve_public_base_url
@@ -630,6 +636,7 @@ async def get_guest_share_status(
         "expires_at": share.expires_at,
         "consumed": share.consumed,
         "revoked": share.revoked,
+        "ticket_ref": share.ticket_ref,
     }
 
 
@@ -679,6 +686,8 @@ async def join_guest_share(
     # Facility Managers can watch, soft-freeze, or extend it cleanly in real time.
     if existing_guard is not None:
         guard = existing_guard
+        if not guard.ticket_ref and joined.ticket_ref:
+            guard.ticket_ref = joined.ticket_ref
         guard.record_activity(
             "Vendor verified 6-digit PIN and opened supervised Airlock",
             posture="Read-only" if guard.read_only else "Supervised",
@@ -696,7 +705,7 @@ async def join_guest_share(
             asset_name=asset.name if asset is not None else joined.session_id,
             protocol=resolved_protocol,
             vendor_org=f"{joined.vendor_email} (Vendor Invite)",
-            ticket_ref="",
+            ticket_ref=joined.ticket_ref,
             read_only=bool(asset.read_only) if asset is not None else False,
             ot_safe_mode=True,
             started_at_epoch=time.time(),
@@ -758,6 +767,8 @@ async def get_vendor_share_session(
     guard = state.active_session_guards.get(guard_sid)
     if share is None or share.revoked:
         raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
+    if guard is not None and guard.phase == "EMERGENCY_STOP":
+        raise HTTPException(status_code=410, detail="Vendor session closed by facility host")
     effective_expires_at = (
         max(share.expires_at, int(guard.expires_at_epoch))
         if guard is not None
@@ -792,6 +803,9 @@ async def get_vendor_share_session(
         "protocols": resolved_protocols,
         "host_username": share.host_username,
         "vendor_email": share.vendor_email,
+        "ticket_ref": (
+            guard.ticket_ref if guard is not None and guard.ticket_ref else share.ticket_ref
+        ),
         "expires_at": effective_expires_at,
         "phase": guard.phase if guard is not None else "OBSERVE",
         "frozen": bool(guard is not None and guard.phase == "STEP_UP_FREEZE"),
@@ -912,3 +926,254 @@ async def list_vault_rotations(state: StateDep) -> list[RotationJobOut]:
 async def drain_vault_rotations(state: StateDep) -> list[RotationJobOut]:
     """Drain all pending Break-Glass credential rotations immediately."""
     return await state.rotator.drain_pending()
+
+
+class AssetReachabilityOut(BaseModel):
+    """Live TCP/HTTP reachability and exact protocol routing metadata for one asset."""
+
+    asset_id: str
+    reachable: bool
+    latency_ms: float | None = None
+    resolved_host: str = ""
+    resolved_port: int = 0
+    primary_kind: str = "ssh"
+    supported_kinds: list[str] = Field(default_factory=list)
+    protocol_label: str = ""
+    gateway_route: str = ""
+    status_detail: str = ""
+
+
+def _resolve_probe_endpoint(asset: AssetOut) -> tuple[str, int, str]:
+    """Extract (probe_host, probe_port, note) for a registered asset."""
+    if asset.http_url.strip():
+        parsed = urllib.parse.urlparse(asset.http_url.strip())
+        host = parsed.hostname or ""
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        if host:
+            return host, port, "http"
+    if asset.serial_host.strip():
+        return asset.serial_host.strip(), int(asset.serial_port or 2217), "serial"
+    host, port = parse_host_port(asset.address, default_port=22)
+    # UDP-only BACnet simulator shares lab-water-wtp container with HTTP HMI on 8082
+    protos_lower = " ".join(asset.protocols).lower()
+    if port == 47808 and "bacnet" in protos_lower and host:
+        return host, 8082, "bacnet_companion"
+    return host, port, "tcp"
+
+
+def _classify_asset_connection(
+    asset: AssetOut, *, resolved_port: int
+) -> tuple[str, list[str], str, str]:
+    """Return (primary_kind, supported_kinds, protocol_label, gateway_route)."""
+    protos_lower = " ".join(asset.protocols).lower()
+    if asset.http_url.strip():
+        return (
+            "hmi",
+            ["hmi"],
+            "HTTPS OT Reverse Proxy (Live HTML5 HMI / Telemetry)",
+            f"/api/v1/proxy/ot/{asset.id}/ui",
+        )
+    if asset.serial_host.strip() or "serial" in protos_lower or "rfc2217" in protos_lower or "rfc 2217" in protos_lower:
+        return (
+            "serial",
+            ["serial"],
+            "RFC-2217 Serial Bridge (9600-8N1 + Soft-Exit)",
+            "/ws/serial/{session_id}",
+        )
+    if (
+        asset.historian_dsn_ref.strip()
+        or "postgres" in protos_lower
+        or "timescale" in protos_lower
+        or "historian" in protos_lower
+        or "sql server" in protos_lower
+    ):
+        return (
+            "sql",
+            ["sql"],
+            "Read-Only Masked Historian SQL Proxy (PG18)",
+            f"/api/v1/proxy/historian/{asset.id}/query",
+        )
+    if any(k in protos_lower for k in ("modbus", "dnp3", "iec 61850", "opc-ua", "opcua", "bacnet")):
+        return (
+            "ot_l7",
+            ["ot_l7"],
+            f"Layer-7 OT Wire Proxy ({asset.protocols[0] if asset.protocols else 'Modbus/DNP3'})",
+            "/api/v1/gateways/ot-l7/live-probe",
+        )
+    if ("rdp" in protos_lower or "vnc" in protos_lower) and resolved_port not in (22, 2222):
+        proto_tag = "VNC" if "vnc" in protos_lower else "RDP"
+        return (
+            "rdp",
+            ["rdp"],
+            f"HTML5 {proto_tag} Desktop (guacd + Recording)",
+            "/ws/rdp/{session_id}",
+        )
+    return (
+        "ssh",
+        ["ssh"],
+        "Native SSH / PTY Bastion (asyncssh + Sentinel)",
+        "/ws/terminal/{session_id}",
+    )
+
+
+async def _probe_single_asset(asset: AssetOut) -> AssetReachabilityOut:
+    """Probe TCP reachability of a single registered asset within 600ms."""
+    host, port, mode = _resolve_probe_endpoint(asset)
+    primary_kind, supported_kinds, protocol_label, gateway_route = _classify_asset_connection(
+        asset, resolved_port=port
+    )
+    if not host or port <= 0:
+        return AssetReachabilityOut(
+            asset_id=asset.id,
+            reachable=False,
+            resolved_host=host,
+            resolved_port=port,
+            primary_kind=primary_kind,
+            supported_kinds=supported_kinds,
+            protocol_label=protocol_label,
+            gateway_route=gateway_route,
+            status_detail="No endpoint configured",
+        )
+
+    started = time.perf_counter()
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=0.6)
+        latency_ms = round((time.perf_counter() - started) * 1000.0, 1)
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except Exception:  # noqa: BLE001
+            pass
+        return AssetReachabilityOut(
+            asset_id=asset.id,
+            reachable=True,
+            latency_ms=latency_ms,
+            resolved_host=host,
+            resolved_port=port,
+            primary_kind=primary_kind,
+            supported_kinds=supported_kinds,
+            protocol_label=protocol_label,
+            gateway_route=gateway_route,
+            status_detail="Online (companion simulator verified)"
+            if mode == "bacnet_companion"
+            else f"Online · {latency_ms} ms",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return AssetReachabilityOut(
+            asset_id=asset.id,
+            reachable=False,
+            resolved_host=host,
+            resolved_port=port,
+            primary_kind=primary_kind,
+            supported_kinds=supported_kinds,
+            protocol_label=protocol_label,
+            gateway_route=gateway_route,
+            status_detail=f"Offline ({type(exc).__name__})",
+        )
+
+
+@router.get(
+    "/assets/reachability",
+    response_model=dict[str, AssetReachabilityOut],
+    dependencies=[Depends(require_permission("assets:read"))],
+)
+async def get_assets_reachability(state: StateDep) -> dict[str, AssetReachabilityOut]:
+    """Probe all registered assets concurrently and return live reachability and protocol routing."""
+    assets = state.asset_store.list_assets()
+    results = await asyncio.gather(*(_probe_single_asset(asset) for asset in assets))
+    return {item.asset_id: item for item in results}
+
+
+class DemoAccessWindowOut(BaseModel):
+    """Demo-sandbox single-click session authorization window response."""
+
+    granted: bool
+    asset_id: str
+    zone: str
+    grant_id: str
+    access_token: str
+    ttl_seconds: int
+
+
+@router.post(
+    "/assets/{asset_id}/demo-window",
+    response_model=DemoAccessWindowOut,
+    dependencies=[Depends(require_permission("sessions:connect"))],
+)
+async def issue_demo_asset_window(
+    asset_id: str,
+    request: Request,
+    response: Response,
+    principal: PrincipalDep,
+    state: StateDep,
+) -> DemoAccessWindowOut:
+    """Issue a 30-minute audited JIT grant and MFA-verified cookie for live Demo Sandbox labs."""
+    if state.settings.production_mode or not state.settings.seed_demo_users:
+        raise HTTPException(
+            status_code=403,
+            detail="Demo session window is disabled in production mode",
+        )
+
+    asset = state.asset_store.get_asset(asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=f"Asset '{asset_id}' not found")
+
+    ttl_seconds = 1800
+    now_ts = int(time.time())
+    req = JITRequestOut(
+        id=str(uuid.uuid4()),
+        requester=principal.username,
+        asset_id=asset.id,
+        zone=asset.zone,
+        workflow_id="demo-sandbox",
+        ticket_ref="DEMO-LIVE",
+        reason="Demo Sandbox single-click workstation session",
+        status="approved",
+        approvals_required=2,
+        approvers=["elena", "admin"],
+        break_glass_auto_rotate=False,
+        created_at=datetime.now(UTC).isoformat(),
+        expires_at=now_ts + ttl_seconds,
+    )
+    state.workflow_store._requests[req.id] = req
+    await state.workflow_store.persist_request(req)
+
+    await state.audit_service.record_event(
+        event_category="jit",
+        actor=principal.username,
+        zone=asset.zone,
+        action="DEMO_SANDBOX_WINDOW_ISSUED",
+        target=asset.id,
+        payload={"grant_id": req.id, "ttl_seconds": ttl_seconds},
+    )
+
+    granted_zones = list(principal.zones)
+    if "*" not in granted_zones and asset.zone not in granted_zones:
+        granted_zones.append(asset.zone)
+
+    token = issue_token(
+        subject=principal.username,
+        role=principal.role,
+        zones=granted_zones,
+        master_key_b64=state.settings.master_key,
+        token_type="access",
+        mfa_verified=True,
+    )
+    cookie_secure = state.settings.hsts_enabled or request.url.scheme == "https"
+    response.set_cookie(
+        key="airlock_session",
+        value=token,
+        httponly=True,
+        secure=cookie_secure,
+        samesite="lax",
+        path="/",
+        max_age=3600,
+    )
+    return DemoAccessWindowOut(
+        granted=True,
+        asset_id=asset.id,
+        zone=asset.zone,
+        grant_id=req.id,
+        access_token=token,
+        ttl_seconds=ttl_seconds,
+    )

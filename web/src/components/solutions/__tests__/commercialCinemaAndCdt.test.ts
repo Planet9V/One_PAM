@@ -114,9 +114,9 @@ describe("Eigenia design system, interactive Airlock components & no-italics rul
     expect(loginSrc).toContain("Continue with Enterprise SSO");
 
     const homeSrc = readFileSync(path.join(componentsRoot, "RoleHomeDashboard.tsx"), "utf8");
-    expect(homeSrc).toContain("FacilityGlassRoomCard");
-    expect(homeSrc).toContain("AirlockLiveGlassCard");
-    expect(homeSrc).toContain("autoDemoOnEmpty");
+    expect(homeSrc).toContain("LiveOpenAccessMonitor");
+    expect(homeSrc).toContain("LabConnectionMatrix");
+    expect(homeSrc).toContain("Visual Flow Designer");
 
     const shellSrc = readFileSync(path.join(componentsRoot, "AirlockShell.tsx"), "utf8");
     expect(shellSrc).toContain("ADMIN_HUB_SECTIONS");

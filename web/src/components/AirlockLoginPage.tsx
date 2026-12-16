@@ -13,7 +13,6 @@ import {
   Sun,
 } from "lucide-react";
 import { EigeniaCard } from "@/components/airlock/EigeniaCard";
-import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,12 +36,12 @@ import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
 
 const DEMO_PERSONAS = [
-  { id: "elena", pass: "OTLead!2026", label: "Elena · Facility Manager", cta: "Enter the Glass Room" },
+  { id: "admin", pass: "AirlockAdmin!2026", label: "System Admin · Full Multi-Sector Demo", cta: "Enter Operations Monitor" },
+  { id: "elena", pass: "OTLead!2026", label: "Elena · Facility Manager (Approver)", cta: "Enter as Elena · Facility Manager" },
   { id: "marcus", pass: "OTLead!2026", label: "Marcus · Controls Engineer", cta: "Enter as Marcus · Controls" },
-  { id: "dana", pass: "OTLead!2026", label: "Dana · Dispatch", cta: "Enter as Dana · Dispatch" },
+  { id: "dana", pass: "OTLead!2026", label: "Dana · Ticket Desk / Dispatch", cta: "Enter as Dana · Dispatch" },
   { id: "claire", pass: "OTLead!2026", label: "Claire · General Manager", cta: "Enter as Claire · GM" },
-  { id: "casey", pass: "OTLead!2026", label: "Casey · Auditor", cta: "Enter as Casey · Auditor" },
-  { id: "admin", pass: "AirlockAdmin!2026", label: "System Admin", cta: "Enter as System Admin" },
+  { id: "casey", pass: "OTLead!2026", label: "Casey · Compliance Auditor", cta: "Enter as Casey · Auditor" },
 ] as const;
 
 type AuthMode = "local" | "oidc" | "saml" | "ldap" | "radius" | "cas";
@@ -348,7 +347,15 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
         onAuthenticated?.();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Demo sandbox sign-in failed");
+      if (demoUser === "admin") {
+        setShowManualLogin(true);
+        setPassword("");
+        setError(
+          "This instance uses a custom System Admin password — enter your admin password below."
+        );
+      } else {
+        setError(err instanceof Error ? err.message : "Demo sandbox sign-in failed");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -359,24 +366,19 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const isDemoThreshold = Boolean(meta?.demo_sandbox) && authMode === "local" && !showManualLogin;
 
   return (
-    <div
-      className="relative flex min-h-screen flex-col overflow-hidden bg-canvas text-primary"
-      style={{
-        backgroundImage:
-          theme === "dark"
-            ? "radial-gradient(ellipse 720px 420px at 50% 24%, rgba(200, 75, 32, 0.11), transparent 72%)"
-            : undefined,
-      }}
-    >
-      {/* Floating Minimal Top Bar (Zero Heavy Border Chrome) */}
-      <header className="relative z-10 w-full">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-5">
+    <div className="relative flex min-h-screen flex-col bg-canvas text-primary">
+      {/* Clean Minimal Top Bar */}
+      <header className="w-full border-b border-hairline bg-surface">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-dutchOrange text-white shadow-[0_4px_16px_-4px_rgba(200,75,32,0.55)]">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-dutchOrange text-white shadow-sm">
               <Lock className="size-4" />
             </div>
-            <span className="font-sans text-sm font-medium tracking-tight text-primary">
+            <span className="font-sans text-sm font-semibold tracking-tight text-primary">
               {t("brand")}
+            </span>
+            <span className="hidden text-xs text-muted sm:inline">
+              · OT Access &amp; Vendor Operations
             </span>
           </div>
 
@@ -391,7 +393,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
             <Select value={locale} onValueChange={(v) => setLocale(v as SupportedLocale)}>
               <SelectTrigger
                 aria-label="Language"
-                className="h-8 w-[88px] rounded-full border-white/10 bg-surface/60 text-xs"
+                className="h-8 w-[88px] rounded-full border-hairline bg-subtle text-xs"
               >
                 <Globe className="mr-1 size-3.5 text-muted" />
                 <SelectValue />
@@ -421,25 +423,20 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
 
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 pb-16 pt-4">
         <div className="w-full max-w-[420px] space-y-7">
-          {/* Iconic Headline Floating in Negative Space */}
-          <div className="space-y-2.5 text-center">
-            <h1
-              className="font-serif text-[clamp(30px,3.8vw,38px)] font-normal not-italic leading-[1.08] tracking-[-0.015em] text-primary"
-              style={HERO_SERIF}
-            >
-              One door to your facility.
+          {/* Clean Operational Sign-In Header */}
+          <div className="space-y-2 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight text-primary sm:text-3xl">
+              Managed On-Demand OT Access
             </h1>
-            <p className="text-sm font-light text-secondary">
-              Time-boxed access. Sealed on exit.
+            <p className="text-sm text-secondary">
+              Ticket-matched vendor windows, live supervision, and tamper-evident audit proof.
             </p>
           </div>
 
-          {/* Single Smoked-Glass Monolith (Zero Competing Primary Actions) */}
           <EigeniaCard
-            variant="subtle"
-            spotlight
+            variant="elevated"
             hoverEffect={false}
-            innerClassName="space-y-5 p-7 sm:p-8"
+            innerClassName="space-y-5 p-6 sm:p-7"
           >
             {setupPending && (
               <Alert variant="info" className="relative z-10">
@@ -483,7 +480,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     onClick={() => void handleDemoQuickSignIn(selectedDemo.id, selectedDemo.pass)}
                     className="h-12 w-full cursor-pointer rounded-full bg-dutchOrange text-[14px] font-medium text-white shadow-[0_10px_30px_-8px_rgba(200,75,32,0.65)] transition-all duration-300 ease-spring hover:bg-dutchOrange-600"
                   >
-                    {submitting ? "Opening Glass Room..." : selectedDemo.cta}
+                    {submitting ? "Opening Operations Monitor..." : selectedDemo.cta}
                     <ArrowRight className="ml-2 size-4" />
                   </Button>
                   <p className="text-center font-mono text-[11px] text-muted">
@@ -495,7 +492,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                   <Select value={selectedDemoId} onValueChange={setSelectedDemoId}>
                     <SelectTrigger
                       aria-label="Choose role"
-                      className="h-8 w-auto min-w-[160px] cursor-pointer rounded-full border-hairline bg-black/25 px-3 text-xs text-secondary hover:text-primary"
+                      className="h-8 w-auto min-w-[160px] cursor-pointer rounded-full border-hairline bg-subtle px-3 text-xs text-secondary hover:text-primary"
                     >
                       <SelectValue placeholder="Switch role" />
                     </SelectTrigger>
@@ -528,7 +525,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                   type="button"
                   variant="outline"
                   disabled={submitting}
-                  className="h-11 w-full cursor-pointer rounded-full border-hairline bg-black/25 font-medium text-primary hover:border-dutchOrange/60"
+                  className="h-11 w-full cursor-pointer rounded-full border-hairline bg-subtle font-medium text-primary hover:border-dutchOrange/60"
                   onClick={() => void handlePasskeySignIn()}
                 >
                   <ShieldCheck className="size-4 text-dutchOrange" data-icon="inline-start" />
@@ -607,7 +604,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
                     }}
                     className="cursor-pointer text-center text-xs text-muted transition-colors hover:text-primary"
                   >
-                    ← Back to Live Glass Room
+                    ← Back to Demo Personas
                   </button>
                 )}
               </form>
@@ -821,7 +818,7 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
               </div>
 
               {ssoOpen && (
-                <div className="tr-in mt-3 flex flex-wrap gap-1.5 rounded-xl border border-hairline/70 bg-black/25 p-2">
+                <div className="tr-in mt-3 flex flex-wrap gap-1.5 rounded-xl border border-hairline/70 bg-subtle p-2">
                   {(
                     [
                       ["oidc", "OIDC SSO"],

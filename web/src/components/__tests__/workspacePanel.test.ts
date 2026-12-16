@@ -54,6 +54,17 @@ const sampleAssets: AssetItem[] = [
     criticality: 90,
     http_url: "http://lab-energy-ems:8081",
   },
+  {
+    id: "ast:energy-substation-ied",
+    node_id: "node-ot-energy",
+    name: "Substation Protection IED",
+    address: "lab-energy-ems:5021",
+    zone: "ot-energy-ems",
+    gateway: "airlock-ot-l7",
+    protocols: ["Modbus/TCP L7", "DNP3"],
+    platform: "IEC 61850 IED",
+    criticality: 95,
+  },
 ];
 
 describe("WorkspacePanel target selection & protocol routing", () => {
@@ -62,6 +73,7 @@ describe("WorkspacePanel target selection & protocol routing", () => {
     expect(detectPrimaryKind(sampleAssets[1])).toBe("ssh");
     expect(detectPrimaryKind(sampleAssets[2])).toBe("serial");
     expect(detectPrimaryKind(sampleAssets[3])).toBe("hmi");
+    expect(detectPrimaryKind(sampleAssets[4])).toBe("ot_l7");
   });
 
   it("switches selected asset to the first machine in a newly selected site tab", () => {

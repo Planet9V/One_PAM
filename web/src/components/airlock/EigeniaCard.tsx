@@ -31,9 +31,9 @@ export interface EigeniaCardLinkProps
   external?: boolean;
 }
 
-const SHELL_RADIUS = "rounded-[1.75rem]";
-const CORE_RADIUS = "rounded-[calc(1.75rem-0.375rem-1px)]";
-const LIFT = "transition-transform duration-300 ease-spring motion-reduce:transition-none";
+const SHELL_RADIUS = "rounded-xl";
+const CORE_RADIUS = "rounded-xl";
+const LIFT = "transition-transform duration-200 ease-out motion-reduce:transition-none";
 
 function join(...parts: Array<string | false | undefined>) {
   return parts.filter(Boolean).join(" ");
@@ -51,33 +51,33 @@ function plateClasses(
     return {
       shell: join(
         accent
-          ? "group/plate flex flex-col border border-dutchOrange/60 bg-bezel p-1.5 text-primary shadow-plate"
-          : "group/plate flex flex-col border border-hairline bg-bezel p-1.5 text-primary shadow-plate",
+          ? "group/plate flex flex-col border border-dutchOrange/50 bg-surface text-primary shadow-card"
+          : "group/plate flex flex-col border border-hairline bg-surface text-primary shadow-card",
         SHELL_RADIUS,
-        "transition-colors duration-300 ease-out-soft motion-reduce:transition-none",
-        hoverEffect && "hover:border-dutchOrange/50 focus-visible:border-dutchOrange/50",
+        "transition-colors duration-200 motion-reduce:transition-none",
+        hoverEffect && "hover:border-dutchOrange/40 focus-visible:border-dutchOrange/50",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dutchOrange focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
         className
       ),
       core: join(
-        "relative flex-1 bg-surface shadow-bezel-inset",
+        "relative flex-1 bg-transparent",
         CORE_RADIUS,
         LIFT,
-        hoverEffect &&
-          "can-hover:group-hover/plate:-translate-y-[2px] group-focus-visible/plate:-translate-y-[2px] motion-reduce:group-hover/plate:translate-y-0 motion-reduce:group-focus-visible/plate:translate-y-0",
         spotlight && "overflow-hidden",
         innerClassName
       ),
     };
   }
-  const flat = variant === "outlined" ? "bg-canvas" : "bg-subtle";
+  const surfaceKind =
+    variant === "outlined"
+      ? "border border-hairline bg-surface"
+      : "border border-hairline bg-subtle";
   return {
     shell: join(
-      "relative rounded-2xl border border-hairline text-primary",
-      flat,
-      "transition-[transform,border-color] duration-300 ease-spring motion-reduce:transition-none",
-      hoverEffect &&
-        "can-hover:hover:-translate-y-[2px] hover:border-dutchOrange/50 motion-reduce:hover:translate-y-0",
+      "relative rounded-xl text-primary",
+      surfaceKind,
+      "transition-colors duration-200 motion-reduce:transition-none",
+      hoverEffect && "hover:border-dutchOrange/40",
       className,
       innerClassName
     ),

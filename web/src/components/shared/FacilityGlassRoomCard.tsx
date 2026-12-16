@@ -205,79 +205,73 @@ export function FacilityGlassRoomCard({
     visibleZones.find((z) => z.id === selectedZoneId) ?? visibleZones[0] ?? null;
 
   return (
-    <section
-      className="relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-3xl border border-white/[0.08] bg-surface/90 p-7 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-xl sm:p-8"
-      style={{
-        backgroundImage:
-          "radial-gradient(ellipse 520px 260px at 50% 48%, rgba(52, 211, 153, 0.05), transparent 70%)",
-      }}
-    >
-      {/* Top Whisper Bar */}
-      <div className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-xl border border-hairline bg-surface p-6 shadow-card">
+      {/* Top Engineering Whisper Bar */}
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex size-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)]" />
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald-400">
-              All Zones Quiet &amp; Locked
+            <span
+              className="inline-flex size-2"
+              style={{ background: activeSessionCount > 0 ? "#C84B20" : "#4A7C64" }}
+            />
+            <span
+              className="font-mono text-xs font-semibold uppercase tracking-[0.12em]"
+              style={{ color: activeSessionCount > 0 ? "#C84B20" : "#4A7C64" }}
+            >
+              {activeSessionCount > 0 ? "L7 Airlock · External Window Live" : "All Zones Quiet & Sealed"}
             </span>
           </div>
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-secondary">
-            {standingPaths} standing passwords
+          <span className="font-mono text-xs uppercase tracking-[0.1em] text-secondary">
+            {standingPaths} standing passwords · ISA-101
           </span>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <h2
             style={HERO_SERIF}
-            className="text-2xl font-normal tracking-tight text-primary sm:text-[28px]"
+            className="text-2xl font-normal tracking-tight text-primary sm:text-[26px]"
           >
             {facilityName}
           </h2>
-          <p className="text-xs font-light text-secondary">{overview.quietLabel}</p>
+          <p className="font-mono text-xs text-secondary">{overview.quietLabel}</p>
         </div>
 
-        {/* Architectural Plant Perimeter Schematic (Zero Stacked Boxes) */}
+        {/* Orthographic Spatial Glass Schematic */}
         <div className="min-w-0 pt-1">
           <svg
-            viewBox="0 0 560 246"
+            viewBox="0 0 600 264"
             className="h-auto w-full max-w-full select-none"
             role="img"
             aria-label="Physical facility perimeter and Eigenia OneWay outbound link"
           >
-            <defs>
-              <radialGradient id="glass-gate-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="rgba(52, 211, 153, 0.24)" />
-                <stop offset="100%" stopColor="rgba(52, 211, 153, 0)" />
-              </radialGradient>
-              <radialGradient id="amber-node-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="rgba(200, 75, 32, 0.28)" />
-                <stop offset="100%" stopColor="rgba(200, 75, 32, 0)" />
-              </radialGradient>
-            </defs>
-
-            {/* Concentric Perimeter Rings */}
+            {/* Concentric Reference Rings */}
             <ellipse
-              cx="280"
-              cy="102"
-              rx="236"
-              ry="78"
+              cx="300"
+              cy="104"
+              rx="250"
+              ry="82"
               fill="none"
-              stroke="rgba(255,255,255,0.05)"
+              stroke="currentColor"
+              strokeOpacity="0.14"
               strokeDasharray="3 6"
             />
             <circle
-              cx="280"
-              cy="102"
-              r="72"
-              fill="url(#glass-gate-glow)"
-              stroke="rgba(52,211,153,0.16)"
+              cx="300"
+              cy="104"
+              r="74"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.18"
             />
 
             {/* Conduit Lines + Clickable Zone Nodes */}
             {visibleZones.map((zone, idx) => {
               const coord = PERIMETER_COORDS[idx] ?? PERIMETER_COORDS[0];
+              const cx = coord.x + 20;
+              const cy = coord.y;
               const isSelected = focusedZone?.id === zone.id;
               const isHot = idx === 0 && activeSessionCount > 0;
+              const strokeCol = isHot ? "#C84B20" : isSelected ? "currentColor" : "currentColor";
               return (
                 <g
                   key={zone.id}
@@ -285,187 +279,206 @@ export function FacilityGlassRoomCard({
                   className="cursor-pointer"
                 >
                   <line
-                    x1={coord.x}
-                    y1={coord.y}
-                    x2="280"
-                    y2="102"
-                    stroke={
-                      isHot
-                        ? "rgba(200, 75, 32, 0.55)"
-                        : isSelected
-                          ? "rgba(52, 211, 153, 0.55)"
-                          : "rgba(255, 255, 255, 0.14)"
-                    }
-                    strokeWidth={isSelected ? "1.5" : "1"}
+                    x1={cx}
+                    y1={cy}
+                    x2="300"
+                    y2="104"
+                    stroke={strokeCol}
+                    strokeOpacity={isHot ? "0.85" : isSelected ? "0.7" : "0.24"}
+                    strokeWidth={isSelected ? "1.8" : "1.2"}
                     strokeDasharray="4 4"
                   />
-                  <circle
-                    cx={coord.x}
-                    cy={coord.y}
-                    r="22"
-                    fill={isHot ? "url(#amber-node-glow)" : "url(#glass-gate-glow)"}
+                  <rect
+                    x={cx - 11}
+                    y={cy - 11}
+                    width="22"
+                    height="22"
+                    rx="2"
+                    fill="var(--bg-canvas)"
+                    fillOpacity="0.82"
+                    stroke={isHot ? "#C84B20" : isSelected ? "currentColor" : "currentColor"}
+                    strokeOpacity={isHot || isSelected ? "0.95" : "0.35"}
+                    strokeWidth={isSelected ? "1.8" : "1.2"}
                   />
                   <circle
-                    cx={coord.x}
-                    cy={coord.y}
-                    r="10"
-                    fill="#0d1117"
-                    stroke={isHot ? "#c84b20" : isSelected ? "#34d399" : "rgba(255,255,255,0.28)"}
-                    strokeWidth={isSelected ? "2" : "1.25"}
-                  />
-                  <circle
-                    cx={coord.x}
-                    cy={coord.y}
-                    r="3.5"
-                    fill={isHot ? "#fb923c" : "#34d399"}
+                    cx={cx}
+                    cy={cy}
+                    r="4"
+                    fill={isHot ? "#C84B20" : "#4A7C64"}
                   />
                   <text
-                    x={coord.x}
-                    y={coord.y - 17}
+                    x={cx}
+                    y={cy - 18}
                     textAnchor="middle"
-                    fill="#e2e8f0"
-                    fontSize="10.5"
-                    fontWeight="500"
+                    fill="currentColor"
+                    fontSize="12"
+                    fontWeight="600"
                     fontFamily="var(--font-sans), sans-serif"
                   >
                     {shortenZoneLabel(zone.label)}
                   </text>
                   <text
-                    x={coord.x}
-                    y={coord.y + 23}
+                    x={cx}
+                    y={cy + 27}
                     textAnchor="middle"
-                    fill="#94a3b8"
-                    fontSize="9.5"
+                    fill={isHot ? "#C84B20" : "currentColor"}
+                    fillOpacity={isHot ? "1" : "0.72"}
+                    fontSize="12"
                     fontFamily="var(--font-mono), monospace"
                   >
                     {zone.count} {zone.count === 1 ? "asset" : "assets"} ·{" "}
-                    {isHot ? "1 window live" : "Gated"}
+                    {isHot ? "LIVE" : "LOCKED"}
                   </text>
                 </g>
               );
             })}
 
             {/* Central Sovereign Airlock Gate */}
-            <circle
-              cx="280"
-              cy="102"
-              r="29"
-              fill="#0a0e14"
-              stroke="rgba(52, 211, 153, 0.45)"
-              strokeWidth="1.5"
+            <rect
+              x="266"
+              y="70"
+              width="68"
+              height="68"
+              rx="2"
+              fill="var(--bg-canvas)"
+              fillOpacity="0.88"
+              stroke={activeSessionCount > 0 ? "#C84B20" : "#4A7C64"}
+              strokeWidth="1.6"
             />
             <text
-              x="280"
-              y="99"
+              x="300"
+              y="101"
               textAnchor="middle"
-              fill="#f8fafc"
-              fontSize="10"
-              fontWeight="600"
+              fill="currentColor"
+              fontSize="12"
+              fontWeight="700"
               fontFamily="var(--font-mono), monospace"
             >
               AIRLOCK
             </text>
             <text
-              x="280"
-              y="112"
+              x="300"
+              y="117"
               textAnchor="middle"
-              fill="#34d399"
-              fontSize="8.5"
+              fill={activeSessionCount > 0 ? "#C84B20" : "#4A7C64"}
+              fontSize="12"
               fontFamily="var(--font-mono), monospace"
             >
-              ZERO-TRUST
+              L7 GATE
             </text>
 
             {/* Luminous Eigenia OneWay Optical Telemetry Beam */}
             <text
-              x="36"
-              y="214"
-              fill="#94a3b8"
-              fontSize="9"
+              x="34"
+              y="222"
+              fill="currentColor"
+              fillOpacity="0.72"
+              fontSize="12"
               fontFamily="var(--font-mono), monospace"
             >
               PLANT TELEMETRY
             </text>
             <text
-              x="266"
-              y="214"
+              x="292"
+              y="222"
               textAnchor="middle"
-              fill="#34d399"
-              fontSize="9"
+              fill="#4A7C64"
+              fontSize="12"
+              fontWeight="600"
               fontFamily="var(--font-mono), monospace"
             >
-              EIGENIA ONEWAY · OUTBOUND ONLY
+              EIGENIA ONEWAY DIODE
             </text>
             <text
-              x="524"
-              y="214"
+              x="566"
+              y="222"
               textAnchor="end"
-              fill="#cbd5e1"
-              fontSize="9"
+              fill="currentColor"
+              fillOpacity="0.82"
+              fontSize="12"
               fontFamily="var(--font-mono), monospace"
             >
-              SOC &amp; 3D TWIN · 0 INBOUND PORTS
+              MALCOLM · 0 INBOUND
             </text>
 
             <line
-              x1="36"
-              y1="230"
-              x2="254"
-              y2="230"
-              stroke="rgba(52, 211, 153, 0.2)"
+              x1="34"
+              y1="242"
+              x2="274"
+              y2="242"
+              stroke="#4A7C64"
+              strokeOpacity="0.3"
               strokeWidth="1.5"
             />
             <line
-              x1="36"
-              y1="230"
-              x2="254"
-              y2="230"
-              stroke="#34d399"
+              x1="34"
+              y1="242"
+              x2="274"
+              y2="242"
+              stroke="#4A7C64"
               strokeWidth="2"
               strokeDasharray="6 8"
               className="tr-flow"
             />
-            {/* Optical Data Diode Symbol */}
             <polygon
-              points="258,223 272,230 258,237"
+              points="278,235 294,242 278,249"
               fill="none"
-              stroke="#34d399"
+              stroke="currentColor"
               strokeWidth="1.5"
             />
-            <line x1="274" y1="222" x2="274" y2="238" stroke="#c84b20" strokeWidth="2" />
+            <line x1="296" y1="234" x2="296" y2="250" stroke="#C84B20" strokeWidth="2.2" />
             <line
-              x1="278"
-              y1="230"
-              x2="516"
-              y2="230"
-              stroke="#34d399"
+              x1="302"
+              y1="242"
+              x2="554"
+              y2="242"
+              stroke="#4A7C64"
               strokeWidth="2"
               strokeDasharray="6 8"
               className="tr-flow"
             />
-            <polygon points="514,226 524,230 514,234" fill="#34d399" />
+            <polygon points="552,238 564,242 552,246" fill="#4A7C64" />
           </svg>
 
-          {focusedZone && (
-            <p className="mt-2 break-words font-mono text-[11px] leading-relaxed text-secondary">
-              <span className="text-primary">{focusedZone.label}:</span>{" "}
-              {focusedZone.sampleAssets.length > 0
-                ? focusedZone.sampleAssets.join(" · ")
-                : `${focusedZone.count} gated endpoints`}{" "}
-              · {focusedZone.readOnlyCount > 0 ? `${focusedZone.readOnlyCount} read-only` : "JIT only"}
-            </p>
-          )}
+          {/* Clickable Chamfered Reticle Strip for Zones */}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {visibleZones.map((zone) => {
+              const selected = focusedZone?.id === zone.id;
+              return (
+                <button
+                  key={zone.id}
+                  type="button"
+                  onClick={() => setSelectedZoneId(zone.id)}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
+                    selected
+                      ? "border-dutchOrange bg-dutchOrange/10"
+                      : "border-hairline bg-black/15 hover:border-dutchOrange/50"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-primary">{zone.label}</div>
+                    <div className="truncate font-mono text-xs text-muted">
+                      {zone.sampleAssets[0] || `${zone.count} gated assets`}
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs text-dutchOrange">
+                    {zone.readOnlyCount > 0 ? `${zone.readOnlyCount} RO` : "JIT"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* Quiet Footer Action */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 cursor-pointer rounded-full border-white/[0.12] bg-white/[0.04] px-4 text-xs font-medium text-primary hover:border-dutchOrange/50 hover:bg-white/[0.08]"
+            className="h-9 cursor-pointer rounded-lg border-hairline px-4 text-xs font-medium text-primary hover:border-dutchOrange/60"
             onClick={() => setTwinOpen((open) => !open)}
           >
             {twinOpen ? (
@@ -476,11 +489,11 @@ export function FacilityGlassRoomCard({
             ) : (
               <>
                 <Box className="size-3.5 text-dutchOrange" data-icon="inline-start" />
-                <span>Walk 3D Cyber Digital Twin</span>
+                <span>Inspect 3D Cyber Digital Twin</span>
               </>
             )}
           </Button>
-          <span className="font-mono text-[11px] text-muted">
+          <span className="font-mono text-xs text-muted">
             {activeSessionCount > 0
               ? `${activeSessionCount} external ${activeSessionCount === 1 ? "session" : "sessions"} inside gate`
               : "100% air-gapped"}
@@ -488,8 +501,8 @@ export function FacilityGlassRoomCard({
         </div>
 
         {twinOpen && (
-          <div className="overflow-hidden rounded-2xl border border-dutchOrange/35 bg-black">
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2 font-mono text-[10px] text-secondary">
+          <div className="overflow-hidden rounded-[2px] border border-dutchOrange/45 bg-black">
+            <div className="flex items-center justify-between border-b border-hairline px-4 py-2 font-mono text-xs text-secondary">
               <span>Live Cyber Digital Twin · Facility Model</span>
               <a
                 href="/cdt-twins/coop-ref-dl/index.html"

@@ -2,7 +2,19 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Clock, ExternalLink, Lock, PauseCircle, ShieldCheck, Terminal, XCircle } from "lucide-react";
+import {
+  Clock,
+  ExternalLink,
+  Globe,
+  Lock,
+  Monitor,
+  PauseCircle,
+  ShieldCheck,
+  Terminal,
+  Ticket,
+  XCircle,
+} from "lucide-react";
+import { AirlockRdpCanvas } from "@/components/shared/AirlockRdpCanvas";
 import { AirlockTerminal } from "@/components/shared/AirlockTerminal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +30,21 @@ import {
 } from "@/lib/api";
 import { formatCountdown, friendlySiteName } from "@/lib/workflowStudio";
 
+type VendorViewMode = "hmi" | "terminal" | "rdp";
+
+function getSupportedVendorViews(protocols: readonly string[]) {
+  const lower = protocols.join(" ").toLowerCase();
+  const supportsHttpHmi = lower.includes("http") || lower.includes("hmi");
+  const supportsTerminal =
+    lower.includes("ssh") ||
+    lower.includes("sftp") ||
+    lower.includes("serial") ||
+    lower.includes("rfc2217") ||
+    lower.includes("telnet");
+  const supportsRdp = lower.includes("rdp") || lower.includes("vnc");
+  return { supportsHttpHmi, supportsTerminal, supportsRdp };
+}
+
 export default function GuestSharePage() {
   const params = useParams<{ shareId: string }>();
   const shareId = typeof params?.shareId === "string" ? params.shareId : "";
@@ -26,13 +53,23 @@ export default function GuestSharePage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [consoleOpen, setConsoleOpen] = useState(true);
+  const [viewMode, setViewMode] = useState<VendorViewMode>("terminal");
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const pickDefaultView = (sess: VendorShareSessionInfo): VendorViewMode => {
+    const { supportsHttpHmi, supportsRdp, supportsTerminal } = getSupportedVendorViews(
+      sess.protocols
+    );
+    if (supportsHttpHmi) return "hmi";
+    if (supportsRdp) return "rdp";
+    if (supportsTerminal) return "terminal";
+    return "hmi";
+  };
 
   useEffect(() => {
     if (!shareId) return;
@@ -43,14 +80,13 @@ export default function GuestSharePage() {
     void fetchVendorShareSession(shareId)
       .then((sess) => {
         setActiveSession(sess);
-        setConsoleOpen(true);
+        setViewMode(pickDefaultView(sess));
       })
       .catch(() => {
         /* Awaiting 6-digit PIN verification */
       });
   }, [shareId]);
 
-  // Synchronize continuously with Facility Manager Live Glass controls (Soft-Freeze, +15m, Resume)
   useEffect(() => {
     if (!shareId || !activeSession) return;
     const poll = window.setInterval(() => {
@@ -76,7 +112,7 @@ export default function GuestSharePage() {
       await joinGuestShare({ share_id: shareId, verification_code: code.trim() });
       const sess = await fetchVendorShareSession(shareId);
       setActiveSession(sess);
-      setConsoleOpen(true);
+      setViewMode(pickDefaultView(sess));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Invalid verification PIN or link already used."
@@ -92,20 +128,38 @@ export default function GuestSharePage() {
   const stopped = activeSession?.phase === "EMERGENCY_STOP";
   const frozen = Boolean(activeSession?.frozen || activeSession?.phase === "STEP_UP_FREEZE");
 
-  // Full-Bleed Vendor Airlock Glass once verified
   if (activeSession) {
-    const supportsHttpHmi = activeSession.protocols.some((p) => p.toLowerCase().includes("http"));
-    const hmiUrl = buildOtPortalProxyUrl(
+    const { supportsHttpHmi, supportsTerminal, supportsRdp } = getSupportedVendorViews(
+      activeSession.protocols
+    );
+    const hasAnyInteractiveTab = supportsHttpHmi || supportsTerminal || supportsRdp;
+    const effectiveViewMode: VendorViewMode | null =
+      viewMode === "hmi" && supportsHttpHmi
+        ? "hmi"
+        : viewMode === "terminal" && supportsTerminal
+          ? "terminal"
+          : viewMode === "rdp" && supportsRdp
+            ? "rdp"
+            : supportsHttpHmi
+              ? "hmi"
+              : supportsRdp
+                ? "rdp"
+                : supportsTerminal
+                  ? "terminal"
+                  : null;
+    const matchedTicketRef = (activeSession.ticket_ref || share?.ticket_ref || "").trim();
+    const rawHmiUrl = buildOtPortalProxyUrl(
       activeSession.asset_id,
       activeSession.asset_id === "ast-lab-hmi" ? "ui" : ""
     );
+    const hmiUrl = `${rawHmiUrl}${rawHmiUrl.includes("?") ? "&" : "?"}vendor_scope=1`;
 
     return (
-      <div className="flex min-h-screen flex-col bg-canvas">
-        {/* Top Frosted Glass Control Strip */}
-        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface/85 px-4 py-3 backdrop-blur-md md:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-dutchOrange/15 text-dutchOrange border border-dutchOrange/30">
+      <div className="flex min-h-screen flex-col bg-canvas text-primary">
+        {/* Clean Solid Vendor Airlock Header Strip */}
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface px-4 py-3 shadow-sm md:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-dutchOrange text-white">
               <Lock className="size-4" />
             </div>
             <div className="min-w-0">
@@ -114,127 +168,196 @@ export default function GuestSharePage() {
                   {activeSession.asset_name}
                 </h1>
                 <Badge variant="info">{friendlySiteName(activeSession.zone)}</Badge>
+                {matchedTicketRef && (
+                  <Badge variant="info" className="font-mono">
+                    <Ticket className="mr-1 size-3" />
+                    {matchedTicketRef}
+                  </Badge>
+                )}
                 {stopped ? (
                   <Badge variant="danger">Session Closed by Host</Badge>
                 ) : frozen ? (
-                  <Badge variant="warning">Paused Safely — Output Held Safe</Badge>
+                  <Badge variant="warning">Paused Safely — Outputs Held Safe</Badge>
                 ) : (
                   <Badge variant={activeSession.read_only ? "info" : "success"}>
-                    {activeSession.read_only ? "Read-Only Supervised" : "Supervised Control"}
+                    {activeSession.read_only ? "Read-Only Supervised" : "Supervised Access Open"}
                   </Badge>
                 )}
               </div>
               <p className="truncate text-xs text-muted">
-                Host: {activeSession.host_username} · Invited: {activeSession.vendor_email} · Every
-                screen &amp; command audited
+                Facility Host: {activeSession.host_username} · Contractor:{" "}
+                {activeSession.vendor_email} · Live-monitored &amp; audited
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-full border border-hairline bg-subtle px-3 py-1 text-xs font-mono font-semibold text-primary">
+            <div className="flex items-center gap-1.5 rounded-lg border border-hairline bg-subtle px-3 py-1 font-mono text-xs font-semibold tabular-nums text-primary">
               <Clock className="size-3.5 text-dutchOrange" />
               <span>{stopped ? "Closed" : expired ? "00:00" : formatCountdown(remainingSec)}</span>
             </div>
 
-            {supportsHttpHmi && !stopped && !expired && (
-              <Button asChild size="sm" variant="outline">
-                <a href={hmiUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink className="size-3.5" data-icon="inline-start" />
-                  Open Target HMI
-                </a>
-              </Button>
+            {!stopped && !expired && hasAnyInteractiveTab && (
+              <div className="flex items-center gap-1 rounded-lg border border-hairline bg-subtle p-0.5">
+                {supportsHttpHmi && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={effectiveViewMode === "hmi" ? "default" : "ghost"}
+                    className="h-7 cursor-pointer px-2.5 text-xs"
+                    onClick={() => setViewMode("hmi")}
+                  >
+                    <Globe className="mr-1 size-3.5" />
+                    SCADA HMI
+                  </Button>
+                )}
+                {supportsTerminal && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={effectiveViewMode === "terminal" ? "default" : "ghost"}
+                    className="h-7 cursor-pointer px-2.5 text-xs"
+                    onClick={() => setViewMode("terminal")}
+                  >
+                    <Terminal className="mr-1 size-3.5" />
+                    Terminal
+                  </Button>
+                )}
+                {supportsRdp && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={effectiveViewMode === "rdp" ? "default" : "ghost"}
+                    className="h-7 cursor-pointer px-2.5 text-xs"
+                    onClick={() => setViewMode("rdp")}
+                  >
+                    <Monitor className="mr-1 size-3.5" />
+                    Desktop RDP
+                  </Button>
+                )}
+              </div>
             )}
 
-            {!stopped && !expired && (
-              <Button
-                type="button"
-                size="sm"
-                variant={consoleOpen ? "outline" : "default"}
-                onClick={() => setConsoleOpen((prev) => !prev)}
-              >
-                <Terminal className="size-3.5" data-icon="inline-start" />
-                {consoleOpen ? "Hide Terminal" : "Show Terminal"}
+            {supportsHttpHmi && !stopped && !expired && (
+              <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                <a href={hmiUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink className="size-3.5" data-icon="inline-start" />
+                  Pop Out HMI
+                </a>
               </Button>
             )}
           </div>
         </header>
 
-        {/* Main Workspace Canvas + Real-Time Safe-Freeze Glass Interlock */}
         <main className="relative flex flex-1 flex-col p-4 md:p-6">
-          {!stopped && !expired && consoleOpen ? (
-            <div className="mx-auto w-full max-w-6xl flex-1 flex flex-col">
+          {!stopped && !expired && effectiveViewMode === "hmi" && supportsHttpHmi && (
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
+              <div className="flex items-center justify-between border-b border-hairline bg-subtle/60 px-4 py-2 text-xs">
+                <span className="font-medium text-primary">
+                  Scoped Proxied HMI — {activeSession.asset_name}
+                </span>
+                <span className="font-mono text-[11px] text-muted">
+                  Zero-VPN Airlock Reverse Proxy · Single-Asset Scoped
+                </span>
+              </div>
+              <iframe
+                src={hmiUrl}
+                title={`Proxied HMI — ${activeSession.asset_name}`}
+                className="min-h-[72vh] w-full flex-1 bg-white"
+              />
+            </div>
+          )}
+
+          {!stopped && !expired && effectiveViewMode === "terminal" && supportsTerminal && (
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
               <AirlockTerminal
                 mode="live"
                 sessionId={activeSession.guard_session_id ?? `vendor-${shareId}`}
                 zone={activeSession.zone}
                 assetId={activeSession.asset_id}
                 operator={`vendor:${shareId}`}
-                onClose={() => setConsoleOpen(false)}
+                onClose={() => {
+                  if (supportsHttpHmi) setViewMode("hmi");
+                  else if (supportsRdp) setViewMode("rdp");
+                }}
               />
             </div>
-          ) : !stopped && !expired ? (
-            <div className="m-auto max-w-md text-center space-y-3">
-              <p className="text-sm font-medium text-primary">
-                Your supervised Airlock is open for {activeSession.asset_name}.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {supportsHttpHmi && (
-                  <Button asChild size="sm">
-                    <a href={hmiUrl} target="_blank" rel="noreferrer">
-                      <ExternalLink className="size-3.5" data-icon="inline-start" />
-                      Open Target HMI
-                    </a>
-                  </Button>
-                )}
-                <Button type="button" size="sm" variant="outline" onClick={() => setConsoleOpen(true)}>
-                  <Terminal className="size-3.5" data-icon="inline-start" />
-                  Launch Guarded Terminal
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          )}
 
-          {/* Safe-Freeze Glass Interlock Overlay */}
-          {frozen && !stopped && !expired && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-canvas/80 p-6 backdrop-blur-md">
-              <Card className="max-w-lg border-amber-500/60 bg-surface/95 shadow-2xl">
-                <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
-                  <div className="flex size-12 items-center justify-center rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-400">
-                    <PauseCircle className="size-6" />
-                  </div>
-                  <Badge variant="warning">Process Frozen — Output Held Safe</Badge>
-                  <h2 className="text-lg font-semibold text-primary">
-                    Paused Safely by Facility Manager
+          {!stopped && !expired && effectiveViewMode === "rdp" && supportsRdp && (
+            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
+              <AirlockRdpCanvas
+                sessionId={activeSession.guard_session_id ?? `vendor-${shareId}`}
+                assetId={activeSession.asset_id}
+                zone={activeSession.zone}
+                protocol="rdp"
+                onClose={() => {
+                  if (supportsHttpHmi) setViewMode("hmi");
+                  else if (supportsTerminal) setViewMode("terminal");
+                }}
+              />
+            </div>
+          )}
+
+          {!stopped && !expired && effectiveViewMode === null && (
+            <div className="m-auto w-full max-w-lg">
+              <Card>
+                <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
+                  <ShieldCheck className="size-8 text-emerald-500" />
+                  <h2 className="text-base font-semibold text-primary">
+                    Supervised OT Protocol Window Open
                   </h2>
-                  <p className="text-sm text-secondary">
-                    {activeSession.frozen_reason ||
-                      "Your host temporarily paused interactive input to inspect plant status."}
-                  </p>
-                  <p className="text-xs text-muted">
-                    Equipment connection remains stable. Standing by — your workspace will unlock
-                    automatically as soon as {activeSession.host_username} resumes the window.
+                  <p className="text-xs text-secondary">
+                    This asset exposes protocol-guarded OT channels (
+                    <span className="font-mono text-primary">
+                      {activeSession.protocols.join(", ") || "OT Gateway"}
+                    </span>
+                    ). Use your authorized OT client through the assigned Airlock gateway listener
+                    while this window remains open.
                   </p>
                 </CardContent>
               </Card>
             </div>
           )}
 
-          {/* Closed / Expired State */}
+          {frozen && !stopped && !expired && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-canvas/90 p-6">
+              <Card className="max-w-lg border-amber-500/60 shadow-dropdown">
+                <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
+                  <div className="flex size-12 items-center justify-center rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-500">
+                    <PauseCircle className="size-6" />
+                  </div>
+                  <Badge variant="warning">Process Frozen — Outputs Held Safe</Badge>
+                  <h2 className="text-lg font-semibold text-primary">
+                    Paused Safely by Facility Supervisor
+                  </h2>
+                  <p className="text-sm text-secondary">
+                    {activeSession.frozen_reason ||
+                      "Your host temporarily paused interactive input to inspect plant status."}
+                  </p>
+                  <p className="text-xs text-muted">
+                    Standing by — your workspace will resume automatically as soon as{" "}
+                    {activeSession.host_username} unlocks the window.
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
           {(stopped || expired) && (
-            <div className="m-auto max-w-md w-full">
-              <Card className="border-hairline bg-surface/90 shadow-lg">
-                <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
+            <div className="m-auto w-full max-w-md">
+              <Card>
+                <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
                   <div className="flex size-12 items-center justify-center rounded-full bg-subtle text-danger">
                     <XCircle className="size-6" />
                   </div>
                   <h2 className="text-base font-semibold text-primary">
                     {stopped ? "Session Closed by Facility Host" : "Access Window Completed"}
                   </h2>
-                  <p className="text-xs text-muted">
+                  <p className="text-xs text-secondary">
                     This temporary vendor Airlock session on {activeSession.asset_name} has ended
-                    and all session evidence has been sealed. Contact {activeSession.host_username}{" "}
-                    if additional time is needed.
+                    and all activity evidence has been sealed. Contact {activeSession.host_username}{" "}
+                    if additional time is required.
                   </p>
                 </CardContent>
               </Card>
@@ -245,29 +368,28 @@ export default function GuestSharePage() {
     );
   }
 
-  // Calm Pre-Verification Glass Card (Zero raw internal session IDs)
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10 text-primary">
       <div className="w-full max-w-lg">
-        <Card className="border-hairline bg-surface/90 shadow-xl backdrop-blur-md">
+        <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-lg bg-action text-white">
+                <div className="flex size-9 items-center justify-center rounded-lg bg-dutchOrange text-white">
                   <Lock className="size-4" />
                 </div>
                 <div>
                   <CardTitle className="text-base">
-                    {share?.asset_name || "Eigenia Airlock · Supervised Access"}
+                    {share?.asset_name || "Eigenia Airlock · Supervised Vendor Access"}
                   </CardTitle>
                   <CardDescription>
-                    {share?.zone ? friendlySiteName(share.zone) : "Isolated temporary vendor pass"}
+                    {share?.zone ? friendlySiteName(share.zone) : "Single-use temporary equipment pass"}
                   </CardDescription>
                 </div>
               </div>
               {share && (
-                <Badge variant={share.revoked || share.consumed ? "danger" : "info"}>
-                  {share.revoked ? "Revoked" : share.consumed ? "Active / Joined" : "Ready to Unlock"}
+                <Badge variant={share.revoked ? "danger" : share.consumed ? "warning" : "success"}>
+                  {share.revoked ? "Revoked" : share.consumed ? "Active" : "Ready to Unlock"}
                 </Badge>
               )}
             </div>
@@ -281,17 +403,28 @@ export default function GuestSharePage() {
                   <p className="mt-0.5 font-semibold text-primary">{share.host_username}</p>
                 </div>
                 <div>
-                  <span className="text-muted">Invited Contractor</span>
+                  <span className="text-muted">Authorized Contractor</span>
                   <p className="mt-0.5 font-semibold text-primary">{share.vendor_email}</p>
                 </div>
+                {share.ticket_ref && (
+                  <div className="sm:col-span-2">
+                    <span className="text-muted">Authorization Work Ticket</span>
+                    <div className="mt-1">
+                      <Badge variant="info" className="font-mono">
+                        <Ticket className="mr-1 size-3" />
+                        {share.ticket_ref}
+                      </Badge>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             <div className="flex items-start gap-2.5 rounded-lg border border-hairline bg-canvas p-3 text-xs text-secondary">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-dutchOrange" />
               <span>
-                No VPN or shared passwords required. Access is supervised live and terminates
-                cleanly when your window ends.
+                Zero VPN and zero shared passwords. Your session is supervised live by facility
+                operations and closes automatically when your approved window expires.
               </span>
             </div>
 

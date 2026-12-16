@@ -1,0 +1,131 @@
+# Eigenia Airlock <-> Malcolm v26.12.0 Co-Hosting & Multi-Lab Monitoring Overlay
+#
+# Default 23-container OT-Complete profile (`airlock-malcolm.ps1 up` / `airlock-malcolm.sh up`):
+#   - EXCLUDES: keycloak, netbox, postgres, and duplicate pcap-capture
+#   - INCLUDES:
+#       * Live bridge capture: zeek-live (ICSNPP + SMB/FTP/HTTP file carving), suricata-live, arkime-live
+#       * Offline PCAP upload pipeline: upload (:9443/upload + SFTP :8022), pcap-monitor, zeek, suricata, arkime
+#       * Cleartext vendor/supplier file scanning: strelka-frontend/manager/backend (ClamAV+YARA), filescan, freq, valkey, valkey-cache
+#       * Search, SIEM & Portal: opensearch, logstash, filebeat (:5514 RFC-5424 syslog), dashboards, dashboards-helper, api, htadmin, nginx-proxy (:9443)
+
+services:
+  opensearch:
+    restart: unless-stopped
+    # Use Linux ext4 named Docker volumes for OpenSearch Lucene data & keystore persistence
+    # so Windows/exFAT 9p bind mounts never fail with EBUSY or fsync/chown errors.
+    volumes: !override
+      - type: bind
+        bind:
+          create_host_path: false
+        source: ./nginx/ca-trust
+        target: /var/local/ca-trust
+        read_only: true
+      - type: bind
+        bind:
+          create_host_path: false
+        source: ./.opensearch.primary.curlrc
+        target: /var/local/curlrc/.opensearch.primary.curlrc
+        read_only: true
+      - type: bind
+        bind:
+          create_host_path: false
+        source: ./.opensearch.secondary.curlrc
+        target: /var/local/curlrc/.opensearch.secondary.curlrc
+        read_only: true
+      - malcolm_opensearch_data:/usr/share/opensearch/data
+      - malcolm_opensearch_persist:/usr/share/opensearch/config/persist
+      - type: bind
+        bind:
+          create_host_path: false
+        source: ./opensearch-backup
+        target: /opt/opensearch/backup
+
+  dashboards-helper:
+    restart: unless-stopped
+
+  dashboards:
+    restart: unless-stopped
+
+  logstash:
+    restart: unless-stopped
+
+  filebeat:
+    restart: unless-stopped
+    volumes:
+      - malcolm_zeek_live:/zeek/live
+    ports:
+      - "127.0.0.1:${MALCOLM_SYSLOG_PORT:-5514}:5514/tcp"
+      - "127.0.0.1:${MALCOLM_SYSLOG_PORT:-5514}:5514/udp"
+
+  arkime:
+    restart: unless-stopped
+
+  arkime-live:
+    restart: unless-stopped
+
+  zeek:
+    restart: unless-stopped
+
+  zeek-live:
+    restart: unless-stopped
+    # Use a shared Linux ext4 named volume for /zeek/live (shared with filebeat) so Windows
+    # NTFS 9p bind mounts do not break zeekctl POSIX lock links or logs/current symlinks.
+    volumes:
+      - malcolm_zeek_live:/zeek/live
+
+  suricata:
+    restart: unless-stopped
+
+  suricata-live:
+    restart: unless-stopped
+
+  pcap-monitor:
+    restart: unless-stopped
+
+  upload:
+    restart: unless-stopped
+
+  valkey:
+    restart: unless-stopped
+
+  valkey-cache:
+    restart: unless-stopped
+
+  strelka-frontend:
+    restart: unless-stopped
+
+  strelka-manager:
+    restart: unless-stopped
+
+  strelka-backend:
+    restart: unless-stopped
+
+  filescan:
+    restart: unless-stopped
+
+  freq:
+    restart: unless-stopped
+
+  api:
+    restart: unless-stopped
+
+  htadmin:
+    restart: unless-stopped
+
+  nginx-proxy:
+    restart: unless-stopped
+    # Decoupled from keycloak & netbox so the 23-container OT-Complete profile (and 12-container lite mode) boot cleanly.
+    depends_on: !override
+      - opensearch
+      - dashboards
+      - arkime
+      - api
+      - htadmin
+    ports: !override
+      - "127.0.0.1:${MALCOLM_HTTPS_PORT:-9443}:443"
+      - "127.0.0.1:${MALCOLM_OPENSEARCH_PORT:-9200}:9200"
+
+volumes:
+  malcolm_opensearch_data:
+  malcolm_opensearch_persist:
+  malcolm_zeek_live:

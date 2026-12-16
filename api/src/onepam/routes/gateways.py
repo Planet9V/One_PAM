@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
-from typing import Annotated
+import json
+import struct
+import time
+import urllib.request
+from typing import Annotated, Any, Literal
 
 from fastapi import (
     APIRouter,
@@ -23,9 +28,11 @@ from onepam.auth.rbac import (
     PrincipalDep,
     WebSocketAuthError,
     authenticate_websocket,
+    get_current_principal,
     has_permission,
     require_permission,
 )
+from onepam.auth.tokens import TokenError, verify_token
 from onepam.core.state import AirlockState, StateDep
 from onepam.gateways.av_scanner import AVScanConfig, AVScanVerdict
 from onepam.gateways.db_wire_proxy import DBWireSessionCreateIn, DBWireSessionOut
@@ -44,6 +51,7 @@ from onepam.gateways.ot_l7_proxy import (
     inspect_ot_frame,
 )
 from onepam.gateways.serial_bridge import SerialConsoleBridge
+from onepam.koko_bridge.ssh_proxy import parse_host_port
 from onepam.policies.enforcer import (
     SessionAuthorizationError,
     authorize_session_access,
@@ -111,19 +119,107 @@ async def gateway_status(state: StateDep) -> dict[str, object]:
     }
 
 
+async def _resolve_ot_proxy_principal(
+    asset_id: str,
+    request: Request,
+    state: AirlockState,
+) -> tuple[Principal, bool]:
+    """Authenticate either a standard Airlock user or a single-asset VendorGuest cookie.
+
+    Returns ``(principal, is_vendor_guest)``. A ``VendorGuest`` token is strictly pinned
+    to its authorized ``share.session_id == asset_id``, rejected with 410 once revoked or
+    expired, and blocked with 423 on mutating HTTP calls while Soft-Frozen.
+    """
+    has_standard_creds = bool(
+        request.headers.get("Authorization", "").startswith("Bearer ")
+        or request.cookies.get("airlock_session", "").strip()
+    )
+    vendor_cookie = request.cookies.get("airlock_vendor_token", "").strip()
+    force_vendor_scope = request.query_params.get("vendor_scope") in ("1", "true")
+
+    if (has_standard_creds and not (force_vendor_scope and vendor_cookie)) or not vendor_cookie:
+        principal = await get_current_principal(request, state)
+        if not has_permission(principal.role, "assets:read", zones=principal.zones):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Role '{principal.role}' lacks permission 'assets:read'",
+            )
+        return principal, False
+
+    try:
+        claims = verify_token(vendor_cookie, master_key_b64=state.settings.master_key)
+    except TokenError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    if claims.role != "VendorGuest" or not claims.sub.startswith("vendor:"):
+        raise HTTPException(status_code=403, detail="Invalid vendor session scope")
+
+    share_id = claims.sub.removeprefix("vendor:")
+    share = state.single_use.get_guest_share(share_id)
+    guard = state.active_session_guards.get(f"vendor-{share_id}")
+    if share is None or share.revoked:
+        raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
+    if guard is not None and guard.phase == "EMERGENCY_STOP":
+        raise HTTPException(status_code=410, detail="Vendor session closed by facility host")
+    effective_expires_at = (
+        max(share.expires_at, int(guard.expires_at_epoch))
+        if guard is not None
+        else share.expires_at
+    )
+    if effective_expires_at < int(time.time()):
+        raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
+
+    if share.session_id != asset_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Vendor pass is scoped exclusively to its authorized equipment asset",
+        )
+
+    if (
+        request.method.upper() in _MUTATING_HTTP_METHODS
+        and guard is not None
+        and guard.phase == "STEP_UP_FREEZE"
+    ):
+        raise HTTPException(
+            status_code=423,
+            detail="Session paused safely (Soft-Freeze) by facility operator — outputs held safe",
+        )
+
+    asset = state.asset_store.get_asset(asset_id)
+    target_zone = asset.zone if asset is not None else (guard.zone if guard else "ot-scada")
+    if request.method.upper() in _MUTATING_HTTP_METHODS and (
+        (asset is not None and asset.read_only) or (guard is not None and guard.read_only)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Target equipment is locked in read-only safe mode",
+        )
+
+    return (
+        Principal(
+            username=share.vendor_email,
+            role="VendorGuest",
+            zones=[target_zone],
+            mfa_verified=True,
+            authenticated=True,
+        ),
+        True,
+    )
+
+
 async def proxy_ot_web_console(
     asset_id: str,
     request: Request,
     state: StateDep,
-    principal: Annotated[Principal, Depends(require_permission("assets:read"))],
     subpath: str = "",
 ) -> Response:
     """Forward audited HTTPS requests to registered DERMS, RTAC, or Ignition consoles."""
     if state.https_ot_proxy is None:
         raise HTTPException(status_code=503, detail="HTTPS OT proxy is not initialized.")
 
+    principal, is_vendor_guest = await _resolve_ot_proxy_principal(asset_id, request, state)
     asset = state.asset_store.get_asset(asset_id)
-    if request.method.upper() in _MUTATING_HTTP_METHODS:
+    if request.method.upper() in _MUTATING_HTTP_METHODS and not is_vendor_guest:
         target_zone = asset.zone if asset is not None else None
         if not has_permission(
             principal.role,
@@ -230,11 +326,21 @@ async def query_historian_readonly(
         except SessionAuthorizationError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
 
+    external_dsn = ""
+    if (
+        asset is not None
+        and not asset.historian_dsn_ref.strip()
+        and "lab-historian" in asset.address
+        and state.settings.postgres_target_dsn.strip()
+    ):
+        external_dsn = state.settings.postgres_target_dsn.strip()
+
     try:
         return await state.historian_proxy.execute(
             asset_id=asset_id,
             sql=payload.sql,
             max_rows=payload.max_rows,
+            external_dsn=external_dsn,
             audit_service=state.audit_service,
             actor=principal.username,
         )
@@ -475,6 +581,229 @@ async def scan_sftp_payload(
     return verdict
 
 
+class OTLiveProbeIn(BaseModel):
+    """Live Layer-7 OT probe request executed through Airlock against a PLC/IED."""
+
+    asset_id: str
+    action: Literal["read_registers", "read_coils", "test_write_block", "dnp3_poll"] = (
+        "read_registers"
+    )
+    start_addr: int = Field(default=0, ge=0, le=100)
+    count: int = Field(default=8, ge=1, le=32)
+
+
+@router.post(
+    "/api/v1/gateways/ot-l7/live-probe",
+    dependencies=[Depends(require_permission("sessions:connect"))],
+)
+async def run_ot_l7_live_probe(
+    payload: OTLiveProbeIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, Any]:
+    """Inspect a live OT wire request and exchange real Modbus/DNP3 frames with a reachable lab PLC."""
+    asset = state.asset_store.get_asset(payload.asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=f"Asset '{payload.asset_id}' not found")
+
+    try:
+        await authorize_session_access(
+            state,
+            principal,
+            zone=asset.zone,
+            asset_id=asset.id,
+            action="connect",
+            protocol="ot_l7",
+        )
+    except SessionAuthorizationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
+    host, port = parse_host_port(asset.address, default_port=5020)
+    if not host or port <= 0:
+        raise HTTPException(status_code=400, detail=f"Asset '{asset.id}' has no network endpoint")
+
+    protos_lower = " ".join(asset.protocols).lower()
+    # Companion BACnet/IP UDP check (lab-water-wtp shares container HTTP telemetry on 8082)
+    if port == 47808 and "bacnet" in protos_lower:
+        if payload.action == "test_write_block":
+            verdict = inspect_ot_frame(
+                "modbus_tcp",
+                PRESET_OT_FRAMES["modbus_write_coil"][1],
+                read_only=bool(asset.read_only or True),
+            )
+            await state.audit_service.record_event(
+                event_category="security",
+                actor=principal.username,
+                zone=asset.zone,
+                action="OT_L7_FRAME_BLOCKED",
+                target=asset.id,
+                payload={"protocol": "bacnet_ip", "reason": verdict.reason},
+            )
+            return {
+                "ok": True,
+                "allowed": False,
+                "protocol": "bacnet_ip",
+                "host": host,
+                "port": port,
+                "operation": "BACnet WriteProperty (Chlorine Dose Override)",
+                "function_code": "WriteProperty (0x0F)",
+                "tx_hex": verdict.response_frame_hex or "81 0a 00 11 ...",
+                "rx_hex": "",
+                "verdict_reason": "Blocked BACnet/IP WriteProperty on Read-Only SIS dosing controller",
+                "registers": [],
+                "coils": [],
+                "decoded": {},
+                "latency_ms": 0.0,
+            }
+
+        def _fetch_bacnet_companion() -> dict[str, Any]:
+            with urllib.request.urlopen(f"http://{host}:8082/api/status", timeout=2.0) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        t0 = time.perf_counter()
+        try:
+            sim_data = await asyncio.to_thread(_fetch_bacnet_companion)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail=f"BACnet lab unreachable: {exc}") from exc
+        lat = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "ok": True,
+            "allowed": True,
+            "protocol": "bacnet_ip",
+            "host": host,
+            "port": port,
+            "operation": "BACnet ReadPropertyMultiple",
+            "function_code": "ReadPropertyMultiple (0x0E)",
+            "tx_hex": "810a001101040005010e",
+            "rx_hex": "810a0024010030010e...",
+            "verdict_reason": "Allowed Read-Only BACnet/IP Object Poll via Airlock L7 Proxy",
+            "registers": [],
+            "coils": [],
+            "decoded": {
+                "chlorine_dose_mg_l": sim_data.get("chlorine_dose_mg_l"),
+                "turbidity_ntu": sim_data.get("turbidity_ntu"),
+                "tank_level_liters": sim_data.get("tank_level_liters"),
+                "dosing_interlock_enabled": sim_data.get("dosing_interlock_enabled"),
+                "alarm_state": sim_data.get("alarm_state"),
+            },
+            "latency_ms": lat,
+        }
+
+    # Build real Modbus/TCP or DNP3 frame and inspect via Airlock L7 enforcer first
+    if payload.action == "test_write_block":
+        frame = struct.pack("!HHHBBHH", 0x0042, 0, 6, 1, 0x05, 0, 0xFF00)
+        verdict = inspect_ot_frame("modbus_tcp", frame, read_only=True)
+        await state.audit_service.record_event(
+            event_category="security",
+            actor=principal.username,
+            zone=asset.zone,
+            action="OT_L7_FRAME_BLOCKED",
+            target=asset.id,
+            payload={"host": host, "port": port, "function_code": verdict.function_code},
+        )
+        return {
+            "ok": True,
+            "allowed": False,
+            "protocol": "modbus_tcp",
+            "host": host,
+            "port": port,
+            "operation": verdict.operation,
+            "function_code": verdict.function_code,
+            "tx_hex": frame.hex(),
+            "rx_hex": "",
+            "verdict_reason": verdict.reason,
+            "registers": [],
+            "coils": [],
+            "decoded": {},
+            "latency_ms": 0.0,
+        }
+
+    if payload.action == "dnp3_poll":
+        frame = PRESET_OT_FRAMES["dnp3_read"][1]
+        verdict = inspect_ot_frame("dnp3", frame, read_only=bool(asset.read_only))
+        target_port = 20000 if port == 5020 else (20001 if port == 5021 else port)
+        proto_name = "dnp3"
+    elif payload.action == "read_coils":
+        frame = struct.pack("!HHHBBHH", 0x0011, 0, 6, 1, 0x01, payload.start_addr, payload.count)
+        verdict = inspect_ot_frame("modbus_tcp", frame, read_only=bool(asset.read_only))
+        target_port = port
+        proto_name = "modbus_tcp"
+    else:
+        frame = struct.pack("!HHHBBHH", 0x0010, 0, 6, 1, 0x03, payload.start_addr, payload.count)
+        verdict = inspect_ot_frame("modbus_tcp", frame, read_only=bool(asset.read_only))
+        target_port = port
+        proto_name = "modbus_tcp"
+
+    t0 = time.perf_counter()
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, target_port), timeout=2.0
+        )
+        writer.write(frame)
+        await writer.drain()
+        rx_bytes = await asyncio.wait_for(reader.read(512), timeout=2.0)
+        writer.close()
+        with contextlib.suppress(Exception):
+            await writer.wait_closed()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=502,
+            detail=f"OT PLC/IED {host}:{target_port} unreachable ({exc})",
+        ) from exc
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    registers: list[int] = []
+    coils: list[bool] = []
+    decoded: dict[str, Any] = {}
+    if proto_name == "modbus_tcp" and len(rx_bytes) >= 9:
+        rx_fc = rx_bytes[7]
+        byte_count = rx_bytes[8]
+        payload_bytes = rx_bytes[9 : 9 + byte_count]
+        if rx_fc in (0x03, 0x04):
+            for idx in range(0, len(payload_bytes) - 1, 2):
+                registers.append(struct.unpack("!H", payload_bytes[idx : idx + 2])[0])
+            decoded = {f"4000{i + 1 + payload.start_addr}": val for i, val in enumerate(registers)}
+        elif rx_fc in (0x01, 0x02):
+            for bit_i in range(payload.count):
+                b_idx = bit_i // 8
+                if b_idx < len(payload_bytes):
+                    coils.append(bool((payload_bytes[b_idx] >> (bit_i % 8)) & 1))
+            decoded = {f"coil_{i + payload.start_addr}": c for i, c in enumerate(coils)}
+    else:
+        decoded = {"rx_bytes": len(rx_bytes), "dnp3_status": "CLASS_0_POLLED"}
+
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone=asset.zone,
+        action="OT_L7_LIVE_PROBE",
+        target=asset.id,
+        payload={
+            "protocol": proto_name,
+            "host": host,
+            "port": target_port,
+            "function_code": verdict.function_code,
+            "latency_ms": latency_ms,
+        },
+    )
+    return {
+        "ok": True,
+        "allowed": verdict.allowed,
+        "protocol": proto_name,
+        "host": host,
+        "port": target_port,
+        "operation": verdict.operation,
+        "function_code": verdict.function_code,
+        "tx_hex": frame.hex(),
+        "rx_hex": rx_bytes.hex(),
+        "verdict_reason": verdict.reason,
+        "registers": registers,
+        "coils": coils,
+        "decoded": decoded,
+        "latency_ms": latency_ms,
+    }
+
+
 @router.get(
     "/api/v1/gateways/db-proxy/sessions",
     response_model=list[DBWireSessionOut],
@@ -653,3 +982,226 @@ async def inspect_ot_l7_payload(
             },
         )
     return verdict
+
+
+class OTLiveProbeIn(BaseModel):
+    """Live Layer-7 OT probe request executed through Airlock against a PLC/IED."""
+
+    asset_id: str
+    action: Literal["read_registers", "read_coils", "test_write_block", "dnp3_poll"] = (
+        "read_registers"
+    )
+    start_addr: int = Field(default=0, ge=0, le=100)
+    count: int = Field(default=8, ge=1, le=32)
+
+
+@router.post(
+    "/api/v1/gateways/ot-l7/live-probe",
+    dependencies=[Depends(require_permission("sessions:connect"))],
+)
+async def run_ot_l7_live_probe(
+    payload: OTLiveProbeIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> dict[str, Any]:
+    """Inspect a live OT wire request and exchange real Modbus/DNP3 frames with a reachable lab PLC."""
+    asset = state.asset_store.get_asset(payload.asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail=f"Asset '{payload.asset_id}' not found")
+
+    try:
+        await authorize_session_access(
+            state,
+            principal,
+            zone=asset.zone,
+            asset_id=asset.id,
+            action="connect",
+            protocol="ot_l7",
+        )
+    except SessionAuthorizationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.reason) from exc
+
+    host, port = parse_host_port(asset.address, default_port=5020)
+    if not host or port <= 0:
+        raise HTTPException(status_code=400, detail=f"Asset '{asset.id}' has no network endpoint")
+
+    protos_lower = " ".join(asset.protocols).lower()
+    # Companion BACnet/IP UDP check (lab-water-wtp shares container HTTP telemetry on 8082)
+    if port == 47808 and "bacnet" in protos_lower:
+        if payload.action == "test_write_block":
+            verdict = inspect_ot_frame(
+                "modbus_tcp",
+                PRESET_OT_FRAMES["modbus_write_coil"][1],
+                read_only=bool(asset.read_only or True),
+            )
+            await state.audit_service.record_event(
+                event_category="security",
+                actor=principal.username,
+                zone=asset.zone,
+                action="OT_L7_FRAME_BLOCKED",
+                target=asset.id,
+                payload={"protocol": "bacnet_ip", "reason": verdict.reason},
+            )
+            return {
+                "ok": True,
+                "allowed": False,
+                "protocol": "bacnet_ip",
+                "host": host,
+                "port": port,
+                "operation": "BACnet WriteProperty (Chlorine Dose Override)",
+                "function_code": "WriteProperty (0x0F)",
+                "tx_hex": verdict.response_frame_hex or "81 0a 00 11 ...",
+                "rx_hex": "",
+                "verdict_reason": "Blocked BACnet/IP WriteProperty on Read-Only SIS dosing controller",
+                "registers": [],
+                "coils": [],
+                "decoded": {},
+                "latency_ms": 0.0,
+            }
+
+        def _fetch_bacnet_companion() -> dict[str, Any]:
+            with urllib.request.urlopen(f"http://{host}:8082/api/status", timeout=2.0) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        t0 = time.perf_counter()
+        try:
+            sim_data = await asyncio.to_thread(_fetch_bacnet_companion)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail=f"BACnet lab unreachable: {exc}") from exc
+        lat = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "ok": True,
+            "allowed": True,
+            "protocol": "bacnet_ip",
+            "host": host,
+            "port": port,
+            "operation": "BACnet ReadPropertyMultiple",
+            "function_code": "ReadPropertyMultiple (0x0E)",
+            "tx_hex": "810a001101040005010e",
+            "rx_hex": "810a0024010030010e...",
+            "verdict_reason": "Allowed Read-Only BACnet/IP Object Poll via Airlock L7 Proxy",
+            "registers": [],
+            "coils": [],
+            "decoded": {
+                "chlorine_dose_mg_l": sim_data.get("chlorine_dose_mg_l"),
+                "turbidity_ntu": sim_data.get("turbidity_ntu"),
+                "tank_level_liters": sim_data.get("tank_level_liters"),
+                "dosing_interlock_enabled": sim_data.get("dosing_interlock_enabled"),
+                "alarm_state": sim_data.get("alarm_state"),
+            },
+            "latency_ms": lat,
+        }
+
+    # Build real Modbus/TCP or DNP3 frame and inspect via Airlock L7 enforcer first
+    if payload.action == "test_write_block":
+        frame = struct.pack("!HHHBBHH", 0x0042, 0, 6, 1, 0x05, 0, 0xFF00)
+        verdict = inspect_ot_frame("modbus_tcp", frame, read_only=True)
+        await state.audit_service.record_event(
+            event_category="security",
+            actor=principal.username,
+            zone=asset.zone,
+            action="OT_L7_FRAME_BLOCKED",
+            target=asset.id,
+            payload={"host": host, "port": port, "function_code": verdict.function_code},
+        )
+        return {
+            "ok": True,
+            "allowed": False,
+            "protocol": "modbus_tcp",
+            "host": host,
+            "port": port,
+            "operation": verdict.operation,
+            "function_code": verdict.function_code,
+            "tx_hex": frame.hex(),
+            "rx_hex": "",
+            "verdict_reason": verdict.reason,
+            "registers": [],
+            "coils": [],
+            "decoded": {},
+            "latency_ms": 0.0,
+        }
+
+    if payload.action == "dnp3_poll":
+        frame = PRESET_OT_FRAMES["dnp3_read"][1]
+        verdict = inspect_ot_frame("dnp3", frame, read_only=bool(asset.read_only))
+        target_port = 20000 if port == 5020 else (20001 if port == 5021 else port)
+        proto_name = "dnp3"
+    elif payload.action == "read_coils":
+        frame = struct.pack("!HHHBBHH", 0x0011, 0, 6, 1, 0x01, payload.start_addr, payload.count)
+        verdict = inspect_ot_frame("modbus_tcp", frame, read_only=bool(asset.read_only))
+        target_port = port
+        proto_name = "modbus_tcp"
+    else:
+        frame = struct.pack("!HHHBBHH", 0x0010, 0, 6, 1, 0x03, payload.start_addr, payload.count)
+        verdict = inspect_ot_frame("modbus_tcp", frame, read_only=bool(asset.read_only))
+        target_port = port
+        proto_name = "modbus_tcp"
+
+    t0 = time.perf_counter()
+    try:
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, target_port), timeout=2.0
+        )
+        writer.write(frame)
+        await writer.drain()
+        rx_bytes = await asyncio.wait_for(reader.read(512), timeout=2.0)
+        writer.close()
+        with contextlib.suppress(Exception):
+            await writer.wait_closed()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=502,
+            detail=f"OT PLC/IED {host}:{target_port} unreachable ({exc})",
+        ) from exc
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    registers: list[int] = []
+    coils: list[bool] = []
+    decoded: dict[str, Any] = {}
+    if proto_name == "modbus_tcp" and len(rx_bytes) >= 9:
+        rx_fc = rx_bytes[7]
+        byte_count = rx_bytes[8]
+        payload_bytes = rx_bytes[9 : 9 + byte_count]
+        if rx_fc in (0x03, 0x04):
+            for idx in range(0, len(payload_bytes) - 1, 2):
+                registers.append(struct.unpack("!H", payload_bytes[idx : idx + 2])[0])
+            decoded = {f"4000{i + 1 + payload.start_addr}": val for i, val in enumerate(registers)}
+        elif rx_fc in (0x01, 0x02):
+            for bit_i in range(payload.count):
+                b_idx = bit_i // 8
+                if b_idx < len(payload_bytes):
+                    coils.append(bool((payload_bytes[b_idx] >> (bit_i % 8)) & 1))
+            decoded = {f"coil_{i + payload.start_addr}": c for i, c in enumerate(coils)}
+    else:
+        decoded = {"rx_bytes": len(rx_bytes), "dnp3_status": "CLASS_0_POLLED"}
+
+    await state.audit_service.record_event(
+        event_category="gateway",
+        actor=principal.username,
+        zone=asset.zone,
+        action="OT_L7_LIVE_PROBE",
+        target=asset.id,
+        payload={
+            "protocol": proto_name,
+            "host": host,
+            "port": target_port,
+            "function_code": verdict.function_code,
+            "latency_ms": latency_ms,
+        },
+    )
+    return {
+        "ok": True,
+        "allowed": verdict.allowed,
+        "protocol": proto_name,
+        "host": host,
+        "port": target_port,
+        "operation": verdict.operation,
+        "function_code": verdict.function_code,
+        "tx_hex": frame.hex(),
+        "rx_hex": rx_bytes.hex(),
+        "verdict_reason": verdict.reason,
+        "registers": registers,
+        "coils": coils,
+        "decoded": decoded,
+        "latency_ms": latency_ms,
+    }

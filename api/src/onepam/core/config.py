@@ -202,6 +202,18 @@ class AirlockSettings(BaseSettings):
     email_api_key: str = ""
     ai_concierge_enabled: bool = True
 
+    # Workstation Glass Canvas & Background Generator (v2.6.2)
+    ui_background_preset: str = "sapphire-console"
+    ui_background_custom_data_url: str = ""
+    ui_glass_alpha: float = Field(default=0.34, ge=0.15, le=0.75)
+    ui_glass_blur_px: int = Field(default=14, ge=0, le=32)
+    ui_wireframe_enabled: bool = True
+    ui_parallax_enabled: bool = True
+    ui_image_gen_provider: str = "procedural"
+    ui_image_gen_base_url: str = ""
+    ui_image_gen_model: str = "imagen-3.0-generate-002"
+    ui_image_gen_api_key: str = ""
+
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: Any) -> Any:

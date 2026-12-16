@@ -716,3 +716,49 @@ def test_assets_ltree_vault_connect_profile_shares_storage_policies_sessions_aud
         assert 'filename="airlock-audit-export.json"' in exp_dl.headers["content-disposition"]
         assert json.loads(exp_dl.content)["framework"] == "NIS2"
         assert __version__ == "2.6.1"
+
+
+def test_workstation_canvas_meta_and_procedural_background_generator() -> None:
+    """Verify /api/v1/meta exposes public workstation canvas fields and procedural plate gen works offline."""
+    app, cfg = _make_app()
+    admin_hdr = _auth_header(cfg, sub="admin", role="SystemAdmin")
+    op_hdr = _auth_header(cfg, sub="marco", role="Operator")
+
+    with TestClient(app) as client:
+        meta = client.get("/api/v1/meta")
+        assert meta.status_code == 200
+        ws = meta.json().get("workstation", {})
+        assert ws["background_preset"] == "sapphire-console"
+        assert ws["wireframe_enabled"] is True
+
+        # Non-admin denied
+        denied = client.post(
+            "/api/v1/admin/workstation/generate-background",
+            headers=op_hdr,
+            json={"prompt": "Substation gallery", "provider": "procedural"},
+        )
+        assert denied.status_code == 403
+
+        # Admin procedural plate generation updates active org canvas settings
+        gen = client.post(
+            "/api/v1/admin/workstation/generate-background",
+            headers=admin_hdr,
+            json={
+                "prompt": "Substation concrete control hall",
+                "style": "obsidian_substation",
+                "theme": "dark",
+                "provider": "procedural",
+                "save_as_active": True,
+            },
+        )
+        assert gen.status_code == 200
+        body = gen.json()
+        assert body["ok"] is True
+        assert body["provider_used"] == "procedural"
+        assert body["data_url"].startswith("data:image/svg+xml;base64,")
+        assert body["saved"] is True
+
+        updated_meta = client.get("/api/v1/meta").json()["workstation"]
+        assert updated_meta["background_preset"] == "custom"
+        assert updated_meta["background_custom_data_url"].startswith("data:image/svg+xml;base64,")
+

@@ -46,10 +46,69 @@ WORKFLOW_SCHEMA_STATEMENTS: tuple[str, ...] = (
         approvers JSONB NOT NULL DEFAULT '[]'::jsonb,
         break_glass_auto_rotate BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        expires_at BIGINT
+        expires_at BIGINT,
+        vendor_email TEXT NOT NULL DEFAULT '',
+        ttl_minutes INT,
+        issued_share_id TEXT NOT NULL DEFAULT '',
+        issued_verification_code TEXT NOT NULL DEFAULT ''
     );
     """,
+    """
+    ALTER TABLE pam_jit_requests
+        ADD COLUMN IF NOT EXISTS vendor_email TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS ttl_minutes INT,
+        ADD COLUMN IF NOT EXISTS issued_share_id TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS issued_verification_code TEXT NOT NULL DEFAULT '';
+    """,
 )
+
+
+def _row_to_jit_request(row: Any) -> JITRequestOut:
+    """Hydrate a ``JITRequestOut`` safely from an asyncpg ``Record`` or test dict."""
+    raw_approvers = row["approvers"]
+    approvers = (
+        json.loads(raw_approvers)
+        if isinstance(raw_approvers, str)
+        else list(raw_approvers or [])
+    )
+    created_at = row["created_at"]
+    created_iso = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at)
+    vendor_email = (
+        str(row["vendor_email"])
+        if "vendor_email" in row and row["vendor_email"] is not None
+        else ""
+    )
+    ttl_raw = row["ttl_minutes"] if "ttl_minutes" in row else None
+    ttl_minutes = int(ttl_raw) if ttl_raw is not None else None
+    issued_share_id = (
+        str(row["issued_share_id"])
+        if "issued_share_id" in row and row["issued_share_id"] is not None
+        else ""
+    )
+    issued_verification_code = (
+        str(row["issued_verification_code"])
+        if "issued_verification_code" in row and row["issued_verification_code"] is not None
+        else ""
+    )
+    return JITRequestOut(
+        id=str(row["id"]),
+        requester=row["requester"],
+        asset_id=row["asset_id"],
+        zone=row["zone"],
+        workflow_id=row["workflow_id"],
+        ticket_ref=row["ticket_ref"],
+        reason=row["reason"],
+        status=row["status"],
+        approvals_required=row["approvals_required"],
+        approvers=approvers,
+        break_glass_auto_rotate=row["break_glass_auto_rotate"],
+        created_at=created_iso,
+        expires_at=row["expires_at"],
+        vendor_email=vendor_email,
+        ttl_minutes=ttl_minutes,
+        issued_share_id=issued_share_id,
+        issued_verification_code=issued_verification_code,
+    )
 
 
 def _default_workflows() -> list[WorkflowDefinition]:
@@ -127,6 +186,46 @@ def _default_workflows() -> list[WorkflowDefinition]:
                 {"id": "e2-3", "source": "n2", "target": "n3", "label": "120m TTL"},
             ],
         ),
+        WorkflowDefinition(
+            id="wf-global-vendor-4eyes",
+            name="All-Sites Vendor 4-Eyes Approval",
+            zone="*",
+            ttl_minutes=45,
+            require_dual_approval=True,
+            break_glass_auto_rotate=True,
+            chatops_channel="#ot-security-soc",
+            nodes=[
+                {
+                    "id": "n1",
+                    "type": "airlockWorkflow",
+                    "position": {"x": 40, "y": 80},
+                    "data": {"label": "Vendor Request + Work Order", "stage": "trigger"},
+                },
+                {
+                    "id": "n2",
+                    "type": "airlockWorkflow",
+                    "position": {"x": 300, "y": 80},
+                    "data": {"label": "4-Eyes Dual Approvers", "stage": "approval"},
+                },
+                {
+                    "id": "n3",
+                    "type": "airlockWorkflow",
+                    "position": {"x": 560, "y": 80},
+                    "data": {"label": "6-Digit PIN Vendor Portal", "stage": "mfa"},
+                },
+                {
+                    "id": "n4",
+                    "type": "airlockWorkflow",
+                    "position": {"x": 820, "y": 80},
+                    "data": {"label": "Auto-Mint Pass & Soft Exit", "stage": "enforce"},
+                },
+            ],
+            edges=[
+                {"id": "e1-2", "source": "n1", "target": "n2", "label": "2 Approvers"},
+                {"id": "e2-3", "source": "n2", "target": "n3", "label": "2/2 Approved"},
+                {"id": "e3-4", "source": "n3", "target": "n4", "label": "45m TTL"},
+            ],
+        ),
     ]
 
 
@@ -170,7 +269,14 @@ class WorkflowStore:
                     wf.require_dual_approval,
                     wf.break_glass_auto_rotate,
                     wf.chatops_channel,
-                    json.dumps({"nodes": wf.nodes, "edges": wf.edges}),
+                    json.dumps(
+                        {
+                            "nodes": wf.nodes,
+                            "edges": wf.edges,
+                            "require_ticket": wf.require_ticket,
+                            "require_mfa_step_up": wf.require_mfa_step_up,
+                        }
+                    ),
                 )
             wf_rows = await conn.fetch(
                 """
@@ -191,6 +297,8 @@ class WorkflowStore:
                     zone=row["zone"],
                     ttl_minutes=row["ttl_minutes"],
                     require_dual_approval=row["require_dual_approval"],
+                    require_ticket=bool(graph.get("require_ticket", False)),
+                    require_mfa_step_up=bool(graph.get("require_mfa_step_up", True)),
                     break_glass_auto_rotate=row["break_glass_auto_rotate"],
                     chatops_channel=row["chatops_channel"],
                     nodes=list(graph.get("nodes", [])),
@@ -200,33 +308,14 @@ class WorkflowStore:
                 """
                 SELECT id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
                        status, approvals_required, approvers, break_glass_auto_rotate,
-                       created_at, expires_at
+                       created_at, expires_at, vendor_email, ttl_minutes,
+                       issued_share_id, issued_verification_code
                 FROM pam_jit_requests
                 ORDER BY created_at ASC
                 """
             )
             for row in req_rows:
-                raw_approvers = row["approvers"]
-                approvers = (
-                    json.loads(raw_approvers)
-                    if isinstance(raw_approvers, str)
-                    else list(raw_approvers or [])
-                )
-                req = JITRequestOut(
-                    id=str(row["id"]),
-                    requester=row["requester"],
-                    asset_id=row["asset_id"],
-                    zone=row["zone"],
-                    workflow_id=row["workflow_id"],
-                    ticket_ref=row["ticket_ref"],
-                    reason=row["reason"],
-                    status=row["status"],
-                    approvals_required=row["approvals_required"],
-                    approvers=approvers,
-                    break_glass_auto_rotate=row["break_glass_auto_rotate"],
-                    created_at=row["created_at"].isoformat(),
-                    expires_at=row["expires_at"],
-                )
+                req = _row_to_jit_request(row)
                 self._requests[req.id] = req
 
     def list_workflows(self) -> list[WorkflowDefinition]:
@@ -260,7 +349,14 @@ class WorkflowStore:
                     wf.require_dual_approval,
                     wf.break_glass_auto_rotate,
                     wf.chatops_channel,
-                    json.dumps({"nodes": wf.nodes, "edges": wf.edges}),
+                    json.dumps(
+                        {
+                            "nodes": wf.nodes,
+                            "edges": wf.edges,
+                            "require_ticket": wf.require_ticket,
+                            "require_mfa_step_up": wf.require_mfa_step_up,
+                        }
+                    ),
                 )
         return wf
 
@@ -287,6 +383,8 @@ class WorkflowStore:
             break_glass_auto_rotate=wf.break_glass_auto_rotate,
             created_at=datetime.now(UTC).isoformat(),
             expires_at=None,
+            vendor_email=payload.vendor_email.strip(),
+            ttl_minutes=payload.ttl_minutes,
         )
         self._requests[req.id] = req
         return req
@@ -305,7 +403,7 @@ class WorkflowStore:
         if req is None:
             raise KeyError(f"JIT request '{req_id}' not found")
         wf = self._workflows.get(req.workflow_id)
-        ttl_minutes = wf.ttl_minutes if wf is not None else 60
+        ttl_minutes = req.ttl_minutes or (wf.ttl_minutes if wf is not None else 60)
         ts = now_ts if now_ts is not None else int(time.time())
 
         if payload.decision == "deny":
@@ -356,14 +454,20 @@ class WorkflowStore:
                 INSERT INTO pam_jit_requests (
                     id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
                     status, approvals_required, approvers, break_glass_auto_rotate,
-                    created_at, expires_at
+                    created_at, expires_at, vendor_email, ttl_minutes,
+                    issued_share_id, issued_verification_code
                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::timestamptz, $13
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::timestamptz, $13,
+                    $14, $15, $16, $17
                 )
                 ON CONFLICT (id) DO UPDATE SET
                     status = EXCLUDED.status,
                     approvers = EXCLUDED.approvers,
-                    expires_at = EXCLUDED.expires_at
+                    expires_at = EXCLUDED.expires_at,
+                    vendor_email = EXCLUDED.vendor_email,
+                    ttl_minutes = EXCLUDED.ttl_minutes,
+                    issued_share_id = EXCLUDED.issued_share_id,
+                    issued_verification_code = EXCLUDED.issued_verification_code
                 """,
                 uuid.UUID(req.id),
                 req.requester,
@@ -378,6 +482,10 @@ class WorkflowStore:
                 req.break_glass_auto_rotate,
                 datetime.fromisoformat(req.created_at),
                 req.expires_at,
+                req.vendor_email,
+                req.ttl_minutes,
+                req.issued_share_id,
+                req.issued_verification_code,
             )
 
     async def submit_request_async(self, payload: JITRequestIn) -> JITRequestOut:
@@ -441,7 +549,8 @@ class WorkflowStore:
                         """
                         SELECT id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
                                status, approvals_required, approvers, break_glass_auto_rotate,
-                               created_at, expires_at
+                               created_at, expires_at, vendor_email, ttl_minutes,
+                               issued_share_id, issued_verification_code
                         FROM pam_jit_requests
                         WHERE requester = $1
                           AND status = 'approved'
@@ -457,27 +566,7 @@ class WorkflowStore:
                         ts,
                     )
                 if row is not None:
-                    raw_approvers = row["approvers"]
-                    approvers = (
-                        json.loads(raw_approvers)
-                        if isinstance(raw_approvers, str)
-                        else list(raw_approvers or [])
-                    )
-                    hydrated = JITRequestOut(
-                        id=str(row["id"]),
-                        requester=row["requester"],
-                        asset_id=row["asset_id"],
-                        zone=row["zone"],
-                        workflow_id=row["workflow_id"],
-                        ticket_ref=row["ticket_ref"],
-                        reason=row["reason"],
-                        status=row["status"],
-                        approvals_required=row["approvals_required"],
-                        approvers=approvers,
-                        break_glass_auto_rotate=row["break_glass_auto_rotate"],
-                        created_at=row["created_at"].isoformat(),
-                        expires_at=row["expires_at"],
-                    )
+                    hydrated = _row_to_jit_request(row)
                     self._requests[hydrated.id] = hydrated
                     return True
                 return False
@@ -506,34 +595,15 @@ class WorkflowStore:
                     """
                     SELECT id, requester, asset_id, zone, workflow_id, ticket_ref, reason,
                            status, approvals_required, approvers, break_glass_auto_rotate,
-                           created_at, expires_at
+                           created_at, expires_at, vendor_email, ttl_minutes,
+                           issued_share_id, issued_verification_code
                     FROM pam_jit_requests
                     WHERE status IN ('approved', 'revoked')
                     ORDER BY created_at ASC
                     """
                 )
             for row in rows:
-                raw_approvers = row["approvers"]
-                approvers = (
-                    json.loads(raw_approvers)
-                    if isinstance(raw_approvers, str)
-                    else list(raw_approvers or [])
-                )
-                req = JITRequestOut(
-                    id=str(row["id"]),
-                    requester=row["requester"],
-                    asset_id=row["asset_id"],
-                    zone=row["zone"],
-                    workflow_id=row["workflow_id"],
-                    ticket_ref=row["ticket_ref"],
-                    reason=row["reason"],
-                    status=row["status"],
-                    approvals_required=row["approvals_required"],
-                    approvers=approvers,
-                    break_glass_auto_rotate=row["break_glass_auto_rotate"],
-                    created_at=row["created_at"].isoformat(),
-                    expires_at=row["expires_at"],
-                )
+                req = _row_to_jit_request(row)
                 self._requests[req.id] = req
         except Exception as exc:  # noqa: BLE001
             _logger.warning(f"[onepam-jit] Reaper PG18 sync skipped: {exc}")

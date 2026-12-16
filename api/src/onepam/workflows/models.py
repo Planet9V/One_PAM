@@ -34,6 +34,8 @@ class JITRequestIn(BaseModel):
     workflow_id: str
     ticket_ref: str = Field(default="", max_length=64)
     reason: str = Field(min_length=4, max_length=500)
+    vendor_email: str = Field(default="", max_length=254)
+    ttl_minutes: int | None = Field(default=None, ge=5, le=1440)
 
 
 class JITRequestOut(BaseModel):
@@ -55,6 +57,10 @@ class JITRequestOut(BaseModel):
     break_glass_auto_rotate: bool = False
     created_at: str
     expires_at: int | None = None
+    vendor_email: str = ""
+    ttl_minutes: int | None = None
+    issued_share_id: str = ""
+    issued_verification_code: str = ""
 
 
 class JITDecisionIn(BaseModel):

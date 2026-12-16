@@ -2,15 +2,25 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
+  Compass,
+  FlaskConical,
   Globe,
   Home,
+  KeyRound,
+  Layers,
   Lock,
   LogIn,
   LogOut,
+  Menu,
   Moon,
   Server,
   Settings,
@@ -21,6 +31,7 @@ import {
   UserCheck,
   UserCog,
   Users,
+  X,
 } from "lucide-react";
 import { AccessPathsPreview } from "@/components/AccessPathsPreview";
 import { AccountSecurityPanel } from "@/components/AccountSecurityPanel";
@@ -50,12 +61,24 @@ import { AdminLeadsPanel } from "@/components/admin/AdminLeadsPanel";
 import { AdminSettingsPanel } from "@/components/admin/AdminSettingsPanel";
 import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { AdminVaultPanel } from "@/components/admin/AdminVaultPanel";
+import { AddEquipmentDrawer } from "@/components/ops/AddEquipmentDrawer";
+import { ClientLabSwitcher } from "@/components/ops/ClientLabSwitcher";
+import { GrantVendorAccessDrawer } from "@/components/ops/GrantVendorAccessDrawer";
+import { GuidedDemoTour } from "@/components/ops/GuidedDemoTour";
 import { DataState } from "@/components/shared/DataState";
 import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -64,9 +87,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
+import { useDemoOps } from "@/context/DemoOpsContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
+  useActiveSessionsQuery,
+  useAdminLabsQuery,
   useBoardBlueprintQuery,
   useConciergeStatusQuery,
   useHealthQuery,
@@ -75,20 +101,64 @@ import {
 } from "@/hooks/useAirlockQueries";
 import {
   ADMIN_HUB_SECTIONS,
+  ADMIN_NAV_ITEMS,
   AirlockSection,
+  DEMO_LAB_NAV_ITEMS,
   getSectionHeading,
   getSectionTabs,
+  hasAnyPermission,
   isAdminPrincipal,
   isPrimaryNavAllowed,
   isSectionAllowed,
   PRIMARY_NAV_GROUPS,
   PrimaryNavItem,
 } from "@/lib/navigation";
+import { detectActiveClientSector } from "@/lib/sectorDemos";
 import { LOCALE_LABELS, SupportedLocale } from "@/locales/translations";
 
 export type { AirlockSection };
 
 const LOCALES: SupportedLocale[] = ["en", "nl", "de", "fr", "it", "es"];
+
+interface DemoRoleOption {
+  username: string;
+  shortLabel: string;
+  fullLabel: string;
+  defaultPassword: string;
+}
+
+const DEMO_ROLE_OPTIONS: readonly DemoRoleOption[] = [
+  {
+    username: "elena",
+    shortLabel: "Elena · Approver",
+    fullLabel: "Elena — Facility Manager (Approver)",
+    defaultPassword: "OTLead!2026",
+  },
+  {
+    username: "marcus",
+    shortLabel: "Marcus · Engineer",
+    fullLabel: "Marcus — Controls Engineer",
+    defaultPassword: "OTLead!2026",
+  },
+  {
+    username: "dana",
+    shortLabel: "Dana · Dispatcher",
+    fullLabel: "Dana — Dispatcher",
+    defaultPassword: "OTLead!2026",
+  },
+  {
+    username: "casey",
+    shortLabel: "Casey · Auditor",
+    fullLabel: "Casey — Compliance Auditor",
+    defaultPassword: "OTLead!2026",
+  },
+  {
+    username: "admin",
+    shortLabel: "System Admin",
+    fullLabel: "System Admin — Full Access",
+    defaultPassword: "AirlockAdmin!2026",
+  },
+];
 
 function NavItemIcon({
   iconName,
@@ -120,7 +190,7 @@ export function AirlockShell({ activeSection = "overview" }: { activeSection?: A
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted">
-        Eigenia Airlock...
+        Loading Eigenia Airlock...
       </div>
     );
   }
@@ -177,16 +247,35 @@ function BoardDataSection({
 }
 
 function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSection }) {
+  const pathname = usePathname();
+  const queryClient = useQueryClient();
   const { locale, setLocale, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
-  const { principal, signOut } = useAuth();
+  const { principal, signIn, signOut } = useAuth();
+  const { openGrantDrawer, tourOpen, startTour, closeTour, recordVisitedRoute } = useDemoOps();
+
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [adminGroupOpen, setAdminGroupOpen] = useState(() =>
+    ADMIN_HUB_SECTIONS.includes(activeSection)
+  );
+  const [switchingRole, setSwitchingRole] = useState(false);
+  const [adminPromptOpen, setAdminPromptOpen] = useState(false);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminPromptError, setAdminPromptError] = useState<string | null>(null);
 
   const healthQuery = useHealthQuery();
   const metaQuery = useMetaQuery();
+  const labsQuery = useAdminLabsQuery();
+  const activeSessionsQuery = useActiveSessionsQuery();
   const conciergeStatusQuery = useConciergeStatusQuery();
   const conciergeEnabled = conciergeStatusQuery.data?.enabled !== false;
+
+  useEffect(() => {
+    if (pathname) recordVisitedRoute(pathname);
+  }, [pathname, recordVisitedRoute]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -204,19 +293,81 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   const overallOk = health?.status === "ok";
   const productionMode = Boolean(meta?.production_mode);
   const isAdmin = isAdminPrincipal(principal);
+  const activeSessionsCount = (activeSessionsQuery.data ?? []).length;
+  const activeSector = detectActiveClientSector(labsQuery.data?.labs ?? []);
 
-  const visibleNavGroups = useMemo(
+  const canGrantVendorPass = hasAnyPermission(
+    ["single_use:issue", "jit:request"],
+    principal
+  );
+
+  const currentUsername = principal?.username?.toLowerCase() ?? "";
+  const matchedDemoRole = DEMO_ROLE_OPTIONS.find((r) => r.username === currentUsername);
+
+  const handleDemoRoleSwitch = async (targetUsername: string) => {
+    if (!targetUsername || targetUsername === currentUsername) return;
+    const target = DEMO_ROLE_OPTIONS.find((r) => r.username === targetUsername);
+    if (!target) return;
+
+    setSwitchingRole(true);
+    setAdminPromptError(null);
+    try {
+      await signIn(target.username, target.defaultPassword);
+      await queryClient.invalidateQueries();
+    } catch {
+      if (target.username === "admin") {
+        setAdminPassword("");
+        setAdminPromptError(null);
+        setAdminPromptOpen(true);
+      }
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
+
+  const handleAdminPromptSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminPassword.trim()) return;
+    setSwitchingRole(true);
+    setAdminPromptError(null);
+    try {
+      await signIn("admin", adminPassword);
+      await queryClient.invalidateQueries();
+      setAdminPromptOpen(false);
+      setAdminPassword("");
+    } catch (err) {
+      setAdminPromptError(
+        err instanceof Error ? err.message : "Invalid System Admin password."
+      );
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
+
+  const visibleNavItems = useMemo(
     () =>
-      PRIMARY_NAV_GROUPS.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => isPrimaryNavAllowed(item, principal, productionMode)),
-      })).filter((group) => group.items.length > 0),
+      PRIMARY_NAV_GROUPS.flatMap((group) =>
+        group.items.filter((item) => isPrimaryNavAllowed(item, principal, productionMode))
+      ),
     [principal, productionMode]
   );
 
-  const allVisibleNavItems = useMemo(
-    () => visibleNavGroups.flatMap((group) => group.items),
-    [visibleNavGroups]
+  const visibleDemoLabItems = useMemo(
+    () =>
+      DEMO_LAB_NAV_ITEMS.filter((item) =>
+        hasAnyPermission(item.requiredPermissions, principal)
+      ),
+    [principal]
+  );
+
+  const visibleAdminItems = useMemo(
+    () =>
+      isAdmin
+        ? ADMIN_NAV_ITEMS.filter((item) =>
+            hasAnyPermission(item.requiredPermissions, principal)
+          )
+        : [],
+    [isAdmin, principal]
   );
 
   const sectionTabs = useMemo(
@@ -310,235 +461,473 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
     }
   };
 
-  return (
-    <div className="flex min-h-screen bg-canvas text-primary">
-      <aside className="hidden w-60 shrink-0 flex-col justify-between border-r border-white/[0.06] bg-surface/90 p-4 lg:flex">
-        <div className="flex flex-col gap-6">
-          <Link href="/" className="flex cursor-pointer items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-md bg-action text-white">
+  const sidebarContent = (collapsed: boolean) => (
+    <div className="flex h-full flex-col justify-between">
+      <div className="flex flex-col gap-5 overflow-y-auto px-3 py-4">
+        {/* Brand */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link
+            href="/"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex min-w-0 cursor-pointer items-center gap-2.5"
+          >
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-dutchOrange text-white shadow-sm">
               <Lock className="size-4" />
             </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold tracking-tight">{t("brand")}</span>
-              <span className="text-[11px] text-muted">
-                {meta?.organization || "OT & Operations Access"}
-              </span>
-            </div>
-          </Link>
-
-          <nav aria-label="Primary" className="flex flex-col gap-5">
-            {visibleNavGroups.map((group) => (
-              <div key={group.groupKey} className="flex flex-col gap-1">
-                <span className="px-3 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                  {t(group.groupKey)}
-                </span>
-                {group.items.map(({ id, href, labelKey, iconName, matches }) => {
-                  const active = matches.includes(activeSection);
-                  return (
-                    <Link
-                      key={id}
-                      href={href}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-                        active
-                          ? "bg-action text-white shadow-sm"
-                          : "text-secondary hover:bg-subtle hover:text-primary"
-                      }`}
-                    >
-                      <NavItemIcon iconName={iconName} className="size-4 shrink-0" />
-                      <span>{t(labelKey)}</span>
-                    </Link>
-                  );
-                })}
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold tracking-tight text-primary">
+                  {t("brand")}
+                </div>
+                <div className="truncate text-[11px] text-muted">
+                  {meta?.organization || "OT Operations Access"}
+                </div>
               </div>
-            ))}
+            )}
+          </Link>
+        </div>
+
+        {/* Primary Operations Navigation */}
+        <div className="space-y-1">
+          {!collapsed && (
+            <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              Operations
+            </div>
+          )}
+          <nav aria-label="Primary" className="space-y-0.5">
+            {visibleNavItems.map(({ id, href, labelKey, iconName, matches }) => {
+              const active = matches.includes(activeSection);
+              const friendlyLabel =
+                id === "overview"
+                  ? "Operations Monitor"
+                  : id === "workflows"
+                    ? "Access Flow Designer"
+                    : id === "workspace"
+                      ? "OT Equipment"
+                      : id === "requests"
+                        ? "Vendor Access"
+                        : id === "sessions"
+                          ? "Sessions & Audits"
+                          : t(labelKey);
+
+              return (
+                <Link
+                  key={id}
+                  href={href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title={collapsed ? friendlyLabel : undefined}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-dutchOrange/12 text-dutchOrange"
+                      : "text-secondary hover:bg-subtle hover:text-primary"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <NavItemIcon iconName={iconName} className="size-4 shrink-0" />
+                    {!collapsed && <span className="truncate">{friendlyLabel}</span>}
+                  </span>
+                  {!collapsed && id === "overview" && activeSessionsCount > 0 && (
+                    <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {activeSessionsCount} OPEN
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </nav>
         </div>
 
-        <div className="flex flex-col gap-2.5 border-t border-hairline pt-4">
-          {isAdmin && (
-            <Link
-              href="/admin/settings"
-              className={`flex cursor-pointer items-center gap-2.5 rounded-full px-3.5 py-2 text-xs font-medium transition-colors duration-150 ${
-                ADMIN_HUB_SECTIONS.includes(activeSection)
-                  ? "bg-action text-white shadow-sm"
-                  : "text-secondary hover:bg-subtle hover:text-primary"
-              }`}
-            >
-              <Settings className="size-4 shrink-0" />
-              <span>{t("tabAdminSettings")}</span>
-            </Link>
-          )}
-
-          <Link
-            href="/account"
-            className={`flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-              activeSection === "account"
-                ? "bg-action text-white"
-                : "text-secondary hover:bg-subtle hover:text-primary"
-            }`}
-          >
-            <UserCog className="size-4 shrink-0" />
-            <span>{t("tabAccount")}</span>
-          </Link>
-
-          <div className="flex items-center gap-2 pt-1">
-            <Select value={locale} onValueChange={(v) => setLocale(v as SupportedLocale)}>
-              <SelectTrigger aria-label="Language" className="h-8 flex-1 text-xs">
-                <Globe className="mr-1.5 size-3.5 text-muted" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LOCALES.map((code) => (
-                  <SelectItem key={code} value={code}>
-                    {LOCALE_LABELS[code]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 cursor-pointer px-2.5"
-              onClick={toggleTheme}
-              aria-label={theme === "dark" ? t("themeLight") : t("themeDark")}
-              title={theme === "dark" ? t("themeLight") : t("themeDark")}
-            >
-              {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-            </Button>
+        {/* Client Labs & Demo Profiles */}
+        {visibleDemoLabItems.length > 0 && (
+          <div className="space-y-1 border-t border-hairline pt-4">
+            {!collapsed && (
+              <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Client Labs &amp; Templates
+              </div>
+            )}
+            <nav aria-label="Client Labs" className="space-y-0.5">
+              {visibleDemoLabItems.map((item) => {
+                const active = activeSection === item.id;
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    title={collapsed ? item.label : undefined}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                      active
+                        ? "bg-dutchOrange/12 text-dutchOrange"
+                        : "text-secondary hover:bg-subtle hover:text-primary"
+                    }`}
+                  >
+                    {item.id === "admin-labs" ? (
+                      <FlaskConical className="size-4 shrink-0" />
+                    ) : (
+                      <Layers className="size-4 shrink-0" />
+                    )}
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
-        </div>
+        )}
+
+        {/* Collapsible Admin Group */}
+        {visibleAdminItems.length > 0 && (
+          <div className="space-y-1 border-t border-hairline pt-4">
+            <button
+              type="button"
+              onClick={() => setAdminGroupOpen((o) => !o)}
+              className="flex w-full cursor-pointer items-center justify-between px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted hover:text-primary"
+            >
+              {!collapsed ? (
+                <>
+                  <span>Administration</span>
+                  <ChevronDown
+                    className={`size-3 transition-transform ${adminGroupOpen ? "rotate-180" : ""}`}
+                  />
+                </>
+              ) : (
+                <Settings className="mx-auto size-4" />
+              )}
+            </button>
+
+            {(adminGroupOpen || collapsed) && (
+              <nav aria-label="Admin" className="space-y-0.5">
+                {visibleAdminItems.map((item) => {
+                  const active = activeSection === item.id;
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-dutchOrange/12 text-dutchOrange"
+                          : "text-secondary hover:bg-subtle hover:text-primary"
+                      }`}
+                    >
+                      <Settings className="size-3.5 shrink-0 opacity-75" />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Footer Account & Collapse */}
+      <div className="border-t border-hairline p-3">
+        {principal?.authenticated ? (
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/account"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-subtle"
+            >
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-dutchOrange/15 text-dutchOrange">
+                <UserCheck className="size-3.5" />
+              </div>
+              {!collapsed && (
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-primary">{principal.username}</div>
+                  <div className="truncate text-[10px] text-muted">{principal.role}</div>
+                </div>
+              )}
+            </Link>
+            {!collapsed && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="size-8 cursor-pointer p-0 text-muted hover:text-primary"
+                onClick={() => void signOut()}
+                title={t("signOut")}
+                aria-label={t("signOut")}
+              >
+                <LogOut className="size-3.5" />
+              </Button>
+            )}
+          </div>
+        ) : (
+          <Button asChild variant="outline" size="sm" className="w-full">
+            <Link href="/login">
+              <LogIn className="size-3.5" data-icon="inline-start" />
+              {!collapsed && t("signIn")}
+            </Link>
+          </Button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((c) => !c)}
+          className="mt-2 hidden w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-hairline bg-subtle/60 py-1 text-[11px] text-muted hover:text-primary lg:flex"
+        >
+          {collapsed ? (
+            <ChevronRight className="size-3.5" />
+          ) : (
+            <>
+              <ChevronLeft className="size-3.5" />
+              <span>Collapse sidebar</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-canvas text-primary">
+      {/* Desktop Left Sidebar */}
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 border-r border-hairline bg-surface transition-[width] duration-200 lg:block ${
+          sidebarCollapsed ? "w-16" : "w-60"
+        }`}
+      >
+        {sidebarContent(sidebarCollapsed)}
       </aside>
 
+      {/* Mobile Sidebar Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/50"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-64 border-r border-hairline bg-surface">
+            <button
+              type="button"
+              aria-label="Close navigation"
+              onClick={() => setMobileMenuOpen(false)}
+              className="absolute right-3 top-3 cursor-pointer rounded p-1 text-muted hover:bg-subtle hover:text-primary"
+            >
+              <X className="size-4" />
+            </button>
+            {sidebarContent(false)}
+          </aside>
+        </div>
+      )}
+
+      {/* Right Workspace Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-canvas/85 backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold tracking-tight lg:hidden">
-                  {t("brand")} ·
-                </span>
-                <h1 className="text-sm font-semibold tracking-tight text-primary">
+        {/* Clean Single-Row Top Utility Bar */}
+        <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur-sm">
+          <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="size-8 cursor-pointer p-0 lg:hidden"
+                aria-label="Open navigation"
+                onClick={() => setMobileMenuOpen(true)}
+              >
+                <Menu className="size-4" />
+              </Button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-semibold tracking-tight text-primary sm:text-base">
                   {heading.title}
                 </h1>
               </div>
-              {activeSection !== "overview" && (
-                <p className="text-xs text-muted">{heading.description}</p>
-              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {isAdmin ? (
-                <Link href="/admin/settings#system-health" className="cursor-pointer">
-                  <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
-                    <CheckCircle2 className="mr-1 size-3" />
-                    {health
-                      ? overallOk
-                        ? t("systemHealthy")
-                        : t("systemAttention")
-                      : t("statusChecking")}
-                  </Badge>
-                </Link>
-              ) : (
-                <Badge variant={health ? (overallOk ? "success" : "warning") : "default"}>
-                  <CheckCircle2 className="mr-1 size-3" />
-                  {health
-                    ? overallOk
-                      ? t("systemHealthy")
-                      : t("systemAttention")
-                    : t("statusChecking")}
-                </Badge>
+            <div className="flex shrink-0 items-center gap-2">
+              <ClientLabSwitcher />
+
+              {!productionMode && (
+                <Select
+                  value={matchedDemoRole ? matchedDemoRole.username : currentUsername || undefined}
+                  disabled={switchingRole}
+                  onValueChange={(v) => void handleDemoRoleSwitch(v)}
+                >
+                  <SelectTrigger
+                    aria-label="Switch Demo Role"
+                    data-testid="demo-role-switcher"
+                    className="h-8 w-[152px] rounded-md text-xs"
+                  >
+                    <UserCheck className="mr-1.5 size-3.5 shrink-0 text-dutchOrange" />
+                    <SelectValue placeholder={principal?.username || "Switch Role"}>
+                      {switchingRole
+                        ? "Switching..."
+                        : matchedDemoRole?.shortLabel ||
+                          (principal?.username ? `${principal.username}` : "Switch Role")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {!matchedDemoRole && principal?.username && (
+                      <SelectItem value={currentUsername}>
+                        {principal.username} ({principal.role})
+                      </SelectItem>
+                    )}
+                    {DEMO_ROLE_OPTIONS.map((roleOpt) => (
+                      <SelectItem key={roleOpt.username} value={roleOpt.username}>
+                        {roleOpt.fullLabel}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
+
+              <Button
+                type="button"
+                variant={tourOpen ? "default" : "outline"}
+                size="sm"
+                className="h-8 cursor-pointer gap-1.5 rounded-md px-2.5 text-xs"
+                onClick={() => (tourOpen ? closeTour() : startTour(activeSector.key))}
+              >
+                <Compass className="size-3.5" />
+                <span className="hidden md:inline">{tourOpen ? "Tour Active" : "Guided Tour"}</span>
+              </Button>
+
+              {canGrantVendorPass && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 cursor-pointer gap-1.5 rounded-md px-3 text-xs font-semibold shadow-sm"
+                  onClick={() =>
+                    openGrantDrawer({
+                      assetId: activeSector.primaryAssetId,
+                      vendorEmail: activeSector.defaultVendorEmail,
+                      reason: activeSector.defaultWorkSummary,
+                    })
+                  }
+                >
+                  <KeyRound className="size-3.5" />
+                  <span className="hidden sm:inline">Grant Vendor Access</span>
+                  <span className="sm:hidden">Grant</span>
+                </Button>
+              )}
+
+              <Link
+                href={isAdmin ? "/admin/settings#system-health" : "/sessions"}
+                title={health ? (overallOk ? t("systemHealthy") : t("systemAttention")) : t("statusChecking")}
+                className="hidden cursor-pointer items-center gap-1.5 rounded-md border border-hairline bg-subtle px-2 py-1 text-[11px] font-medium text-secondary hover:text-primary xl:inline-flex"
+              >
+                <CheckCircle2
+                  className={`size-3.5 ${
+                    health ? (overallOk ? "text-emerald-500" : "text-amber-500") : "text-muted"
+                  }`}
+                />
+                <span>{health ? (overallOk ? "Healthy" : "Attention") : "..."}</span>
+              </Link>
 
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="cursor-pointer rounded-full px-3.5"
+                className="hidden h-8 cursor-pointer gap-1 rounded-md px-2 text-xs sm:inline-flex"
                 onClick={() => setAssistantOpen(true)}
+                title="Command & Concierge (Ctrl+K)"
               >
-                <Sparkles className="size-3.5 text-dutchOrange" data-icon="inline-start" />
-                <span>Command</span>
-                <kbd className="ml-1.5 hidden rounded border border-hairline bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted sm:inline">
-                  ⌘K
-                </kbd>
+                <Sparkles className="size-3.5 text-dutchOrange" />
+                <kbd className="font-mono text-[10px] text-muted">⌘K</kbd>
               </Button>
 
-              {principal?.authenticated ? (
-                <div className="flex items-center gap-1.5">
-                  <Link href="/account" className="cursor-pointer">
-                    <Badge variant="default">
-                      <UserCheck className="mr-1 size-3 text-dutchOrange" />
-                      {principal.username}
-                    </Badge>
-                  </Link>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="cursor-pointer"
-                    onClick={() => void signOut()}
-                  >
-                    <LogOut className="size-3.5" data-icon="inline-start" />
-                    {t("signOut")}
-                  </Button>
-                </div>
-              ) : (
-                <Button asChild type="button" variant="outline" size="sm">
-                  <Link href="/login" className="cursor-pointer">
-                    <LogIn className="size-3.5" data-icon="inline-start" />
-                    {t("signIn")}
-                  </Link>
-                </Button>
-              )}
+              <Select value={locale} onValueChange={(v) => setLocale(v as SupportedLocale)}>
+                <SelectTrigger
+                  aria-label="Language"
+                  className="hidden h-8 w-[76px] rounded-md text-xs md:flex"
+                >
+                  <Globe className="mr-1 size-3.5 text-muted" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LOCALES.map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {LOCALE_LABELS[code]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="size-8 cursor-pointer rounded-md p-0"
+                onClick={toggleTheme}
+                aria-label={theme === "dark" ? t("themeLight") : t("themeDark")}
+                title={theme === "dark" ? t("themeLight") : t("themeDark")}
+              >
+                {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+              </Button>
+
+              <Link
+                href="/account"
+                className="hidden cursor-pointer items-center justify-center rounded-md border border-hairline p-1.5 text-muted hover:bg-subtle hover:text-primary sm:inline-flex lg:hidden"
+                aria-label={t("tabAccount")}
+              >
+                <UserCog className="size-4" />
+              </Link>
             </div>
           </div>
-
-          <nav
-            aria-label="Mobile Navigation"
-            className="flex gap-1 overflow-x-auto border-t border-hairline px-4 py-2 lg:hidden"
-          >
-            {allVisibleNavItems.map(({ id, href, labelKey, matches }) => {
-              const active = matches.includes(activeSection);
-              return (
-                <Link
-                  key={id}
-                  href={href}
-                  className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-xs font-medium ${
-                    active
-                      ? "bg-action text-white"
-                      : "text-secondary hover:bg-subtle hover:text-primary"
-                  }`}
-                >
-                  {t(labelKey)}
-                </Link>
-              );
-            })}
-            {isAdmin && (
-              <Link
-                href="/admin/settings"
-                className={`shrink-0 cursor-pointer rounded px-2.5 py-1 text-xs font-medium ${
-                  activeSection === "admin-settings"
-                    ? "bg-action text-white"
-                    : "text-secondary hover:bg-subtle hover:text-primary"
-                }`}
-              >
-                {t("tabAdminSettings")}
-              </Link>
-            )}
-          </nav>
         </header>
 
-        <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-6 py-6">
-          <SectionTabs tabs={sectionTabs} activeSection={activeSection} />
+        {/* Main Workspace Content */}
+        <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
+          {sectionTabs.length > 1 && (
+            <SectionTabs tabs={sectionTabs} activeSection={activeSection} />
+          )}
           {renderSectionContent()}
         </main>
       </div>
 
+      {/* Persistent Modals & Interactive Demo Tour */}
+      <GrantVendorAccessDrawer />
+      <AddEquipmentDrawer />
+      <GuidedDemoTour />
+
+      <Dialog open={adminPromptOpen} onOpenChange={setAdminPromptOpen}>
+        <DialogContent className="max-w-sm rounded-xl border border-hairline bg-surface p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-primary">
+              <UserCog className="size-4 text-dutchOrange" />
+              Switch to System Admin
+            </DialogTitle>
+            <DialogDescription className="text-xs text-secondary">
+              A custom administrator password is configured on this instance. Enter it below to
+              switch directly to the System Admin session.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleAdminPromptSubmit(e)} className="space-y-4">
+            <Field>
+              <FieldLabel>System Admin Password</FieldLabel>
+              <Input
+                type="password"
+                autoFocus
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Enter admin password..."
+                required
+              />
+            </Field>
+            {adminPromptError && (
+              <p className="text-xs font-medium text-danger">{adminPromptError}</p>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAdminPromptOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={switchingRole || !adminPassword.trim()}>
+                {switchingRole ? "Signing in..." : "Switch to Admin"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {conciergeEnabled ? (
         <Dialog open={assistantOpen} onOpenChange={setAssistantOpen}>
-          <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto rounded-xl border border-hairline bg-surface">
             <DialogHeader className="flex flex-row items-center justify-between gap-2">
               <DialogTitle className="flex items-center gap-2">
                 <Sparkles className="size-4 text-dutchOrange" />

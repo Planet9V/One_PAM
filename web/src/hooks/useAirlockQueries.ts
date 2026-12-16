@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ActiveSessionGuardItem,
   activateAdminLab,
   activateSectorPack,
   AiProviderProbePayload,
@@ -62,6 +63,7 @@ import {
   fetchAllPolicies,
   fetchAssetConnectProfile,
   fetchAssets,
+  fetchAssetsReachability,
   fetchAssetTree,
   fetchAuditEvents,
   fetchAuthProviders,
@@ -106,7 +108,9 @@ import {
   fetchWorkflows,
   FleetNodeCreatePayload,
   flushCdtProvenance,
+  generateWorkstationBackground,
   initializeSetup,
+  WorkstationBgGeneratePayload,
   inspectOTL7Frame,
   issueDynamicDbLease,
   issueSingleUseAccess,
@@ -116,6 +120,7 @@ import {
   listPasskeys,
   LiveGlassDemoPreset,
   loadAdminLabProfile,
+  OTLiveProbePayload,
   OTProtocolKind,
   pauseSessionExit,
   PolicyAclKind,
@@ -127,6 +132,7 @@ import {
   reindexSearch,
   resetBoardDefaultsApi,
   runKMSRoundtripTest,
+  runOtL7LiveProbe,
   resetUserMfa,
   revokeEdgeNode,
   revokeGuestShare,
@@ -200,6 +206,7 @@ export const AIRLOCK_QUERY_KEYS = {
   providers: ["airlock", "providers"] as const,
   assetTree: ["airlock", "asset-tree"] as const,
   assets: ["airlock", "assets"] as const,
+  assetsReachability: ["airlock", "assets-reachability"] as const,
   assetConnectProfile: (assetId: string) => ["airlock", "asset-connect-profile", assetId] as const,
   accounts: ["airlock", "accounts"] as const,
   workflows: ["airlock", "workflows"] as const,
@@ -284,6 +291,14 @@ export function useAssetTreeQuery() {
 
 export function useAssetsQuery() {
   return useQuery({ queryKey: AIRLOCK_QUERY_KEYS.assets, queryFn: fetchAssets });
+}
+
+export function useAssetsReachabilityQuery() {
+  return useQuery({
+    queryKey: AIRLOCK_QUERY_KEYS.assetsReachability,
+    queryFn: fetchAssetsReachability,
+    refetchInterval: 15000,
+  });
 }
 
 export function useVaultAccountsQuery() {
@@ -430,7 +445,11 @@ export function useSubmitJitMutation() {
   return useMutation({
     mutationFn: submitJitRequestApi,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
     },
   });
 }
@@ -448,7 +467,11 @@ export function useDecideJitMutation() {
       decision: "approve" | "deny" | "revoke";
     }) => decideJitRequestApi(requestId, { approver, decision }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
     },
   });
 }
@@ -586,6 +609,19 @@ export function useUpdateAdminSettingsMutation() {
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminSettings }),
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminDiagnostics }),
         queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.meta }),
+      ]);
+    },
+  });
+}
+
+export function useGenerateWorkstationBackgroundMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: WorkstationBgGeneratePayload) => generateWorkstationBackground(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.meta }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.adminSettings }),
       ]);
     },
   });
@@ -918,7 +954,8 @@ export function useActiveSessionsQuery() {
   return useQuery({
     queryKey: AIRLOCK_QUERY_KEYS.activeSessions,
     queryFn: fetchActiveSessions,
-    refetchInterval: 10_000,
+    refetchInterval: 2500,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -938,7 +975,10 @@ export function useUnlockSessionGuardMutation() {
   return useMutation({
     mutationFn: (sessionId: string) => unlockSessionGuard(sessionId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+      ]);
     },
   });
 }
@@ -955,8 +995,16 @@ export function useEmergencyStopSessionMutation() {
       confirm_ot_kill: boolean;
       reason: string;
     }) => emergencyStopSession(sessionId, { confirm_ot_kill, reason }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions });
+    onSuccess: async (_data, variables) => {
+      queryClient.setQueryData<ActiveSessionGuardItem[]>(
+        AIRLOCK_QUERY_KEYS.activeSessions,
+        (prev) => (prev ? prev.filter((s) => s.session_id !== variables.sessionId) : prev)
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares }),
+      ]);
     },
   });
 }
@@ -1383,6 +1431,16 @@ export function useInspectOTL7Mutation() {
       read_only?: boolean;
       zone?: string;
     }) => inspectOTL7Frame(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents });
+    },
+  });
+}
+
+export function useOtL7LiveProbeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: OTLiveProbePayload) => runOtL7LiveProbe(payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents });
     },

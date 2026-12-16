@@ -147,6 +147,17 @@ CONFIGURABLE_SETTINGS: dict[str, tuple[str, type[Any]]] = {
     "rotator_interval_seconds": ("gateways", int),
     "guacd_host": ("gateways", str),
     "guacd_port": ("gateways", int),
+    # Workstation Glass Canvas & Background Generator
+    "ui_background_preset": ("workstation", str),
+    "ui_background_custom_data_url": ("workstation", str),
+    "ui_glass_alpha": ("workstation", float),
+    "ui_glass_blur_px": ("workstation", int),
+    "ui_wireframe_enabled": ("workstation", bool),
+    "ui_parallax_enabled": ("workstation", bool),
+    "ui_image_gen_provider": ("workstation", str),
+    "ui_image_gen_base_url": ("workstation", str),
+    "ui_image_gen_model": ("workstation", str),
+    "ui_image_gen_api_key": ("workstation", str),
 }
 
 _SECRET_SUFFIXES: tuple[str, ...] = (
@@ -189,7 +200,17 @@ def _coerce_value(key: str, raw: Any, expected_type: type[Any]) -> Any:
     if expected_type is float:
         if isinstance(raw, bool):
             raise ValueError(f"Setting '{key}' expects a numeric value")
-        return float(raw)
+        fval = float(raw)
+        if key == "ui_glass_alpha" and not (0.15 <= fval <= 0.75):
+            raise ValueError("ui_glass_alpha must be between 0.15 and 0.75")
+        return fval
+    if key == "ui_glass_blur_px":
+        if isinstance(raw, bool):
+            raise ValueError("Setting 'ui_glass_blur_px' expects an integer value")
+        ival = int(raw)
+        if not (0 <= ival <= 32):
+            raise ValueError("ui_glass_blur_px must be between 0 and 32")
+        return ival
     if expected_type is list:
         if isinstance(raw, list):
             return [str(item).strip() for item in raw if str(item).strip()]
@@ -197,6 +218,20 @@ def _coerce_value(key: str, raw: Any, expected_type: type[Any]) -> Any:
             return [item.strip() for item in raw.split(",") if item.strip()]
         raise ValueError(f"Setting '{key}' expects a list of strings")
     coerced_str = str(raw)
+    if key == "ui_background_custom_data_url":
+        stripped = coerced_str.strip()
+        if len(stripped) > 2_000_000:
+            raise ValueError("ui_background_custom_data_url exceeds 2 MB limit")
+        if stripped and not stripped.startswith("data:image/"):
+            raise ValueError("ui_background_custom_data_url must start with 'data:image/'")
+        return stripped
+    if key == "ui_image_gen_provider":
+        normalized_img = coerced_str.strip().lower()
+        if normalized_img not in {"procedural", "gemini", "openai_compatible"}:
+            raise ValueError(
+                "Invalid ui_image_gen_provider. Must be procedural, gemini, or openai_compatible"
+            )
+        return normalized_img
     if key == "llm_provider":
         normalized = coerced_str.strip().lower()
         if normalized not in LLM_PROVIDER_PRESETS:
@@ -644,6 +679,9 @@ class RuntimeSettingsStore:
             if app is not None:
                 configure_opentelemetry(app, cfg)
             reloaded.append("otel")
+
+        if any(k.startswith("ui_") for k in key_set):
+            reloaded.append("workstation")
 
         return reloaded
 

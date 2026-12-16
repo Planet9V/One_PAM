@@ -42,6 +42,14 @@ async def get_metadata(state: StateDep) -> dict[str, object]:
         "auth_enforced": cfg.auth_enforced,
         "demo_sandbox": bool(cfg.seed_demo_users and not cfg.production_mode),
         "version": __version__,
+        "workstation": {
+            "background_preset": cfg.ui_background_preset,
+            "background_custom_data_url": cfg.ui_background_custom_data_url,
+            "glass_alpha": cfg.ui_glass_alpha,
+            "glass_blur_px": cfg.ui_glass_blur_px,
+            "wireframe_enabled": cfg.ui_wireframe_enabled,
+            "parallax_enabled": cfg.ui_parallax_enabled,
+        },
     }
 
 

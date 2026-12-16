@@ -971,6 +971,24 @@ BUILTIN_LAB_PROFILES: tuple[LabConfigProfile, ...] = (
         },
     ),
     LabConfigProfile(
+        id="manufacturing_chemical_briefing",
+        name="Manufacturing & Chemical Process Briefing (GRFICSv3 Reactor + EWS)",
+        description=(
+            "Activates GRFICSv3 Chemical Reactor Twin (FUXA SCADA HMI + OpenPLC Modbus + "
+            "Engineering Workstation RDP) in nominal exothermic batch state."
+        ),
+        builtin=True,
+        labs={
+            "grfics_chemical_plant": LabProfileLabEntry(
+                active=True, preset_id="nominal_reactor"
+            ),
+            "energy_substation_ems": LabProfileLabEntry(active=False),
+            "water_treatment_wtp": LabProfileLabEntry(active=False),
+            "transit_rail_depot": LabProfileLabEntry(active=False),
+            "electric_coop_scada": LabProfileLabEntry(active=False),
+        },
+    ),
+    LabConfigProfile(
         id="full_5_lab_cyber_range",
         name="Full 5-Lab Cyber Range (192 GB WSL2 + Malcolm)",
         description=(

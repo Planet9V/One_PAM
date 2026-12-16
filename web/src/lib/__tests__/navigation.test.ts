@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AuthPrincipal } from "../api";
 import {
+  ADMIN_NAV_ITEMS,
+  DEMO_LAB_NAV_ITEMS,
   getSectionTabs,
   isPrimaryNavAllowed,
   isSectionAllowed,
@@ -78,18 +80,21 @@ describe("Role-aware primary navigation and jargon guardrails", () => {
     }
   });
 
-  it("keeps daily operator hubs free of admin/CRM bloat and consolidates admin routes cleanly", () => {
+  it("keeps daily operator hubs free of admin/CRM bloat and consolidates flow designer & admin routes cleanly", () => {
     const admin = makePrincipal("SystemAdmin");
     const machineTabs = getSectionTabs("workspace", admin, false).map((t) => t.id);
+    const flowTabs = getSectionTabs("workflows", admin, false).map((t) => t.id);
     const evidenceTabs = getSectionTabs("sessions", admin, false).map((t) => t.id);
     const adminTabs = getSectionTabs("admin-settings", admin, false).map((t) => t.id);
 
-    expect(machineTabs).toEqual(["workspace", "gateways", "graph"]);
+    expect(machineTabs).toEqual(["workspace", "gateways"]);
+    expect(flowTabs).toEqual(["workflows", "graph", "onboarding", "policies", "sentinel", "sandbox"]);
     expect(evidenceTabs).toEqual(["sessions", "audits"]);
     expect(machineTabs).not.toContain("admin-labs");
     expect(evidenceTabs).not.toContain("admin-leads");
+    expect(DEMO_LAB_NAV_ITEMS.map((i) => i.id)).toEqual(["admin-labs", "packs"]);
+    expect(ADMIN_NAV_ITEMS.map((i) => i.id)).toContain("admin-vault");
     expect(adminTabs).toContain("admin-vault");
-    expect(adminTabs).toContain("admin-labs");
     expect(adminTabs).toContain("admin-leads");
   });
 

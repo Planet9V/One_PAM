@@ -1,17 +1,17 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Eigenia double-bezel plate card. */
+/** Clean solid operational surface card. */
 export function Card({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-lg border border-hairline bg-bezel p-1.5 shadow-plate",
+        "rounded-xl border border-hairline bg-surface text-primary shadow-card",
         className
       )}
       {...props}
     >
-      <div className="flex h-full flex-col rounded-md border border-hairline bg-surface p-5">
+      <div className="flex h-full flex-col p-5">
         {children}
       </div>
     </div>

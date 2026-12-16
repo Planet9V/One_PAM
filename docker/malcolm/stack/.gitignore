@@ -1,0 +1,65 @@
+# Ignore all generated Malcolm runtime secrets, certificates, credentials, logs, and databases.
+# Template files (*.example), rules, maps, scripts, and .gitkeep placeholders remain tracked.
+
+# Generated environment configs & OpenSearch cURL credentials
+config/*.env
+!config/*.env.example
+.opensearch.primary.curlrc
+.opensearch.secondary.curlrc
+.envrc
+!.envrc.example
+
+# Generated TLS certificates, keys, DH params & auth files
+nginx/certs/*
+!nginx/certs/.gitkeep
+nginx/ca-trust/*
+!nginx/ca-trust/.gitkeep
+nginx/htpasswd
+nginx/nginx_ldap.conf
+htadmin/metadata
+htadmin/*
+!htadmin/.gitkeep
+logstash/certs/*
+!logstash/certs/.gitkeep
+filebeat/certs/*
+!filebeat/certs/.gitkeep
+arkime/etc/wise.ini
+
+# Runtime databases, keystores, PCAPs, and extracted logs
+opensearch/*
+!opensearch/.gitkeep
+opensearch-backup/*
+!opensearch-backup/.gitkeep
+postgres/*
+!postgres/.gitkeep
+valkey/*
+!valkey/.gitkeep
+pcap/*
+!pcap/.gitkeep
+pcap/upload/*
+!pcap/upload/.gitkeep
+zeek-logs/*
+!zeek-logs/.gitkeep
+zeek-logs/live/*
+!zeek-logs/live/.gitkeep
+zeek-logs/upload/*
+!zeek-logs/upload/.gitkeep
+zeek-logs/extract_files/*
+!zeek-logs/extract_files/.gitkeep
+zeek-logs/extract_files/filescan/*
+!zeek-logs/extract_files/filescan/.gitkeep
+suricata-logs/*
+!suricata-logs/.gitkeep
+filescan-logs/*
+!filescan-logs/.gitkeep
+netbox/media/*
+!netbox/media/.gitkeep
+
+# Python cache & installer logs
+**/__pycache__/
+*.py[cod]
+*.log
+malcolm_*.json
+malcolm_*.yaml
+last_full_lab_verification.json
+lab_engineer_totp.secret

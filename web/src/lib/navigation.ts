@@ -186,7 +186,7 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/workspace",
         labelKey: "tabWorkspace",
         iconName: "connect",
-        matches: ["workspace", "gateways", "graph"],
+        matches: ["workspace", "gateways"],
         requiredPermissions: [
           "sessions:connect",
           "assets:read",
@@ -213,7 +213,7 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
         href: "/workflows",
         labelKey: "tabWorkflows",
         iconName: "workflows",
-        matches: ["workflows", "policies", "sentinel", "sandbox"],
+        matches: ["workflows", "graph", "onboarding", "policies", "sentinel", "sandbox"],
         requiredPermissions: ["workflows:write", "assets:write", "jit:decide", "auth:manage"],
       },
       {
@@ -226,6 +226,38 @@ export const PRIMARY_NAV_GROUPS: PrimaryNavGroup[] = [
       },
     ],
   },
+];
+
+export interface SidebarNavLink {
+  id: AirlockSection;
+  href: string;
+  label: string;
+  requiredPermissions?: string[];
+}
+
+export const DEMO_LAB_NAV_ITEMS: SidebarNavLink[] = [
+  {
+    id: "admin-labs",
+    href: "/admin/labs",
+    label: "Client Labs & Profiles",
+    requiredPermissions: ["assets:read"],
+  },
+  {
+    id: "packs",
+    href: "/packs",
+    label: "Sector Packs",
+    requiredPermissions: ["assets:read"],
+  },
+];
+
+export const ADMIN_NAV_ITEMS: SidebarNavLink[] = [
+  { id: "admin-assets", href: "/admin/assets", label: "Equipment Inventory", requiredPermissions: ["assets:write"] },
+  { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault", requiredPermissions: ["vault:read", "vault:write"] },
+  { id: "admin-users", href: "/admin/users", label: "Users & Roles", requiredPermissions: ["auth:manage"] },
+  { id: "admin-identity", href: "/admin/identity", label: "SSO & Directories", requiredPermissions: ["auth:manage"] },
+  { id: "fleet", href: "/fleet", label: "Multi-Site Fleet", requiredPermissions: ["assets:read"] },
+  { id: "admin-settings", href: "/admin/settings", label: "Settings & Health", requiredPermissions: ["auth:manage"] },
+  { id: "admin-leads", href: "/admin/leads", label: "Pilot Leads", requiredPermissions: ["assets:read"] },
 ];
 
 const SECTION_PERMISSIONS: Record<AirlockSection, string[]> = {
@@ -327,50 +359,50 @@ const HUB_DEFINITIONS: Array<{
   tabs: HubTabDefinition[];
 }> = [
   {
-    matches: ["workspace", "gateways", "graph"],
+    matches: ["workspace", "gateways"],
     tabs: [
-      { id: "workspace", href: "/workspace", label: "My Systems" },
-      { id: "gateways", href: "/gateways", label: "OT Consoles" },
-      { id: "graph", href: "/graph", label: "Access Map" },
+      { id: "workspace", href: "/workspace", label: "OT Equipment & Consoles" },
+      { id: "gateways", href: "/gateways", label: "Protocol Gateways" },
     ],
   },
   {
     matches: ["approvals", "requests", "tickets"],
     tabs: [
-      { id: "approvals", href: "/approvals", label: "Approvals & Live Sessions" },
-      { id: "tickets", href: "/tickets", label: "Work Orders" },
-      { id: "requests", href: "/requests", label: "Request Access & Passes" },
+      { id: "approvals", href: "/approvals", label: "4-Eyes Approvals & Live" },
+      { id: "tickets", href: "/tickets", label: "Work Tickets" },
+      { id: "requests", href: "/requests", label: "Requests & Vendor Passes" },
     ],
   },
   {
-    matches: ["workflows", "policies", "sentinel", "sandbox"],
+    matches: ["workflows", "graph", "onboarding", "policies", "sentinel", "sandbox"],
     tabs: [
-      { id: "workflows", href: "/workflows", label: "Approval Workflows" },
+      { id: "workflows", href: "/workflows", label: "Visual Flow Designer" },
+      { id: "graph", href: "/graph", label: "Live Access Map" },
+      { id: "onboarding", href: "/onboarding", label: "Equipment Board" },
       { id: "policies", href: "/policies", label: "Access Rules" },
-      { id: "sentinel", href: "/sentinel", label: "Security & Guardrails" },
+      { id: "sentinel", href: "/sentinel", label: "AI Sentinel" },
       { id: "sandbox", href: "/sandbox", label: "Safety Test Sandbox" },
     ],
   },
   {
     matches: ["sessions", "audits"],
     tabs: [
-      { id: "sessions", href: "/sessions", label: "Session Replays" },
-      { id: "audits", href: "/audits", label: "Evidence Binder" },
+      { id: "sessions", href: "/sessions", label: "Live & Recorded Sessions" },
+      { id: "audits", href: "/audits", label: "Audit Trail & Exports" },
     ],
   },
   {
     matches: ADMIN_HUB_SECTIONS,
     tabs: [
       { id: "admin-settings", href: "/admin/settings", label: "Settings & Health" },
-      { id: "admin-assets", href: "/admin/assets", label: "Protected Systems" },
+      { id: "admin-assets", href: "/admin/assets", label: "Equipment Inventory" },
       { id: "admin-vault", href: "/admin/vault", label: "Credentials Vault" },
       { id: "admin-users", href: "/admin/users", label: "Users & Roles" },
       { id: "admin-identity", href: "/admin/identity", label: "SSO & Directories" },
       { id: "identity", href: "/identity", label: "Sign-In & MFA" },
-      { id: "admin-labs", href: "/admin/labs", label: "Virtual Labs" },
+      { id: "admin-labs", href: "/admin/labs", label: "Client Labs" },
       { id: "fleet", href: "/fleet", label: "Multi-Site Fleet" },
-      { id: "packs", href: "/packs", label: "Industry Templates" },
-      { id: "onboarding", href: "/onboarding", label: "Rollout Checklist" },
+      { id: "packs", href: "/packs", label: "Sector Packs" },
       { id: "admin-leads", href: "/admin/leads", label: "Pilot Leads" },
     ],
   },
@@ -393,45 +425,45 @@ export function getSectionHeading(activeSection: AirlockSection): {
   switch (activeSection) {
     case "overview":
       return {
-        title: "Home",
-        description: "Live visibility over contractor windows, access approvals, and plant readiness.",
+        title: "Operations Monitor",
+        description: "Live open access windows, vendor activity, work ticket approvals, and lab connection readiness.",
       };
     case "workspace":
     case "gateways":
       return {
-        title: "Machines",
-        description: "Open recorded terminals, substation HMIs, and OT consoles in one click without shared passwords.",
+        title: "OT Equipment & Consoles",
+        description: "Connect to supervised HMIs, PLCs, relays, historians, and engineering workstations without shared passwords.",
       };
     case "requests":
     case "tickets":
     case "approvals":
       return {
-        title: "Approvals & Orders",
-        description: "Supervise live vendor sessions, approve access requests, and track maintenance work orders.",
+        title: "Vendor Access & Work Tickets",
+        description: "Match vendor passes to authorization work tickets, review 4-eyes sign-offs, and control live windows.",
       };
     case "audits":
       return {
-        title: "Evidence Binder",
-        description: "Tamper-proof record of every contractor session, approval, and pause — ready for compliance review.",
+        title: "Audit Trail & Compliance Proof",
+        description: "Tamper-evident hash chain linking work tickets, approvers, vendor commands, and regulatory evidence exports.",
       };
     case "sessions":
       return {
-        title: "Evidence & People",
-        description: "Search recorded sessions, verify the audit binder, and manage operators and sign-in policies.",
+        title: "Live & Recorded Sessions",
+        description: "Inspect active and completed operator/vendor sessions with searchable command transcripts.",
       };
     case "sentinel":
     case "sandbox":
       return {
-        title: "Rules & Safety",
-        description: "Test command guardrails and inspect AI safety oversight before turning access live.",
+        title: "Access Flow & Guardrails",
+        description: "Test command guardrails and AI Sentinel safety oversight before enabling live access.",
       };
     case "workflows":
     case "policies":
     case "graph":
     case "onboarding":
       return {
-        title: "Rules & Safety",
-        description: "Design 4-eyes approval workflows, command rules, access maps, and rollout checklists.",
+        title: "Access Flow Designer",
+        description: "Drag-and-drop visual access flows, inline equipment onboarding, and live open-access topology.",
       };
     case "admin-assets":
     case "admin-vault":

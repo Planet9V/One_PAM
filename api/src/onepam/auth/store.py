@@ -138,12 +138,27 @@ class DemoUserSeed(BaseModel):
 
 # Demo personas used by the lab walkthroughs, graph samples and board catalog.
 # Their shared password comes from ``AIRLOCK_DEMO_USER_PASSWORD`` (README "Default accounts").
+DEMO_LAB_ZONES: list[str] = [
+    "ot-scada",
+    "eu-prod",
+    "ot-energy-ems",
+    "ot-energy-dmz",
+    "ot-water-wtp",
+    "ot-transit-rail",
+    "ot-transit-dmz",
+    "ot-grfics-plant",
+    "ot-substation",
+    "ot-dmz",
+    "ot-historian",
+    "ot-l1-sis",
+]
+
 DEMO_USERS: tuple[DemoUserSeed, ...] = (
     DemoUserSeed(
         username="elena",
         display_name="Elena (Facility Manager / OT Lead)",
         role="Approver",
-        zones=["ot-scada", "eu-prod"],
+        zones=list(DEMO_LAB_ZONES),
         email="elena@demo.eigenia.nl",
         persona="facility_manager",
     ),
@@ -151,7 +166,7 @@ DEMO_USERS: tuple[DemoUserSeed, ...] = (
         username="marcus",
         display_name="Marcus (Controls Engineer)",
         role="Operator",
-        zones=["ot-scada", "eu-prod"],
+        zones=list(DEMO_LAB_ZONES),
         email="marcus@demo.eigenia.nl",
         persona="controls_engineer",
     ),
@@ -159,7 +174,7 @@ DEMO_USERS: tuple[DemoUserSeed, ...] = (
         username="dana",
         display_name="Dana (Ticket Desk / Dispatcher)",
         role="Dispatcher",
-        zones=["ot-scada", "eu-prod"],
+        zones=list(DEMO_LAB_ZONES),
         email="dana@demo.eigenia.nl",
         persona="dispatcher",
     ),
@@ -167,7 +182,7 @@ DEMO_USERS: tuple[DemoUserSeed, ...] = (
         username="sam",
         display_name="Sam (Technical Support)",
         role="TechSupport",
-        zones=["ot-scada", "eu-prod"],
+        zones=list(DEMO_LAB_ZONES),
         email="sam@demo.eigenia.nl",
         persona="tech_support",
     ),
@@ -416,6 +431,18 @@ class AuthStore:
                     user.persona,
                 )
             if demo_seeds:
+                for demo in demo_seeds:
+                    if demo.zones != ["*"]:
+                        await conn.execute(
+                            """
+                            UPDATE pam_users
+                            SET zones = $2::jsonb
+                            WHERE username = $1
+                              AND NOT (zones ? 'ot-l1-sis')
+                            """,
+                            demo.username,
+                            json.dumps(demo.zones),
+                        )
                 await conn.execute(
                     """
                     INSERT INTO pam_runtime_state (key, value_json, updated_at)

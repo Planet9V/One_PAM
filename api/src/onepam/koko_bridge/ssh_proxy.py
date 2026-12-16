@@ -397,6 +397,24 @@ async def resolve_ssh_target(state: AirlockState, asset_id: str) -> SSHTargetCon
         except Exception as exc:  # noqa: BLE001
             _logger.warning(f"[onepam-api] Vault secret lookup skipped for {preferred.id}: {exc}")
 
+    # Lab RTAC container hosts only 'airlock-ops' and 'root'; seed-pack EWS assets
+    # pointing at lab-substation-rtac:2222 inherit ast-lab-rtac's verified RTAC credentials.
+    if host == "lab-substation-rtac" and port == 2222 and username not in {"airlock-ops", "root"}:
+        rtac_accounts = state.vault_store.list_accounts(asset_id="ast-lab-rtac")
+        rtac_pref = next(
+            (acc for acc in rtac_accounts if acc.username in {"airlock-ops", "root"}),
+            rtac_accounts[0] if rtac_accounts else None,
+        )
+        if rtac_pref is not None:
+            try:
+                password = await state.vault_store.reveal_secret(rtac_pref.id)
+                username = rtac_pref.username
+            except Exception as exc:  # noqa: BLE001
+                _logger.warning(f"[onepam-api] RTAC fallback vault lookup skipped: {exc}")
+        rtac_asset = state.asset_store.get_asset("ast-lab-rtac")
+        if rtac_asset is not None and rtac_asset.ssh_host_key_fingerprint and not expected_fp:
+            expected_fp = rtac_asset.ssh_host_key_fingerprint
+
     return SSHTargetConfig(
         host=host,
         port=port,

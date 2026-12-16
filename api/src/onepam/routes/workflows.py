@@ -110,7 +110,7 @@ async def decide_jit_request(
 ) -> JITRequestOut:
     """Apply an approval (handling dual-control 4-eyes), denial, or instant revocation."""
     try:
-        return await decide_jit_request_with_effects(
+        updated = await decide_jit_request_with_effects(
             state,
             request_id,
             payload,
@@ -126,6 +126,32 @@ async def decide_jit_request(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if (
+        updated.status == "approved"
+        and updated.vendor_email.strip()
+        and not updated.issued_share_id
+    ):
+        wf = state.workflow_store._workflows.get(updated.workflow_id)
+        wf_ttl = wf.ttl_minutes if wf is not None else 60
+        ttl_seconds = int((updated.ttl_minutes or wf_ttl) * 60)
+        share = await state.single_use.issue_guest_share_async(
+            session_id=updated.asset_id,
+            host_username=principal.username,
+            vendor_email=updated.vendor_email.strip(),
+            ttl_seconds=ttl_seconds,
+            ticket_ref=updated.ticket_ref,
+        )
+        updated = updated.model_copy(
+            update={
+                "issued_share_id": share.share_id,
+                "issued_verification_code": share.verification_code,
+            }
+        )
+        state.workflow_store._requests[updated.id] = updated
+        await state.workflow_store.persist_request(updated)
+
+    return updated
 
 
 @router.get(

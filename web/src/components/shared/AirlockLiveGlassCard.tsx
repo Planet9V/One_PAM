@@ -12,7 +12,6 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { HERO_SERIF } from "@/components/airlock/sectionType";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -174,21 +173,15 @@ export function AirlockLiveGlassCard({
 
   return (
     <section
-      className={`relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-3xl border backdrop-blur-xl transition-all duration-300 ${
-        compact ? "p-5" : "p-7 sm:p-8"
-      } ${
-        anyFrozen
-          ? "border-amber-400/45 bg-surface/95 shadow-[0_24px_80px_-20px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]"
-          : hasActive
-            ? "border-dutchOrange/35 bg-surface/95 shadow-[0_24px_80px_-20px_rgba(200,75,32,0.2),inset_0_1px_0_rgba(255,255,255,0.08)]"
-            : "border-white/[0.08] bg-surface/90 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]"
+      className={`relative flex h-full flex-col justify-between gap-6 overflow-hidden rounded-xl border border-hairline bg-surface shadow-card transition-all duration-200 ${
+        compact ? "p-5" : "p-6"
       }`}
       style={{
-        backgroundImage: hasActive
-          ? anyFrozen
-            ? "radial-gradient(ellipse 460px 240px at 50% 10%, rgba(245, 158, 11, 0.12), transparent 72%)"
-            : "radial-gradient(ellipse 460px 240px at 50% 10%, rgba(200, 75, 32, 0.14), transparent 72%)"
-          : undefined,
+        borderColor: anyFrozen
+          ? "rgba(181, 131, 31, 0.55)"
+          : hasActive
+            ? "rgba(200, 75, 32, 0.48)"
+            : undefined,
       }}
     >
       {/* Optional Walkthrough Banner (only outside calm Home) */}
@@ -272,10 +265,7 @@ export function AirlockLiveGlassCard({
 
           <div className="space-y-2 py-4">
             <ShieldCheck className="size-8 text-emerald-400/90" />
-            <h2
-              style={HERO_SERIF}
-              className="text-2xl font-normal tracking-tight text-primary sm:text-[28px]"
-            >
+            <h2 className="text-xl font-semibold tracking-tight text-primary">
               No outside hands on your plant.
             </h2>
             <p className="text-xs font-light leading-relaxed text-secondary">
@@ -412,10 +402,7 @@ export function AirlockLiveGlassCard({
                 {/* 3. Target Asset + Plain-English Activity (Zero Inner Boxes) */}
                 <div className="space-y-4 border-t border-white/[0.06] pt-5">
                   <div className="space-y-1">
-                    <h3
-                      style={HERO_SERIF}
-                      className="text-2xl font-normal tracking-tight text-primary"
-                    >
+                    <h3 className="text-xl font-semibold tracking-tight text-primary">
                       {session.asset_name || session.asset_id || "Protected Plant Asset"}
                     </h3>
                     <p className="text-xs text-secondary">
@@ -444,10 +431,10 @@ export function AirlockLiveGlassCard({
                       <Button
                         type="button"
                         variant={isFrozen ? "default" : "outline"}
-                        className={`h-12 w-full cursor-pointer rounded-full text-xs font-medium transition-all duration-200 ${
+                        className={`h-10 w-full cursor-pointer rounded-lg text-xs font-semibold transition-all duration-150 ${
                           isFrozen
-                            ? "bg-dutchOrange text-white shadow-[0_8px_24px_-6px_rgba(200,75,32,0.65)] hover:bg-dutchOrange-600"
-                            : "border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                            ? "bg-dutchOrange text-white hover:bg-dutchOrange-600"
+                            : "border-amber-500/45 bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25"
                         }`}
                         disabled={busy}
                         onClick={() => void handlePauseOrResume(session)}
@@ -468,7 +455,7 @@ export function AirlockLiveGlassCard({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-12 w-full cursor-pointer rounded-full border-white/[0.12] bg-white/[0.05] text-xs font-medium text-primary hover:border-white/25 hover:bg-white/[0.1]"
+                        className="h-10 w-full cursor-pointer rounded-lg border-hairline text-xs font-semibold text-primary hover:border-dutchOrange/50"
                         disabled={busy}
                         onClick={() => void handleExtend(session)}
                       >

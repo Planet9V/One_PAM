@@ -18,6 +18,15 @@ export interface HealthResponse {
   };
 }
 
+export interface WorkstationCanvasMeta {
+  background_preset: string;
+  background_custom_data_url: string;
+  glass_alpha: number;
+  glass_blur_px: number;
+  wireframe_enabled: boolean;
+  parallax_enabled: boolean;
+}
+
 export interface MetaResponse {
   brand: string;
   tagline: string;
@@ -28,6 +37,7 @@ export interface MetaResponse {
   production_mode?: boolean;
   demo_sandbox?: boolean;
   version: string;
+  workstation?: WorkstationCanvasMeta;
 }
 
 export interface TopologyNode {
@@ -427,6 +437,10 @@ export interface JITRequestOut {
   break_glass_auto_rotate: boolean;
   created_at: string;
   expires_at?: number | null;
+  vendor_email?: string;
+  ttl_minutes?: number | null;
+  issued_share_id?: string;
+  issued_verification_code?: string;
 }
 
 export interface WhatIfDiffOut {
@@ -570,6 +584,8 @@ export function submitJitRequestApi(payload: {
   workflow_id: string;
   ticket_ref?: string;
   reason: string;
+  vendor_email?: string;
+  ttl_minutes?: number;
 }): Promise<JITRequestOut> {
   return fetchWithRetry<JITRequestOut>("/api/backend/api/v1/jit/requests", {
     method: "POST",
@@ -898,6 +914,7 @@ export interface GuestShareStatus {
   zone?: string;
   host_username: string;
   vendor_email: string;
+  ticket_ref?: string;
   verification_code?: string;
   expires_at: number;
   consumed: boolean;
@@ -909,6 +926,7 @@ export function createGuestShare(payload: {
   host_username?: string;
   vendor_email: string;
   ttl_seconds?: number;
+  ticket_ref?: string;
 }): Promise<GuestShareStatus> {
   return fetchWithRetry<GuestShareStatus>("/api/backend/api/v1/single-use/shares", {
     method: "POST",
@@ -1308,6 +1326,110 @@ export function updateAdminSettings(
     method: "PUT",
     body: JSON.stringify({ settings }),
   });
+}
+
+export interface WorkstationBgGeneratePayload {
+  prompt: string;
+  style?:
+    | "sapphire_hardware"
+    | "obsidian_substation"
+    | "alabaster_lab"
+    | "orthographic_blueprint"
+    | "custom";
+  theme?: "dark" | "light";
+  provider?: string;
+  base_url?: string;
+  model?: string;
+  api_key?: string;
+  save_as_active?: boolean;
+}
+
+export interface WorkstationBgGenerateResponse {
+  ok: boolean;
+  provider_used: string;
+  model: string;
+  style: string;
+  data_url: string;
+  saved: boolean;
+}
+
+export function generateWorkstationBackground(
+  payload: WorkstationBgGeneratePayload
+): Promise<WorkstationBgGenerateResponse> {
+  return fetchWithRetry<WorkstationBgGenerateResponse>(
+    "/api/backend/api/v1/admin/workstation/generate-background",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export interface AssetReachabilityItem {
+  asset_id: string;
+  reachable: boolean;
+  latency_ms: number | null;
+  resolved_host: string;
+  resolved_port: number;
+  primary_kind: "hmi" | "rdp" | "ssh" | "serial" | "sql" | "ot_l7";
+  supported_kinds: Array<"hmi" | "rdp" | "ssh" | "serial" | "sql" | "ot_l7">;
+  protocol_label: string;
+  gateway_route: string;
+  status_detail: string;
+}
+
+export function fetchAssetsReachability(): Promise<Record<string, AssetReachabilityItem>> {
+  return fetchWithRetry<Record<string, AssetReachabilityItem>>(
+    "/api/backend/api/v1/assets/reachability"
+  );
+}
+
+export interface OTLiveProbePayload {
+  asset_id: string;
+  action?: "read_registers" | "read_coils" | "test_write_block" | "dnp3_poll";
+  start_addr?: number;
+  count?: number;
+}
+
+export interface OTLiveProbeResponse {
+  ok: boolean;
+  allowed: boolean;
+  protocol: string;
+  host: string;
+  port: number;
+  operation: string;
+  function_code: string;
+  tx_hex: string;
+  rx_hex: string;
+  verdict_reason: string;
+  registers: number[];
+  coils: boolean[];
+  decoded: Record<string, unknown>;
+  latency_ms: number;
+}
+
+export function runOtL7LiveProbe(payload: OTLiveProbePayload): Promise<OTLiveProbeResponse> {
+  return fetchWithRetry<OTLiveProbeResponse>("/api/backend/api/v1/gateways/ot-l7/live-probe", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface DemoAccessWindowResponse {
+  granted: boolean;
+  asset_id: string;
+  zone: string;
+  grant_id: string;
+  access_token: string;
+  ttl_seconds: number;
+}
+
+export function authorizeDemoAssetWindow(assetId: string): Promise<DemoAccessWindowResponse> {
+  return fetchWithRetry<DemoAccessWindowResponse>(
+    `/api/backend/api/v1/assets/${encodeURIComponent(assetId)}/demo-window`,
+    { method: "POST" },
+    1
+  );
 }
 
 export function fetchCaCerts(): Promise<CaCertItem[]> {
@@ -2517,6 +2639,7 @@ export interface VendorShareSessionInfo {
   protocols: string[];
   host_username: string;
   vendor_email: string;
+  ticket_ref?: string;
   expires_at: number;
   phase?: string;
   frozen?: boolean;

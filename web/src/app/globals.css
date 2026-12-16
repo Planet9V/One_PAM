@@ -5,20 +5,20 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #FAF8F5;
+  --bg-canvas: #F8F7F4;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F3F0EC;
-  --bg-input: #EFECE6;
+  --bg-subtle: #F2F0EB;
+  --bg-input: #ECE9E2;
 
-  --text-primary: #18181B;
-  --text-secondary: #52525B;
-  --text-muted: #71717A;
+  --text-primary: #14171F;
+  --text-secondary: #475061;
+  --text-muted: #687387;
 
-  --border-hairline: #E8E3DA;
-  --border-subtle: #F0ECE4;
+  --border-hairline: #E3DFD6;
+  --border-subtle: #EDEAE3;
 
-  --shadow-card: 0 4px 20px -2px rgba(24, 24, 27, 0.05);
-  --shadow-plate: 0 1px 2px rgba(60, 40, 20, 0.04), 0 10px 24px -10px rgba(60, 40, 20, 0.09), 0 28px 48px -28px rgba(60, 40, 20, 0.12);
+  --shadow-card: 0 1px 2px rgba(20, 23, 31, 0.04), 0 4px 12px -4px rgba(20, 23, 31, 0.06);
+  --shadow-plate: 0 1px 2px rgba(20, 23, 31, 0.05), 0 8px 20px -8px rgba(20, 23, 31, 0.08);
   --bezel-highlight: rgba(255, 255, 255, 0.95);
   --bezel-shell: #E9E4DA;
 
@@ -57,26 +57,37 @@
   --dur-fast: 150ms;
   --dur-base: 300ms;
   --dur-slow: 700ms;
+
+  --ws-glass-rgb: 247, 248, 250;
+  --ws-glass-alpha: 0.44;
+  --ws-glass-blur: 14px;
+  --ws-glass-edge: rgba(20, 23, 28, 0.16);
+  --ws-glass-specular: rgba(255, 255, 255, 0.88);
+  --ws-grid-stroke: rgba(20, 23, 28, 0.055);
+  --signal-orange: #C84B20;
+  --eng-sage: #4A7C64;
+  --eng-ochre: #B5831F;
+  --eng-crimson: #B83227;
 }
 
 .dark,
 html.dark {
-  --bg-canvas: #0B0C0E;
-  --bg-surface: #131519;
-  --bg-subtle: #121417;
-  --bg-input: #1C1F26;
+  --bg-canvas: #0E1116;
+  --bg-surface: #151921;
+  --bg-subtle: #1B202A;
+  --bg-input: #1E2430;
 
-  --text-primary: #FFFFFF;
-  --text-secondary: #D4D4D8;
-  --text-muted: #A1A1AA;
+  --text-primary: #F4F6F9;
+  --text-secondary: #C5CDD9;
+  --text-muted: #8B95A7;
 
-  --border-hairline: #22252C;
-  --border-subtle: #1A1D24;
+  --border-hairline: #262C38;
+  --border-subtle: #1D222C;
 
-  --shadow-card: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
-  --shadow-plate: 0 1px 2px rgba(0, 0, 0, 0.5), 0 14px 30px -12px rgba(0, 0, 0, 0.6), 0 36px 64px -32px rgba(0, 0, 0, 0.75);
-  --bezel-highlight: rgba(255, 255, 255, 0.07);
-  --bezel-shell: #1D2027;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px -8px rgba(0, 0, 0, 0.45);
+  --shadow-plate: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+  --bezel-highlight: rgba(255, 255, 255, 0.05);
+  --bezel-shell: #1D222C;
 
   --color-accent: #E05A10;
   --action-bg: #C64405;
@@ -107,6 +118,13 @@ html.dark {
   --al-l3: #c98500;
   --al-l4: #d55181;
   --al-l5: #9085e9;
+
+  --ws-glass-rgb: 9, 11, 15;
+  --ws-glass-alpha: 0.34;
+  --ws-glass-blur: 14px;
+  --ws-glass-edge: rgba(255, 255, 255, 0.16);
+  --ws-glass-specular: rgba(255, 255, 255, 0.24);
+  --ws-grid-stroke: rgba(255, 255, 255, 0.045);
 }
 
 /* Custom Dark Scrollbar with Eigenia Orange Accent */
@@ -126,6 +144,27 @@ html.dark {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #E05A10;
+}
+
+/* Legacy utility fallbacks mapped cleanly to solid operational surfaces */
+.ws-ortho-grid {
+  background-image: none;
+}
+
+.ws-hud-glass {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-card);
+}
+
+.ws-sheet-glass {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-dropdown);
+}
+
+.ws-chamfer {
+  clip-path: none;
 }
 
 /* Eigenia Spotlight & Micro-Animations */
