@@ -4,16 +4,28 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
+  Cpu,
+  Database,
   ExternalLink,
   FlaskConical,
+  Globe,
   KeyRound,
   Loader2,
+  Monitor,
   Plus,
+  Radio,
   RefreshCw,
+  Server,
   ShieldCheck,
   Terminal,
   XCircle,
 } from "lucide-react";
+import { CollectionExplorer } from "@/components/shared/CollectionExplorer";
+import type {
+  CollectionFacet,
+  CollectionKanbanColumn,
+  CollectionSortOption,
+} from "@/components/shared/collectionModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +47,7 @@ import {
 } from "@/hooks/useAirlockQueries";
 import {
   type AssetItem,
+  type AssetReachabilityItem,
   buildOtPortalProxyUrl,
   type LabEnvironment,
   testAccessPath,
@@ -51,6 +64,24 @@ const LAB_ZONE_MATCH: Record<string, string[]> = {
   electric_coop_scada: ["ot-scada", "ot-substation", "ot-historian", "ot-dmz", "ot-l1-sis"],
 };
 
+const LAB_ACCENT_CLASS: Record<string, string> = {
+  energy_substation_ems: "bg-amber-500",
+  electric_coop_scada: "bg-orange-500",
+  water_treatment_wtp: "bg-sky-500",
+  grfics_chemical_plant: "bg-emerald-500",
+  transit_rail_depot: "bg-violet-500",
+};
+
+interface LabEquipmentEntry {
+  key: string;
+  asset: AssetItem;
+  lab: LabEnvironment;
+  probe?: AssetReachabilityItem;
+  status: "online" | "offline" | "checking";
+  protoLabel: string;
+  latencyMs: number;
+}
+
 function assetsForLab(lab: LabEnvironment, allAssets: readonly AssetItem[]): AssetItem[] {
   const zones = LAB_ZONE_MATCH[lab.id] ?? [];
   return allAssets.filter(
@@ -59,6 +90,24 @@ function assetsForLab(lab: LabEnvironment, allAssets: readonly AssetItem[]): Ass
       a.id === lab.primary_hmi_asset_id ||
       a.id === lab.primary_plc_asset_id
   );
+}
+
+function equipmentIcon(asset: AssetItem) {
+  if (asset.http_url) return <Globe className="size-4" />;
+  const lower = (asset.protocols ?? []).join(" ").toLowerCase();
+  if (lower.includes("modbus") || lower.includes("dnp3") || lower.includes("opc")) {
+    return <Cpu className="size-4" />;
+  }
+  if (lower.includes("serial") || lower.includes("rfc2217")) {
+    return <Radio className="size-4" />;
+  }
+  if (lower.includes("postgres") || lower.includes("sql") || asset.historian_engine) {
+    return <Database className="size-4" />;
+  }
+  if (lower.includes("rdp") || lower.includes("vnc")) {
+    return <Monitor className="size-4" />;
+  }
+  return <Server className="size-4" />;
 }
 
 export function LabConnectionMatrix() {
@@ -80,6 +129,88 @@ export function LabConnectionMatrix() {
   const activeLabs = useMemo(() => labs.filter((l) => l.active), [labs]);
   const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
   const reachMap = useMemo(() => reachQuery.data ?? {}, [reachQuery.data]);
+
+  const entries = useMemo<LabEquipmentEntry[]>(() => {
+    const seen = new Set<string>();
+    const list: LabEquipmentEntry[] = [];
+    for (const lab of activeLabs) {
+      for (const asset of assetsForLab(lab, assets)) {
+        if (seen.has(asset.id)) continue;
+        seen.add(asset.id);
+        const probe = reachMap[asset.id];
+        const status: LabEquipmentEntry["status"] =
+          probe?.reachable === true
+            ? "online"
+            : probe?.reachable === false
+              ? "offline"
+              : "checking";
+        list.push({
+          key: asset.id,
+          asset,
+          lab,
+          probe,
+          status,
+          protoLabel: probe?.protocol_label || asset.protocols[0] || "OT",
+          latencyMs: probe?.latency_ms ?? Number.MAX_SAFE_INTEGER,
+        });
+      }
+    }
+    return list;
+  }, [activeLabs, assets, reachMap]);
+
+  const kanbanColumns = useMemo<CollectionKanbanColumn[]>(
+    () =>
+      activeLabs.map((lab) => ({
+        id: lab.id,
+        label: lab.name,
+        accentClass: LAB_ACCENT_CLASS[lab.id] ?? "bg-dutchOrange",
+      })),
+    [activeLabs]
+  );
+
+  const facets = useMemo<CollectionFacet<LabEquipmentEntry>[]>(() => {
+    const onlineCount = entries.filter((e) => e.status === "online").length;
+    const offlineCount = entries.filter((e) => e.status === "offline").length;
+    return [
+      {
+        id: "status",
+        label: "Status",
+        options: [
+          { id: "all", label: "All", count: entries.length },
+          { id: "online", label: "Online", count: onlineCount },
+          { id: "offline", label: "Offline", count: offlineCount },
+        ],
+        matches: (item, val) => item.status === val,
+      },
+      {
+        id: "lab",
+        label: "Facility",
+        options: [
+          { id: "all", label: "All Labs" },
+          ...activeLabs.map((lab) => ({
+            id: lab.id,
+            label: lab.name.split(" ")[0] || lab.name,
+          })),
+        ],
+        matches: (item, val) => item.lab.id === val,
+      },
+    ];
+  }, [entries, activeLabs]);
+
+  const sortOptions = useMemo<CollectionSortOption<LabEquipmentEntry>[]>(
+    () => [
+      { id: "name", label: "Equipment Name", getValue: (e) => e.asset.name },
+      {
+        id: "status",
+        label: "Health Status",
+        getValue: (e) => (e.status === "online" ? 0 : e.status === "checking" ? 1 : 2),
+      },
+      { id: "latency", label: "Latency (ms)", getValue: (e) => e.latencyMs },
+      { id: "facility", label: "Facility / Lab", getValue: (e) => e.lab.name },
+      { id: "protocol", label: "Protocol", getValue: (e) => e.protoLabel },
+    ],
+    []
+  );
 
   const handleRun6GateCheck = async (lab: LabEnvironment) => {
     const targetId = lab.primary_plc_asset_id || lab.primary_hmi_asset_id;
@@ -117,8 +248,8 @@ export function LabConnectionMatrix() {
               </Badge>
             </CardTitle>
             <CardDescription>
-              Real-time protocol reachability, latency, proxied SCADA HMIs, and 6-gate readiness
-              verification across every active facility lab.
+              Switch between Kanban, Cards, Sortable List, Small Icons, and Large Icons — filter
+              by facility or health and launch proxied SCADA HMIs or vendor passes in one click.
             </CardDescription>
           </div>
 
@@ -153,7 +284,7 @@ export function LabConnectionMatrix() {
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="space-y-4">
         {activeLabs.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-hairline bg-subtle/50 p-5 text-xs">
             <div>
@@ -168,165 +299,249 @@ export function LabConnectionMatrix() {
             </Button>
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {activeLabs.map((lab) => {
-              const labAssets = assetsForLab(lab, assets);
-              const conn = summarizeLabConnectivity(labAssets, reachMap);
-              const cert = certByLabId[lab.id];
-
-              return (
-                <div
-                  key={lab.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-hairline bg-subtle/40 p-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-primary">{lab.name}</h3>
-                          <Badge variant={conn.allHealthy ? "success" : conn.online > 0 ? "warning" : "danger"}>
-                            {conn.online}/{conn.total} Online
-                          </Badge>
-                        </div>
-                        {cert && (
-                          <div className="mt-1 inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-                            <ShieldCheck className="size-3.5" />
-                            <span>
-                              {cert.certificate_id} ({cert.passed_count}/{cert.total_count} gates)
-                            </span>
-                          </div>
-                        )}
+          <>
+            {/* Compact Active Lab Scenario & 6-Gate Controls Strip */}
+            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+              {activeLabs.map((lab) => {
+                const labAssets = assetsForLab(lab, assets);
+                const conn = summarizeLabConnectivity(labAssets, reachMap);
+                const cert = certByLabId[lab.id];
+                return (
+                  <div
+                    key={lab.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-subtle/40 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`size-2 shrink-0 rounded-full ${LAB_ACCENT_CLASS[lab.id] ?? "bg-dutchOrange"}`}
+                        />
+                        <span className="truncate font-semibold text-primary">{lab.name}</span>
+                        <Badge
+                          variant={
+                            conn.allHealthy ? "success" : conn.online > 0 ? "warning" : "danger"
+                          }
+                        >
+                          {conn.online}/{conn.total}
+                        </Badge>
                       </div>
-
-                      {canManageLabs && (
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {lab.presets.length > 0 && (
-                            <Select
-                              value={lab.active_preset_id || lab.presets[0].id}
-                              disabled={presetBusyLabId === lab.id}
-                              onValueChange={(v) => void handlePresetChange(lab, v)}
-                            >
-                              <SelectTrigger className="h-7 w-[175px] bg-surface text-[11px]">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {lab.presets.map((p) => (
-                                  <SelectItem key={p.id} value={p.id}>
-                                    {p.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 cursor-pointer px-2 text-[11px]"
-                            disabled={testingLabId === lab.id}
-                            onClick={() => void handleRun6GateCheck(lab)}
-                          >
-                            {testingLabId === lab.id ? (
-                              <Loader2 className="size-3 animate-spin" />
-                            ) : (
-                              "6-Gate Test"
-                            )}
-                          </Button>
+                      {cert && (
+                        <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                          <ShieldCheck className="size-3" />
+                          <span>
+                            {cert.certificate_id} ({cert.passed_count}/{cert.total_count})
+                          </span>
                         </div>
                       )}
                     </div>
 
-                    {/* Equipment List */}
-                    <div className="space-y-1.5">
-                      {labAssets.map((asset) => {
-                        const probe = reachMap[asset.id];
-                        const isOnline = probe?.reachable === true;
-                        const isOffline = probe?.reachable === false;
-                        const isHmi = Boolean(asset.http_url);
-                        const protoLabel = probe?.protocol_label || asset.protocols[0] || "OT";
-
-                        return (
-                          <div
-                            key={asset.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs"
+                    {canManageLabs && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {lab.presets.length > 0 && (
+                          <Select
+                            value={lab.active_preset_id || lab.presets[0].id}
+                            disabled={presetBusyLabId === lab.id}
+                            onValueChange={(v) => void handlePresetChange(lab, v)}
                           >
-                            <div className="flex min-w-0 items-center gap-2">
-                              {isOnline ? (
-                                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
-                              ) : isOffline ? (
-                                <XCircle className="size-3.5 shrink-0 text-red-500" />
-                              ) : (
-                                <span className="size-2.5 shrink-0 rounded-full bg-amber-400" />
-                              )}
-                              <div className="min-w-0">
-                                <div className="truncate font-medium text-primary">{asset.name}</div>
-                                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-muted">
-                                  <span>{protoLabel}</span>
-                                  <span>·</span>
-                                  <span>{friendlySiteName(asset.zone)}</span>
-                                  {probe?.latency_ms != null && (
-                                    <>
-                                      <span>·</span>
-                                      <span className="text-emerald-600 dark:text-emerald-400">
-                                        {probe.latency_ms} ms
-                                      </span>
-                                    </>
-                                  )}
-                                  {isOffline && (
-                                    <span className="text-red-500">
-                                      · Offline ({probe.status_detail || "unreachable"})
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              {isHmi ? (
-                                <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
-                                  <a
-                                    href={buildOtPortalProxyUrl(
-                                      asset.id,
-                                      asset.http_url?.includes("/api/") ? "" : "ui"
-                                    )}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    <ExternalLink className="mr-1 size-3 text-dutchOrange" />
-                                    HMI
-                                  </a>
-                                </Button>
-                              ) : (
-                                <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
-                                  <Link href={`/workspace?asset=${encodeURIComponent(asset.id)}`}>
-                                    <Terminal className="mr-1 size-3 text-dutchOrange" />
-                                    Console
-                                  </Link>
-                                </Button>
-                              )}
-
-                              {canGrantPass && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 cursor-pointer px-2 text-[11px] text-dutchOrange hover:text-dutchOrange"
-                                  onClick={() => openGrantDrawer({ assetId: asset.id })}
-                                >
-                                  <KeyRound className="mr-1 size-3" />
-                                  Pass
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                            <SelectTrigger className="h-7 w-[142px] bg-surface text-[11px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {lab.presets.map((p) => (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 cursor-pointer px-2 text-[11px]"
+                          disabled={testingLabId === lab.id}
+                          onClick={() => void handleRun6GateCheck(lab)}
+                        >
+                          {testingLabId === lab.id ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            "6-Gate"
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+
+            {/* Unified Sortable & Filterable Kanban / Cards / List / Small & Large Icons Explorer */}
+            <CollectionExplorer
+              storageKey="ops-lab-equipment"
+              defaultViewMode="kanban"
+              items={entries}
+              itemNoun="devices"
+              searchPlaceholder="Search equipment, protocol, facility, or zone..."
+              getKey={(e) => e.key}
+              getSearchText={(e) =>
+                `${e.asset.name} ${e.asset.id} ${e.lab.name} ${e.protoLabel} ${friendlySiteName(e.asset.zone)} ${e.status}`
+              }
+              facets={facets}
+              sortOptions={sortOptions}
+              defaultSortId="name"
+              kanbanColumns={kanbanColumns}
+              getKanbanColumnId={(e) => e.lab.id}
+              listColumns={[
+                {
+                  id: "name",
+                  label: "Equipment",
+                  sortId: "name",
+                  render: (e) => (
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`flex size-6 shrink-0 items-center justify-center rounded ${
+                          e.status === "online"
+                            ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                            : e.status === "offline"
+                              ? "bg-red-500/12 text-red-500"
+                              : "bg-amber-500/12 text-amber-500"
+                        }`}
+                      >
+                        {equipmentIcon(e.asset)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-primary">{e.asset.name}</div>
+                        <div className="truncate font-mono text-[10px] text-muted">
+                          {e.asset.address}
+                        </div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  id: "facility",
+                  label: "Facility",
+                  sortId: "facility",
+                  render: (e) => <span className="text-secondary">{e.lab.name}</span>,
+                },
+                {
+                  id: "protocol",
+                  label: "Protocol",
+                  sortId: "protocol",
+                  render: (e) => <Badge variant="default">{e.protoLabel}</Badge>,
+                },
+                {
+                  id: "status",
+                  label: "Status",
+                  sortId: "status",
+                  render: (e) => (
+                    <div className="flex items-center gap-1.5">
+                      {e.status === "online" ? (
+                        <CheckCircle2 className="size-3.5 text-emerald-500" />
+                      ) : e.status === "offline" ? (
+                        <XCircle className="size-3.5 text-red-500" />
+                      ) : (
+                        <span className="size-2.5 rounded-full bg-amber-400" />
+                      )}
+                      <span className="capitalize text-primary">{e.status}</span>
+                    </div>
+                  ),
+                },
+                {
+                  id: "latency",
+                  label: "Latency",
+                  sortId: "latency",
+                  render: (e) => (
+                    <span className="font-mono text-[11px] text-muted">
+                      {e.probe?.latency_ms != null ? `${e.probe.latency_ms} ms` : "—"}
+                    </span>
+                  ),
+                },
+              ]}
+              getVisual={(e) => {
+                const isHmi = Boolean(e.asset.http_url);
+                const statusVariant =
+                  e.status === "online"
+                    ? "success"
+                    : e.status === "offline"
+                      ? "danger"
+                      : "warning";
+                const statusDotClass =
+                  e.status === "online"
+                    ? "bg-emerald-500"
+                    : e.status === "offline"
+                      ? "bg-red-500"
+                      : "bg-amber-400";
+                return {
+                  title: e.asset.name,
+                  subtitle: `${e.protoLabel} · ${friendlySiteName(e.asset.zone)}`,
+                  meta:
+                    e.probe?.latency_ms != null
+                      ? `${e.probe.latency_ms} ms · ${e.asset.address}`
+                      : e.status === "offline"
+                        ? `Offline (${e.probe?.status_detail || "unreachable"})`
+                        : e.asset.address,
+                  icon: equipmentIcon(e.asset),
+                  iconBgClass:
+                    e.status === "online"
+                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                      : e.status === "offline"
+                        ? "bg-red-500/12 text-red-500"
+                        : "bg-amber-500/12 text-amber-500",
+                  statusLabel:
+                    e.status === "online"
+                      ? e.probe?.latency_ms != null
+                        ? `Online · ${e.probe.latency_ms}ms`
+                        : "Online"
+                      : e.status === "offline"
+                        ? "Offline"
+                        : "Checking",
+                  statusVariant,
+                  statusDotClass,
+                  tags: [e.lab.sector.replace("_", " "), ...e.asset.protocols.slice(0, 2)],
+                  actions: (
+                    <>
+                      {isHmi ? (
+                        <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
+                          <a
+                            href={buildOtPortalProxyUrl(
+                              e.asset.id,
+                              e.asset.http_url?.includes("/api/") ? "" : "ui"
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <ExternalLink className="mr-1 size-3 text-dutchOrange" />
+                            HMI
+                          </a>
+                        </Button>
+                      ) : (
+                        <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
+                          <Link href={`/workspace?asset=${encodeURIComponent(e.asset.id)}`}>
+                            <Terminal className="mr-1 size-3 text-dutchOrange" />
+                            Console
+                          </Link>
+                        </Button>
+                      )}
+                      {canGrantPass && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 cursor-pointer px-2 text-[11px] text-dutchOrange hover:text-dutchOrange"
+                          onClick={() => openGrantDrawer({ assetId: e.asset.id })}
+                        >
+                          <KeyRound className="mr-1 size-3" />
+                          Pass
+                        </Button>
+                      )}
+                    </>
+                  ),
+                };
+              }}
+            />
+          </>
         )}
       </CardContent>
     </Card>

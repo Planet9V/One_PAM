@@ -10,7 +10,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   ClipboardList,
+  Columns3,
   Compass,
   FlaskConical,
   Globe,
@@ -22,12 +24,16 @@ import {
   LogOut,
   Menu,
   Moon,
+  Network,
+  Search,
   Server,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Sun,
   Terminal,
+  Ticket,
   UserCheck,
   UserCog,
   Users,
@@ -96,6 +102,7 @@ import {
   useBoardBlueprintQuery,
   useConciergeStatusQuery,
   useHealthQuery,
+  useJitRequestsQuery,
   useMetaQuery,
   useTopologyQuery,
 } from "@/hooks/useAirlockQueries";
@@ -258,6 +265,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [navFilter, setNavFilter] = useState("");
   const [adminGroupOpen, setAdminGroupOpen] = useState(() =>
     ADMIN_HUB_SECTIONS.includes(activeSection)
   );
@@ -270,6 +278,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   const metaQuery = useMetaQuery();
   const labsQuery = useAdminLabsQuery();
   const activeSessionsQuery = useActiveSessionsQuery();
+  const jitRequestsQuery = useJitRequestsQuery();
   const conciergeStatusQuery = useConciergeStatusQuery();
   const conciergeEnabled = conciergeStatusQuery.data?.enabled !== false;
 
@@ -294,6 +303,15 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
   const productionMode = Boolean(meta?.production_mode);
   const isAdmin = isAdminPrincipal(principal);
   const activeSessionsCount = (activeSessionsQuery.data ?? []).length;
+  const pendingApprovalsCount = useMemo(
+    () => (jitRequestsQuery.data ?? []).filter((r) => r.status === "pending").length,
+    [jitRequestsQuery.data]
+  );
+  const activeLabsCount = useMemo(
+    () => (labsQuery.data?.labs ?? []).filter((l) => l.active).length,
+    [labsQuery.data]
+  );
+  const totalLabsCount = (labsQuery.data?.labs ?? []).length;
   const activeSector = detectActiveClientSector(labsQuery.data?.labs ?? []);
 
   const canGrantVendorPass = hasAnyPermission(
@@ -369,6 +387,64 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         : [],
     [isAdmin, principal]
   );
+
+  const directBoardLinks = useMemo(
+    () =>
+      [
+        {
+          id: "approvals" as AirlockSection,
+          href: "/approvals",
+          label: "Approvals Queue",
+          keywords: "4-eyes approve pending jit review",
+          icon: <ClipboardCheck className="size-3.5 shrink-0" />,
+          badge: pendingApprovalsCount > 0 ? `${pendingApprovalsCount}` : undefined,
+        },
+        {
+          id: "tickets" as AirlockSection,
+          href: "/tickets",
+          label: "Work Orders Board",
+          keywords: "tickets kanban maintenance desk",
+          icon: <Ticket className="size-3.5 shrink-0" />,
+        },
+        {
+          id: "graph" as AirlockSection,
+          href: "/graph",
+          label: "Live Access Map",
+          keywords: "topology network graph paths",
+          icon: <Network className="size-3.5 shrink-0" />,
+        },
+        {
+          id: "onboarding" as AirlockSection,
+          href: "/onboarding",
+          label: "Onboarding Kanban",
+          keywords: "kanban blueprint columns cards",
+          icon: <Columns3 className="size-3.5 shrink-0" />,
+        },
+        {
+          id: "audits" as AirlockSection,
+          href: "/audits",
+          label: "Evidence Binder",
+          keywords: "compliance audit logs nerc iec62443 export",
+          icon: <ShieldCheck className="size-3.5 shrink-0" />,
+        },
+      ].filter((item) => isSectionAllowed(item.id, principal, productionMode)),
+    [principal, productionMode, pendingApprovalsCount]
+  );
+
+  const navQuery = navFilter.trim().toLowerCase();
+  const matchesNavQuery = (label: string, extra = "") =>
+    !navQuery || `${label} ${extra}`.toLowerCase().includes(navQuery);
+
+  const breadcrumbGroup = useMemo(() => {
+    if (activeSection === "overview") return null;
+    if (ADMIN_HUB_SECTIONS.includes(activeSection)) return "Administration";
+    if (["approvals", "requests", "tickets"].includes(activeSection)) return "Vendor Access";
+    if (["workflows", "graph", "onboarding", "policies", "sentinel", "sandbox"].includes(activeSection)) {
+      return "Access Design";
+    }
+    if (["sessions", "audits"].includes(activeSection)) return "Monitoring & Proof";
+    return "Operations";
+  }, [activeSection]);
 
   const sectionTabs = useMemo(
     () => getSectionTabs(activeSection, principal, productionMode),
@@ -487,7 +563,46 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
           </Link>
         </div>
 
+        {/* Quick Navigation Filter */}
+        {!collapsed && (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+            <Input
+              value={navFilter}
+              onChange={(e) => setNavFilter(e.target.value)}
+              placeholder="Jump to page (AI, Kanban...)"
+              aria-label="Filter navigation"
+              className="h-8 pl-8 pr-7 text-xs"
+            />
+            {navFilter && (
+              <button
+                type="button"
+                aria-label="Clear navigation filter"
+                onClick={() => setNavFilter("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-muted hover:text-primary"
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Primary Operations Navigation */}
+        {visibleNavItems.some(({ id, labelKey }) => {
+          const friendlyLabel =
+            id === "overview"
+              ? "Operations Monitor"
+              : id === "workflows"
+                ? "Access Flow Designer"
+                : id === "workspace"
+                  ? "OT Equipment"
+                  : id === "requests"
+                    ? "Vendor Access"
+                    : id === "sessions"
+                      ? "Sessions & Audits"
+                      : t(labelKey);
+          return matchesNavQuery(friendlyLabel, id);
+        }) && (
         <div className="space-y-1">
           {!collapsed && (
             <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
@@ -495,87 +610,169 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
             </div>
           )}
           <nav aria-label="Primary" className="space-y-0.5">
-            {visibleNavItems.map(({ id, href, labelKey, iconName, matches }) => {
-              const active = matches.includes(activeSection);
-              const friendlyLabel =
-                id === "overview"
-                  ? "Operations Monitor"
-                  : id === "workflows"
-                    ? "Access Flow Designer"
-                    : id === "workspace"
-                      ? "OT Equipment"
-                      : id === "requests"
-                        ? "Vendor Access"
-                        : id === "sessions"
-                          ? "Sessions & Audits"
-                          : t(labelKey);
+            {visibleNavItems
+              .filter(({ id, labelKey }) => {
+                const friendlyLabel =
+                  id === "overview"
+                    ? "Operations Monitor"
+                    : id === "workflows"
+                      ? "Access Flow Designer"
+                      : id === "workspace"
+                        ? "OT Equipment"
+                        : id === "requests"
+                          ? "Vendor Access"
+                          : id === "sessions"
+                            ? "Sessions & Audits"
+                            : t(labelKey);
+                return matchesNavQuery(friendlyLabel, id);
+              })
+              .map(({ id, href, labelKey, iconName, matches }) => {
+                const active =
+                  activeSection === id ||
+                  (matches.includes(activeSection) &&
+                    !directBoardLinks.some((d) => d.id === activeSection));
+                const friendlyLabel =
+                  id === "overview"
+                    ? "Operations Monitor"
+                    : id === "workflows"
+                      ? "Access Flow Designer"
+                      : id === "workspace"
+                        ? "OT Equipment"
+                        : id === "requests"
+                          ? "Vendor Access"
+                          : id === "sessions"
+                            ? "Sessions & Audits"
+                            : t(labelKey);
 
-              return (
-                <Link
-                  key={id}
-                  href={href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  title={collapsed ? friendlyLabel : undefined}
-                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-dutchOrange/12 text-dutchOrange"
-                      : "text-secondary hover:bg-subtle hover:text-primary"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <NavItemIcon iconName={iconName} className="size-4 shrink-0" />
-                    {!collapsed && <span className="truncate">{friendlyLabel}</span>}
-                  </span>
-                  {!collapsed && id === "overview" && activeSessionsCount > 0 && (
-                    <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      {activeSessionsCount} OPEN
+                const resolvedHref =
+                  id === "requests" && !isSectionAllowed("requests", principal, productionMode)
+                    ? isSectionAllowed("approvals", principal, productionMode)
+                      ? "/approvals"
+                      : "/tickets"
+                    : href;
+
+                return (
+                  <Link
+                    key={id}
+                    href={resolvedHref}
+                    onClick={() => setMobileMenuOpen(false)}
+                    title={collapsed ? friendlyLabel : undefined}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                      active
+                        ? "bg-dutchOrange/12 text-dutchOrange"
+                        : "text-secondary hover:bg-subtle hover:text-primary"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <NavItemIcon iconName={iconName} className="size-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{friendlyLabel}</span>}
                     </span>
-                  )}
-                </Link>
-              );
-            })}
+                    {!collapsed && id === "overview" && activeSessionsCount > 0 && (
+                      <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {activeSessionsCount} OPEN
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
           </nav>
         </div>
+        )}
+
+        {/* Direct Views & Kanban Boards */}
+        {directBoardLinks.some((item) => matchesNavQuery(item.label, item.keywords)) && (
+          <div className="space-y-1 border-t border-hairline pt-3">
+            {!collapsed && (
+              <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Boards &amp; Views
+              </div>
+            )}
+            <nav aria-label="Boards and Views" className="space-y-0.5">
+              {directBoardLinks
+                .filter((item) => matchesNavQuery(item.label, item.keywords))
+                .map((item) => {
+                  const active = activeSection === item.id;
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-dutchOrange/12 text-dutchOrange"
+                          : "text-secondary hover:bg-subtle hover:text-primary"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        {item.icon}
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!collapsed && item.badge && (
+                        <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+            </nav>
+          </div>
+        )}
 
         {/* Client Labs & Demo Profiles */}
-        {visibleDemoLabItems.length > 0 && (
-          <div className="space-y-1 border-t border-hairline pt-4">
+        {visibleDemoLabItems.some((item) => matchesNavQuery(item.label, "lab sector demo")) && (
+          <div className="space-y-1 border-t border-hairline pt-3">
             {!collapsed && (
               <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
                 Client Labs &amp; Templates
               </div>
             )}
             <nav aria-label="Client Labs" className="space-y-0.5">
-              {visibleDemoLabItems.map((item) => {
-                const active = activeSection === item.id;
-                return (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    title={collapsed ? item.label : undefined}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
-                      active
-                        ? "bg-dutchOrange/12 text-dutchOrange"
-                        : "text-secondary hover:bg-subtle hover:text-primary"
-                    }`}
-                  >
-                    {item.id === "admin-labs" ? (
-                      <FlaskConical className="size-4 shrink-0" />
-                    ) : (
-                      <Layers className="size-4 shrink-0" />
-                    )}
-                    {!collapsed && <span className="truncate">{item.label}</span>}
-                  </Link>
-                );
-              })}
+              {visibleDemoLabItems
+                .filter((item) => matchesNavQuery(item.label, "lab sector demo"))
+                .map((item) => {
+                  const active = activeSection === item.id;
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      title={collapsed ? item.label : undefined}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-dutchOrange/12 text-dutchOrange"
+                          : "text-secondary hover:bg-subtle hover:text-primary"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        {item.id === "admin-labs" ? (
+                          <FlaskConical className="size-3.5 shrink-0" />
+                        ) : (
+                          <Layers className="size-3.5 shrink-0" />
+                        )}
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!collapsed && item.id === "admin-labs" && totalLabsCount > 0 && (
+                        <span className="font-mono text-[10px] text-muted">
+                          {activeLabsCount}/{totalLabsCount}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
             </nav>
           </div>
         )}
 
         {/* Collapsible Admin Group */}
-        {visibleAdminItems.length > 0 && (
-          <div className="space-y-1 border-t border-hairline pt-4">
+        {visibleAdminItems.some((item) =>
+          matchesNavQuery(
+            item.label,
+            item.id === "admin-settings" ? "ai providers gemini openrouter deepseek llm keys" : item.id
+          )
+        ) && (
+          <div className="space-y-1 border-t border-hairline pt-3">
             <button
               type="button"
               onClick={() => setAdminGroupOpen((o) => !o)}
@@ -585,7 +782,9 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                 <>
                   <span>Administration</span>
                   <ChevronDown
-                    className={`size-3 transition-transform ${adminGroupOpen ? "rotate-180" : ""}`}
+                    className={`size-3 transition-transform ${
+                      adminGroupOpen || Boolean(navQuery) ? "rotate-180" : ""
+                    }`}
                   />
                 </>
               ) : (
@@ -593,27 +792,36 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
               )}
             </button>
 
-            {(adminGroupOpen || collapsed) && (
+            {(adminGroupOpen || collapsed || Boolean(navQuery)) && (
               <nav aria-label="Admin" className="space-y-0.5">
-                {visibleAdminItems.map((item) => {
-                  const active = activeSection === item.id;
-                  return (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      title={collapsed ? item.label : undefined}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        active
-                          ? "bg-dutchOrange/12 text-dutchOrange"
-                          : "text-secondary hover:bg-subtle hover:text-primary"
-                      }`}
-                    >
-                      <Settings className="size-3.5 shrink-0 opacity-75" />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
-                    </Link>
-                  );
-                })}
+                {visibleAdminItems
+                  .filter((item) =>
+                    matchesNavQuery(
+                      item.label,
+                      item.id === "admin-settings"
+                        ? "ai providers gemini openrouter deepseek llm keys"
+                        : item.id
+                    )
+                  )
+                  .map((item) => {
+                    const active = activeSection === item.id;
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        title={collapsed ? item.label : undefined}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-dutchOrange/12 text-dutchOrange"
+                            : "text-secondary hover:bg-subtle hover:text-primary"
+                        }`}
+                      >
+                        <Settings className="size-3.5 shrink-0 opacity-75" />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </Link>
+                    );
+                  })}
               </nav>
             )}
           </div>
@@ -729,6 +937,15 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                 <Menu className="size-4" />
               </Button>
               <div className="min-w-0">
+                {breadcrumbGroup && (
+                  <div className="hidden items-center gap-1 text-[10px] text-muted sm:flex">
+                    <Link href="/" className="hover:text-primary">
+                      Home
+                    </Link>
+                    <span>/</span>
+                    <span>{breadcrumbGroup}</span>
+                  </div>
+                )}
                 <h1 className="truncate text-sm font-semibold tracking-tight text-primary sm:text-base">
                   {heading.title}
                 </h1>
@@ -747,7 +964,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                   <SelectTrigger
                     aria-label="Switch Demo Role"
                     data-testid="demo-role-switcher"
-                    className="h-8 w-[152px] rounded-md text-xs"
+                    className="h-8 w-[168px] whitespace-nowrap rounded-md text-xs"
                   >
                     <UserCheck className="mr-1.5 size-3.5 shrink-0 text-dutchOrange" />
                     <SelectValue placeholder={principal?.username || "Switch Role"}>

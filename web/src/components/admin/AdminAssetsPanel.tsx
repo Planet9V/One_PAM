@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { FolderTree, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Cpu, Database, FolderTree, Globe, Monitor, Pencil, Plus, Server, Trash2 } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import { CollectionExplorer } from "@/components/shared/CollectionExplorer";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -100,7 +101,11 @@ export function AdminAssetsPanel() {
   const [assetError, setAssetError] = useState<string | null>(null);
 
   const nodes = treeQuery.data ?? [];
-  const assets = assetsQuery.data ?? [];
+  const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
+  const distinctZones = useMemo(
+    () => Array.from(new Set(assets.map((a) => a.zone))).sort(),
+    [assets]
+  );
 
   const resetNodeForm = () => {
     setEditingNodeId(null);
@@ -628,84 +633,152 @@ export function AdminAssetsPanel() {
         <DataState
           isLoading={assetsQuery.isLoading}
           error={assetsQuery.error}
-          isEmpty={assets.length === 0}
-          emptyLabel="No protected assets registered yet."
           onRetry={() => assetsQuery.refetch()}
         >
-          <div className="grid gap-3 md:grid-cols-2">
-            {assets.map((asset) => (
-              <div
-                key={asset.id}
-                className="flex flex-col gap-2 rounded-md border border-hairline bg-subtle p-4 text-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-semibold text-primary">{asset.name}</span>
-                    <span className="font-mono text-[11px] text-muted">
-                      {asset.id} · {asset.address}
-                    </span>
+          <CollectionExplorer
+            storageKey="admin-assets"
+            defaultViewMode="kanban"
+            items={assets}
+            itemNoun="assets"
+            searchPlaceholder="Search equipment name, ID, address, zone, or protocol..."
+            getKey={(a) => a.id}
+            getSearchText={(a) =>
+              `${a.name} ${a.id} ${a.address} ${a.zone} ${a.platform} ${a.protocols.join(" ")}`
+            }
+            facets={[
+              {
+                id: "zone",
+                label: "Zone",
+                options: [
+                  { id: "all", label: "All Zones", count: assets.length },
+                  ...distinctZones.slice(0, 8).map((z) => ({
+                    id: z,
+                    label: z,
+                    count: assets.filter((a) => a.zone === z).length,
+                  })),
+                ],
+                matches: (a, val) => a.zone === val,
+              },
+              {
+                id: "safety",
+                label: "Safety",
+                options: [
+                  { id: "all", label: "All" },
+                  { id: "critical", label: "Critical (85+)" },
+                  { id: "readonly", label: "SIS Read-Only" },
+                ],
+                matches: (a, val) =>
+                  val === "critical" ? a.criticality >= 85 : Boolean(a.read_only),
+              },
+            ]}
+            sortOptions={[
+              { id: "name", label: "Name", getValue: (a) => a.name },
+              { id: "criticality", label: "Criticality", getValue: (a) => a.criticality },
+              { id: "zone", label: "Zone", getValue: (a) => a.zone },
+              { id: "address", label: "Address", getValue: (a) => a.address },
+            ]}
+            defaultSortId="criticality"
+            defaultSortDirection="desc"
+            kanbanColumns={distinctZones.map((z) => ({
+              id: z,
+              label: z,
+              accentClass: z.includes("sis") || z.includes("l1") ? "bg-red-500" : "bg-dutchOrange",
+            }))}
+            getKanbanColumnId={(a) => a.zone}
+            listColumns={[
+              {
+                id: "name",
+                label: "Equipment",
+                sortId: "name",
+                render: (a) => (
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-primary">{a.name}</div>
+                    <div className="truncate font-mono text-[10px] text-muted">{a.id}</div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="info">{asset.zone}</Badge>
-                    <Badge variant={asset.criticality >= 85 ? "danger" : "default"}>
-                      crit={asset.criticality}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1">
-                  {asset.protocols.map((p) => (
-                    <Badge key={p} variant="default">
-                      {p}
-                    </Badge>
-                  ))}
-                  {asset.read_only && <Badge variant="warning">SIS Read-Only</Badge>}
-                  {asset.historian_engine && (
-                    <Badge variant="accent">Historian: {asset.historian_engine}</Badge>
-                  )}
-                  {asset.rotation_protocol && (
-                    <Badge variant="success">Rotate: {asset.rotation_protocol}</Badge>
-                  )}
-                </div>
-
-                {(asset.http_url || asset.serial_host || asset.ssh_host_key_fingerprint) && (
-                  <div className="flex flex-col gap-0.5 rounded border border-hairline bg-surface p-2 font-mono text-[10px] text-muted">
-                    {asset.http_url && <span>http_url={asset.http_url}</span>}
-                    {asset.serial_host && (
-                      <span>
-                        serial={asset.serial_host}:{asset.serial_port ?? 0}
-                      </span>
-                    )}
-                    {asset.ssh_host_key_fingerprint && (
-                      <span>ssh_fp={asset.ssh_host_key_fingerprint}</span>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleEditAsset(asset)}
-                  >
-                    <Pencil className="size-3.5" data-icon="inline-start" />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={deleteAsset.isPending}
-                    onClick={() => void handleDeleteAsset(asset.id)}
-                  >
-                    <Trash2 className="size-3.5" data-icon="inline-start" />
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
+                ),
+              },
+              {
+                id: "address",
+                label: "Endpoint",
+                sortId: "address",
+                render: (a) => <span className="font-mono text-[11px] text-secondary">{a.address}</span>,
+              },
+              {
+                id: "zone",
+                label: "Zone",
+                sortId: "zone",
+                render: (a) => <Badge variant="info">{a.zone}</Badge>,
+              },
+              {
+                id: "criticality",
+                label: "Criticality",
+                sortId: "criticality",
+                render: (a) => (
+                  <Badge variant={a.criticality >= 85 ? "danger" : "default"}>
+                    {a.criticality}
+                  </Badge>
+                ),
+              },
+            ]}
+            emptyTitle="No protected assets registered yet"
+            emptyDescription="Create an asset above or import equipment via CSV/JSON below."
+            getVisual={(asset) => {
+              const lower = asset.protocols.join(" ").toLowerCase();
+              const icon = asset.http_url ? (
+                <Globe className="size-4" />
+              ) : lower.includes("modbus") || lower.includes("dnp3") ? (
+                <Cpu className="size-4" />
+              ) : asset.historian_engine || lower.includes("sql") ? (
+                <Database className="size-4" />
+              ) : lower.includes("rdp") ? (
+                <Monitor className="size-4" />
+              ) : (
+                <Server className="size-4" />
+              );
+              return {
+                title: asset.name,
+                subtitle: `${asset.zone} · ${asset.platform}`,
+                meta: `${asset.id} · ${asset.address}`,
+                icon,
+                iconBgClass:
+                  asset.criticality >= 85
+                    ? "bg-red-500/12 text-red-500"
+                    : "bg-subtle text-dutchOrange",
+                statusLabel: `crit ${asset.criticality}`,
+                statusVariant: asset.criticality >= 85 ? "danger" : "info",
+                statusDotClass: asset.criticality >= 85 ? "bg-red-500" : "bg-emerald-500",
+                tags: [
+                  ...asset.protocols.slice(0, 3),
+                  ...(asset.read_only ? ["SIS Read-Only"] : []),
+                ],
+                actions: (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 cursor-pointer px-2 text-[11px]"
+                      onClick={() => handleEditAsset(asset)}
+                    >
+                      <Pencil className="mr-1 size-3" />
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      className="h-7 cursor-pointer px-2 text-[11px]"
+                      disabled={deleteAsset.isPending}
+                      onClick={() => void handleDeleteAsset(asset.id)}
+                    >
+                      <Trash2 className="mr-1 size-3" />
+                      Delete
+                    </Button>
+                  </>
+                ),
+              };
+            }}
+          />
         </DataState>
 
         <AdminEdgeConnectorsCard />

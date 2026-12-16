@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ClipboardList, Send, Share2, Trash2 } from "lucide-react";
+import { ClipboardList, ExternalLink, KeyRound, Send, Share2, Trash2 } from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import { CollectionExplorer } from "@/components/shared/CollectionExplorer";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +77,11 @@ export function RequestsPanel() {
   }, [workflows, workflowId]);
 
   const selectedAsset = assets.find((a) => a.id === assetId);
+  const assetNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of assets) map.set(a.id, a.name);
+    return map;
+  }, [assets]);
 
   const handleSubmitJit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,36 +258,107 @@ export function RequestsPanel() {
             <DataState
               isLoading={jitRequestsQuery.isLoading}
               error={jitRequestsQuery.error}
-              isEmpty={jitRequests.length === 0}
-              emptyLabel="No access requests submitted yet."
               onRetry={() => jitRequestsQuery.refetch()}
             >
-              <div className="grid gap-2 md:grid-cols-2">
-                {jitRequests.map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle p-3 text-xs"
-                  >
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate font-semibold text-primary">
-                        {r.requester} → {r.asset_id}
-                      </span>
-                      <span className="truncate text-muted">{r.reason}</span>
-                    </div>
-                    <Badge
-                      variant={
-                        r.status === "approved"
-                          ? "success"
-                          : r.status === "pending"
+              <CollectionExplorer
+                storageKey="jit-requests"
+                defaultViewMode="kanban"
+                items={jitRequests}
+                itemNoun="requests"
+                searchPlaceholder="Search requester, equipment, ticket #, or reason..."
+                getKey={(r) => r.id}
+                getSearchText={(r) =>
+                  `${r.id} ${r.requester} ${r.asset_id} ${assetNameMap.get(r.asset_id) ?? ""} ${r.reason} ${r.ticket_ref ?? ""} ${r.vendor_email ?? ""} ${r.status}`
+                }
+                facets={[
+                  {
+                    id: "status",
+                    label: "Status",
+                    options: [
+                      { id: "all", label: "All", count: jitRequests.length },
+                      {
+                        id: "pending",
+                        label: "Pending",
+                        count: jitRequests.filter((r) => r.status === "pending").length,
+                      },
+                      {
+                        id: "approved",
+                        label: "Approved",
+                        count: jitRequests.filter((r) => r.status === "approved").length,
+                      },
+                      {
+                        id: "denied",
+                        label: "Denied",
+                        count: jitRequests.filter((r) => r.status !== "pending" && r.status !== "approved").length,
+                      },
+                    ],
+                    matches: (r, val) =>
+                      val === "denied"
+                        ? r.status !== "pending" && r.status !== "approved"
+                        : r.status === val,
+                  },
+                ]}
+                sortOptions={[
+                  { id: "status", label: "Status", getValue: (r) => r.status },
+                  { id: "requester", label: "Requester", getValue: (r) => r.requester },
+                  {
+                    id: "asset",
+                    label: "Equipment",
+                    getValue: (r) => assetNameMap.get(r.asset_id) ?? r.asset_id,
+                  },
+                  { id: "ticket", label: "Ticket #", getValue: (r) => r.ticket_ref || "" },
+                ]}
+                kanbanColumns={[
+                  { id: "pending", label: "Pending 4-Eyes", accentClass: "bg-amber-500" },
+                  { id: "approved", label: "Approved", accentClass: "bg-emerald-500" },
+                  { id: "denied", label: "Denied / Expired", accentClass: "bg-red-500" },
+                ]}
+                getKanbanColumnId={(r) =>
+                  r.status === "pending"
+                    ? "pending"
+                    : r.status === "approved"
+                      ? "approved"
+                      : "denied"
+                }
+                emptyTitle="No access requests submitted yet"
+                emptyDescription="Submit a JIT access request above to route through 4-eyes approval."
+                getVisual={(r) => {
+                  const assetName = assetNameMap.get(r.asset_id) ?? r.asset_id;
+                  return {
+                    title: `${r.requester} → ${assetName}`,
+                    subtitle: r.reason || "OT maintenance access request",
+                    meta: `${r.ticket_ref ? `${r.ticket_ref} · ` : ""}${r.zone}${r.vendor_email ? ` · ${r.vendor_email}` : ""}`,
+                    icon: <ClipboardList className="size-4" />,
+                    iconBgClass:
+                      r.status === "approved"
+                        ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                        : r.status === "pending"
+                          ? "bg-amber-500/12 text-amber-500"
+                          : "bg-red-500/12 text-red-500",
+                    statusLabel: r.status,
+                    statusVariant:
+                      r.status === "approved"
+                        ? "success"
+                        : r.status === "pending"
                           ? "warning"
-                          : "danger"
-                      }
-                    >
-                      {r.status}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
+                          : "danger",
+                    statusDotClass:
+                      r.status === "approved"
+                        ? "bg-emerald-500"
+                        : r.status === "pending"
+                          ? "bg-amber-400"
+                          : "bg-red-500",
+                    actions: r.issued_share_id ? (
+                      <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
+                        <Link href={`/share/${r.issued_share_id}`}>
+                          <ExternalLink className="mr-1 size-3 text-emerald-500" />
+                          Pass /share/{r.issued_share_id.slice(0, 8)}
+                        </Link>
+                      </Button>
+                    ) : undefined,
+                  };
+                }}
+              />
             </DataState>
           </CardContent>
         </Card>
@@ -342,48 +419,111 @@ export function RequestsPanel() {
             <DataState
               isLoading={guestSharesQuery.isLoading}
               error={guestSharesQuery.error}
-              isEmpty={guestShares.length === 0}
-              emptyLabel="No single-use vendor guest passes issued."
               onRetry={() => guestSharesQuery.refetch()}
             >
-              <div className="grid gap-2 md:grid-cols-2">
-                {guestShares.map((s) => (
-                  <div
-                    key={s.share_id}
-                    className="flex items-center justify-between gap-2 rounded border border-hairline bg-subtle p-3 text-xs"
-                  >
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <Link
-                        href={`/share/${s.share_id}`}
-                        className="truncate font-mono font-semibold text-link underline"
-                      >
-                        /share/{s.share_id}
-                      </Link>
-                      <span className="truncate text-muted">
-                        {s.vendor_email} · session={s.session_id}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge
-                        variant={s.revoked ? "danger" : s.consumed ? "default" : "success"}
-                      >
-                        {s.revoked ? "revoked" : s.consumed ? "consumed" : "active"}
-                      </Badge>
-                      {!s.revoked && !s.consumed && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          disabled={revokeShare.isPending}
-                          onClick={() => void handleRevokeShare(s.share_id)}
-                        >
-                          <Trash2 className="size-3.5" />
+              <CollectionExplorer
+                storageKey="vendor-passes"
+                defaultViewMode="cards"
+                items={guestShares}
+                itemNoun="passes"
+                searchPlaceholder="Search share ID, vendor email, ticket #, or session..."
+                getKey={(s) => s.share_id}
+                getSearchText={(s) =>
+                  `${s.share_id} ${s.vendor_email} ${s.session_id} ${s.ticket_ref ?? ""} ${s.revoked ? "revoked" : s.consumed ? "consumed" : "active"}`
+                }
+                facets={[
+                  {
+                    id: "state",
+                    label: "State",
+                    options: [
+                      { id: "all", label: "All", count: guestShares.length },
+                      {
+                        id: "active",
+                        label: "Active",
+                        count: guestShares.filter((s) => !s.revoked && !s.consumed).length,
+                      },
+                      {
+                        id: "consumed",
+                        label: "Consumed",
+                        count: guestShares.filter((s) => !s.revoked && s.consumed).length,
+                      },
+                      {
+                        id: "revoked",
+                        label: "Revoked",
+                        count: guestShares.filter((s) => s.revoked).length,
+                      },
+                    ],
+                    matches: (s, val) =>
+                      val === "revoked"
+                        ? s.revoked
+                        : val === "consumed"
+                          ? !s.revoked && s.consumed
+                          : !s.revoked && !s.consumed,
+                  },
+                ]}
+                sortOptions={[
+                  { id: "vendor", label: "Vendor Email", getValue: (s) => s.vendor_email },
+                  { id: "share", label: "Pass ID", getValue: (s) => s.share_id },
+                  { id: "session", label: "Target", getValue: (s) => s.session_id },
+                ]}
+                kanbanColumns={[
+                  { id: "active", label: "Active Passes", accentClass: "bg-emerald-500" },
+                  { id: "consumed", label: "Consumed", accentClass: "bg-slate-400" },
+                  { id: "revoked", label: "Revoked", accentClass: "bg-red-500" },
+                ]}
+                getKanbanColumnId={(s) =>
+                  s.revoked ? "revoked" : s.consumed ? "consumed" : "active"
+                }
+                emptyTitle="No single-use vendor passes issued"
+                emptyDescription="Issue a vendor pass above or via Grant Vendor Access."
+                getVisual={(s) => {
+                  const state = s.revoked ? "revoked" : s.consumed ? "consumed" : "active";
+                  return {
+                    title: s.vendor_email,
+                    subtitle: `/share/${s.share_id}`,
+                    meta: `Target: ${s.session_id}${s.ticket_ref ? ` · Ticket: ${s.ticket_ref}` : ""}`,
+                    icon: <KeyRound className="size-4" />,
+                    iconBgClass:
+                      state === "active"
+                        ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                        : state === "revoked"
+                          ? "bg-red-500/12 text-red-500"
+                          : "bg-subtle text-muted",
+                    statusLabel: state,
+                    statusVariant:
+                      state === "revoked" ? "danger" : state === "consumed" ? "default" : "success",
+                    statusDotClass:
+                      state === "active"
+                        ? "bg-emerald-500"
+                        : state === "revoked"
+                          ? "bg-red-500"
+                          : "bg-slate-400",
+                    actions: (
+                      <>
+                        <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
+                          <Link href={`/share/${s.share_id}`}>
+                            <ExternalLink className="mr-1 size-3 text-dutchOrange" />
+                            Portal
+                          </Link>
                         </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                        {!s.revoked && !s.consumed && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            className="h-7 cursor-pointer px-2 text-[11px]"
+                            disabled={revokeShare.isPending}
+                            onClick={() => void handleRevokeShare(s.share_id)}
+                          >
+                            <Trash2 className="mr-1 size-3" />
+                            Revoke
+                          </Button>
+                        )}
+                      </>
+                    ),
+                  };
+                }}
+              />
             </DataState>
           </CardContent>
         </Card>

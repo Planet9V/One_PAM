@@ -2,13 +2,34 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ClipboardCheck, MonitorPlay, Plus, Search, Ticket, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  MonitorPlay,
+  Plus,
+  Ticket,
+  XCircle,
+} from "lucide-react";
 import { AirlockPanel } from "@/components/shared/AirlockPanel";
+import { CollectionExplorer } from "@/components/shared/CollectionExplorer";
+import type {
+  CollectionFacet,
+  CollectionKanbanColumn,
+  CollectionSortOption,
+} from "@/components/shared/collectionModel";
 import { DataState } from "@/components/shared/DataState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -45,19 +66,43 @@ function ticketStatusVariant(status: string): "success" | "warning" | "danger" |
   }
 }
 
+function ticketColumnId(status: string): string {
+  const s = status.toLowerCase();
+  if (s === "approved") return "approved";
+  if (s === "closed") return "closed";
+  if (s === "rejected" || s === "cancelled") return "rejected";
+  return "open";
+}
+
+function priorityRank(priority?: string): number {
+  switch ((priority || "normal").toLowerCase()) {
+    case "emergency":
+      return 0;
+    case "high":
+      return 1;
+    default:
+      return 2;
+  }
+}
+
+const TICKET_KANBAN_COLUMNS: CollectionKanbanColumn[] = [
+  { id: "open", label: "Open / New", accentClass: "bg-sky-500" },
+  { id: "approved", label: "Approved & Active", accentClass: "bg-emerald-500" },
+  { id: "closed", label: "Closed & Audit-Linked", accentClass: "bg-slate-400" },
+  { id: "rejected", label: "Rejected / Cancelled", accentClass: "bg-red-500" },
+];
+
 export function TicketDeskPanel() {
   const { principal } = useAuth();
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  const ticketsQuery = useTicketsQuery(statusFilter, searchQuery);
+  const ticketsQuery = useTicketsQuery("all", "");
   const assetsQuery = useAssetsQuery();
   const createTicket = useCreateTicketMutation();
   const closeTicket = useCloseTicketMutation();
 
-  const assets = assetsQuery.data ?? [];
-  const tickets = ticketsQuery.data ?? [];
+  const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
+  const tickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
 
   const [title, setTitle] = useState("");
   const [assetId, setAssetId] = useState("ast:scada-hmi");
@@ -65,7 +110,7 @@ export function TicketDeskPanel() {
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [closingRef, setClosingRef] = useState<string | null>(null);
+  const [closingTicket, setClosingTicket] = useState<TicketRecord | null>(null);
   const [closeComment, setCloseComment] = useState("");
 
   const requesterName = principal?.username || "operator";
@@ -77,6 +122,60 @@ export function TicketDeskPanel() {
     for (const a of assets) map.set(a.id, a.name);
     return map;
   }, [assets]);
+
+  const facets = useMemo<CollectionFacet<TicketRecord>[]>(() => {
+    return [
+      {
+        id: "status",
+        label: "Stage",
+        options: [
+          { id: "all", label: "All", count: tickets.length },
+          {
+            id: "open",
+            label: "Open",
+            count: tickets.filter((t) => ticketColumnId(t.status) === "open").length,
+          },
+          {
+            id: "approved",
+            label: "Approved",
+            count: tickets.filter((t) => ticketColumnId(t.status) === "approved").length,
+          },
+          {
+            id: "closed",
+            label: "Closed",
+            count: tickets.filter((t) => ticketColumnId(t.status) === "closed").length,
+          },
+        ],
+        matches: (t, val) => ticketColumnId(t.status) === val,
+      },
+      {
+        id: "priority",
+        label: "Priority",
+        options: [
+          { id: "all", label: "All" },
+          { id: "emergency", label: "Emergency" },
+          { id: "high", label: "High" },
+          { id: "normal", label: "Normal" },
+        ],
+        matches: (t, val) => (t.priority || "normal").toLowerCase() === val,
+      },
+    ];
+  }, [tickets]);
+
+  const sortOptions = useMemo<CollectionSortOption<TicketRecord>[]>(
+    () => [
+      { id: "ref", label: "Ticket #", getValue: (t) => t.ticket_ref },
+      { id: "priority", label: "Priority", getValue: (t) => priorityRank(t.priority) },
+      { id: "status", label: "Stage", getValue: (t) => t.status },
+      { id: "title", label: "Summary", getValue: (t) => t.title },
+      {
+        id: "asset",
+        label: "Equipment",
+        getValue: (t) => (t.asset_id ? (assetNameMap.get(t.asset_id) ?? t.asset_id) : "General"),
+      },
+    ],
+    [assetNameMap]
+  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +213,7 @@ export function TicketDeskPanel() {
         comment: closeComment.trim() || "Work verified complete",
         session_summary: `Closed via Work Order Desk by ${requesterName}`,
       });
-      setClosingRef(null);
+      setClosingTicket(null);
       setCloseComment("");
       setNotice(`Work order ${updated.ticket_ref} closed cleanly.`);
     } catch (err) {
@@ -126,7 +225,7 @@ export function TicketDeskPanel() {
     <AirlockPanel
       icon={<Ticket className="size-4 text-dutchOrange" />}
       title="Work Orders & Ticket Desk"
-      description="Track work orders across the full 4-stage lifecycle: Work Order -> Approval -> Live Session -> Audit Proof."
+      description="Track work orders in Kanban, Cards, Sortable List, Small Icons, or Large Icons — drag an open card into Closed to complete it."
       badges={<Badge variant="info">{tickets.length} Tracked Work Orders</Badge>}
       toolbarExtra={
         <Button
@@ -140,32 +239,14 @@ export function TicketDeskPanel() {
         </Button>
       }
     >
-      <div className="flex flex-col gap-5">
-        <div className="grid gap-2 rounded-lg border border-hairline bg-subtle p-3 text-xs sm:grid-cols-4">
-          <div className="flex items-center gap-2">
-            <Badge variant="info">1</Badge>
-            <span className="font-medium text-primary">Work Order Opened</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="warning">2</Badge>
-            <span className="font-medium text-primary">Peer / Lead Approval</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="success">3</Badge>
-            <span className="font-medium text-primary">Time-Boxed Access</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="default">4</Badge>
-            <span className="font-medium text-primary">Closed &amp; Audit-Linked</span>
-          </div>
-        </div>
-
+      <div className="flex flex-col gap-4">
         {showCreateForm && (
           <Card className="border-dutchOrange/40 bg-surface">
             <CardHeader>
               <CardTitle className="text-sm">Create Work Order Ticket</CardTitle>
               <CardDescription>
-                Generates an audited Airlock work-order reference ready for access requests and vendor links.
+                Generates an audited Airlock work-order reference ready for access requests and
+                vendor links.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -216,7 +297,12 @@ export function TicketDeskPanel() {
                   />
                 </Field>
                 <div className="flex items-end gap-2">
-                  <Button type="submit" size="sm" className="cursor-pointer" disabled={createTicket.isPending}>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={createTicket.isPending}
+                  >
                     Create Ticket
                   </Button>
                   <Button
@@ -233,32 +319,6 @@ export function TicketDeskPanel() {
           </Card>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by Ticket #, requester, machine, or site..."
-              className="pl-8"
-            />
-          </div>
-          <div className="w-44">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="open">Open</SelectItem>
-                <SelectItem value="approved">Approved</SelectItem>
-                <SelectItem value="closed">Closed</SelectItem>
-                <SelectItem value="rejected">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
         {errorMsg && (
           <Alert variant="destructive">
             <AlertDescription>{errorMsg}</AlertDescription>
@@ -273,113 +333,189 @@ export function TicketDeskPanel() {
         <DataState
           isLoading={ticketsQuery.isLoading}
           error={ticketsQuery.error}
-          isEmpty={tickets.length === 0}
-          emptyLabel="No work orders match the current filter."
           onRetry={() => ticketsQuery.refetch()}
         >
-          <div className="flex flex-col gap-3">
-            {tickets.map((rec) => (
-              <div
-                key={rec.ticket_ref}
-                className="flex flex-col gap-2.5 rounded-md border border-hairline bg-subtle p-4 text-xs"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-semibold text-dutchOrange">
-                        {rec.ticket_ref}
-                      </span>
-                      <span className="font-semibold text-primary">{rec.title}</span>
-                      <Badge variant={ticketStatusVariant(rec.status)}>{rec.status}</Badge>
-                      {rec.priority && rec.priority !== "normal" && (
-                        <Badge variant="warning">{rec.priority}</Badge>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-muted">
-                      Requested by {rec.requester} · Machine:{" "}
-                      {rec.asset_id ? (assetNameMap.get(rec.asset_id) ?? rec.asset_id) : "General"} ·{" "}
-                      {friendlySiteName(rec.zone)}
-                    </span>
+          <CollectionExplorer
+            storageKey="work-orders"
+            defaultViewMode="kanban"
+            items={tickets}
+            itemNoun="work orders"
+            searchPlaceholder="Search by Ticket #, requester, equipment, or site..."
+            getKey={(t) => t.ticket_ref}
+            getSearchText={(t) =>
+              `${t.ticket_ref} ${t.title} ${t.requester} ${t.status} ${t.priority} ${t.asset_id ? (assetNameMap.get(t.asset_id) ?? t.asset_id) : ""} ${friendlySiteName(t.zone)}`
+            }
+            facets={facets}
+            sortOptions={sortOptions}
+            defaultSortId="priority"
+            kanbanColumns={TICKET_KANBAN_COLUMNS}
+            getKanbanColumnId={(t) => ticketColumnId(t.status)}
+            onMoveKanbanItem={(rec, targetCol) => {
+              if (targetCol === "closed" && rec.status !== "closed") {
+                setClosingTicket(rec);
+                setCloseComment("");
+              }
+            }}
+            listColumns={[
+              {
+                id: "ref",
+                label: "Ticket #",
+                sortId: "ref",
+                render: (t) => (
+                  <span className="font-mono font-semibold text-dutchOrange">{t.ticket_ref}</span>
+                ),
+              },
+              {
+                id: "title",
+                label: "Summary",
+                sortId: "title",
+                render: (t) => (
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-primary">{t.title}</div>
+                    <div className="truncate text-[10px] text-muted">by {t.requester}</div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {rec.status !== "closed" && (
-                      <>
-                        {rec.asset_id && (
-                          <Button asChild size="sm" variant="outline">
-                            <Link
-                              href={`/workspace?asset=${encodeURIComponent(rec.asset_id)}`}
-                              className="cursor-pointer"
-                            >
-                              <MonitorPlay className="size-3.5" data-icon="inline-start" />
-                              Open Machine
-                            </Link>
-                          </Button>
-                        )}
-                        <Button asChild size="sm" variant="outline">
-                          <Link href="/requests" className="cursor-pointer">
-                            <ClipboardCheck className="size-3.5" data-icon="inline-start" />
-                            Request Access
+                ),
+              },
+              {
+                id: "asset",
+                label: "Equipment",
+                sortId: "asset",
+                render: (t) => (
+                  <span className="text-secondary">
+                    {t.asset_id ? (assetNameMap.get(t.asset_id) ?? t.asset_id) : "General"}
+                  </span>
+                ),
+              },
+              {
+                id: "priority",
+                label: "Priority",
+                sortId: "priority",
+                render: (t) => (
+                  <Badge variant={t.priority && t.priority !== "normal" ? "warning" : "default"}>
+                    {t.priority || "normal"}
+                  </Badge>
+                ),
+              },
+              {
+                id: "status",
+                label: "Stage",
+                sortId: "status",
+                render: (t) => <Badge variant={ticketStatusVariant(t.status)}>{t.status}</Badge>,
+              },
+            ]}
+            getVisual={(rec) => {
+              const assetLabel = rec.asset_id
+                ? (assetNameMap.get(rec.asset_id) ?? rec.asset_id)
+                : "General";
+              const colId = ticketColumnId(rec.status);
+              return {
+                title: rec.title,
+                subtitle: `${rec.ticket_ref} · ${assetLabel}`,
+                meta: `${rec.requester} · ${friendlySiteName(rec.zone)}`,
+                icon: <Ticket className="size-4" />,
+                iconBgClass:
+                  colId === "approved"
+                    ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                    : colId === "open"
+                      ? "bg-sky-500/12 text-sky-600 dark:text-sky-400"
+                      : colId === "rejected"
+                        ? "bg-red-500/12 text-red-500"
+                        : "bg-subtle text-muted",
+                statusLabel: rec.status,
+                statusVariant: ticketStatusVariant(rec.status),
+                statusDotClass:
+                  colId === "approved"
+                    ? "bg-emerald-500"
+                    : colId === "open"
+                      ? "bg-sky-500"
+                      : colId === "rejected"
+                        ? "bg-red-500"
+                        : "bg-slate-400",
+                badges:
+                  rec.priority && rec.priority !== "normal" ? (
+                    <Badge variant="warning">{rec.priority}</Badge>
+                  ) : undefined,
+                actions:
+                  rec.status !== "closed" ? (
+                    <>
+                      {rec.asset_id && (
+                        <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
+                          <Link href={`/workspace?asset=${encodeURIComponent(rec.asset_id)}`}>
+                            <MonitorPlay className="mr-1 size-3 text-dutchOrange" />
+                            Machine
                           </Link>
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="cursor-pointer"
-                          onClick={() => {
-                            setClosingRef(rec.ticket_ref);
-                            setCloseComment("");
-                          }}
-                        >
-                          <CheckCircle2 className="size-3.5" data-icon="inline-start" />
-                          Close Order
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {rec.notes && rec.notes.length > 0 && (
-                  <div className="flex flex-col gap-1 rounded border border-hairline bg-surface p-2.5 text-[11px] text-secondary">
-                    {rec.notes.slice(-3).map((note, idx) => (
-                      <span key={idx}>{note}</span>
-                    ))}
-                  </div>
-                )}
-
-                {closingRef === rec.ticket_ref && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
-                    <Input
-                      value={closeComment}
-                      onChange={(e) => setCloseComment(e.target.value)}
-                      placeholder="Closing summary (e.g. Firmware verified, breaker normal)"
-                      className="flex-1"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="cursor-pointer"
-                      disabled={closeTicket.isPending}
-                      onClick={() => void handleCloseTicket(rec)}
-                    >
-                      Confirm Close
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setClosingRef(null)}
-                    >
-                      <XCircle className="size-3.5" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+                      )}
+                      <Button asChild size="sm" variant="outline" className="h-7 px-2 text-[11px]">
+                        <Link href="/requests">
+                          <ClipboardCheck className="mr-1 size-3" />
+                          Access
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 cursor-pointer px-2 text-[11px]"
+                        onClick={() => {
+                          setClosingTicket(rec);
+                          setCloseComment("");
+                        }}
+                      >
+                        <CheckCircle2 className="mr-1 size-3 text-emerald-500" />
+                        Close
+                      </Button>
+                    </>
+                  ) : undefined,
+              };
+            }}
+          />
         </DataState>
       </div>
+
+      <Dialog open={Boolean(closingTicket)} onOpenChange={(o) => !o && setClosingTicket(null)}>
+        <DialogContent className="max-w-md rounded-xl border border-hairline bg-surface p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="size-4 text-emerald-500" />
+              Close Work Order {closingTicket?.ticket_ref}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-secondary">
+              {closingTicket?.title} — record a verification summary for the compliance evidence
+              chain.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <Field>
+              <FieldLabel>Closing Summary</FieldLabel>
+              <Input
+                value={closeComment}
+                onChange={(e) => setCloseComment(e.target.value)}
+                placeholder="e.g. Firmware verified, breaker returned to normal"
+              />
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setClosingTicket(null)}
+            >
+              <XCircle className="mr-1 size-3.5" />
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={closeTicket.isPending || !closingTicket}
+              onClick={() => closingTicket && void handleCloseTicket(closingTicket)}
+            >
+              Confirm Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AirlockPanel>
   );
 }
