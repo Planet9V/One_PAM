@@ -10,8 +10,11 @@ import type {
   TicketRecord,
 } from "@/lib/api";
 import {
+  buildGovernanceChainSteps,
   buildLiveActivityFeed,
   canCurrentUserDecideRequest,
+  computePlantSecurityPulse,
+  humanizeAuditEventSummary,
   matchSessionToTicket,
   summarizeActiveLabConnectivity,
   summarizeLabConnectivity,
@@ -158,6 +161,31 @@ describe("Operations Monitor model (ticket matching, live feed, connectivity, 4-
     expect(feed.length).toBeGreaterThanOrEqual(3);
     expect(feed[0].tone).toBe("warn");
     expect(feed.some((f) => f.tone === "block")).toBe(true);
+    expect(feed[0].summary).not.toContain("session.soft_freeze:");
+    expect(humanizeAuditEventSummary("LIVE_GLASS_DEMO_STARTED", { reason: "LIVE_GLASS_DEMO_STARTED" })).toBe(
+      "Supervised live access window opened"
+    );
+
+    const pulse = computePlantSecurityPulse({
+      sessions: [baseSession],
+      tickets: [],
+      jitRequests: [],
+      guestShares: [],
+      auditEvents: audits,
+      offlineLabAssets: 1,
+    });
+    expect(pulse.status).toBe("attention");
+    expect(pulse.unlinkedWindows).toBe(1);
+    expect(pulse.offlineLabAssets).toBe(1);
+
+    const chain = buildGovernanceChainSteps(
+      baseSession,
+      matchSessionToTicket(baseSession, [], [], []),
+      []
+    );
+    expect(chain.steps).toHaveLength(5);
+    expect(chain.steps[0].status).toBe("warn");
+    expect(chain.steps[4].status).toBe("active");
     expect(feed.some((f) => f.tone === "allow")).toBe(true);
   });
 

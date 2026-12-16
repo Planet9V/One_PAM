@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, TrainFront } from "lucide-react";
+import { ArrowRight, Download, Eye, ShieldCheck, SlidersHorizontal, TrainFront } from "lucide-react";
 import { ReferenceProvider } from "@/components/airlock/Cite";
 import { EigeniaCard } from "@/components/airlock/EigeniaCard";
 import { EYEBROW, H2, LEAD } from "@/components/airlock/sectionType";
@@ -43,6 +43,7 @@ const SECTOR_LABELS: Record<CommercialVerticalSlug, string> = {
  */
 export function SolutionsHubView() {
   const story = COMMERCIAL_STORIES.hub;
+  const [heroStep, setHeroStep] = useState<0 | 1 | 2>(0);
   const solutionsQuery = useSolutionsQuery();
   const liveBySlug = new Map(
     (solutionsQuery.data ?? []).map((item) => [item.slug, item])
@@ -74,6 +75,134 @@ export function SolutionsHubView() {
           onSecondaryCta={() => scrollToSection("cdt-stage")}
           onPilotCta={() => scrollToSection("sectors")}
         />
+
+        {/* Act 1b: Interactive 60-Second v2.8 Operations Glass Click-Through */}
+        <section
+          id="operations-glass-tour"
+          data-testid="solutions-60s-walkthrough"
+          className="border-b border-hairline bg-subtle py-16 text-primary"
+        >
+          <div className="mx-auto max-w-7xl space-y-8 px-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl space-y-2">
+                <p className={EYEBROW}>60-SECOND WALKTHROUGH · v2.8 OPERATIONS GLASS (40/40 UX SCORE)</p>
+                <h2 className={H2}>
+                  Hide vault plumbing.{" "}
+                  <span className="not-italic text-dutchOrange">Surface live plant truth.</span>
+                </h2>
+                <p className={LEAD}>
+                  Unlike vault-heavy IT PAMs or flat OT request lists, Eigenia Airlock unites a
+                  Draw.io ITIL Process Builder, bundled single-PIN vendor access, and OT-Safe
+                  Soft-Freeze in one sovereign MPL-2.0 console.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/compare"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-dutchOrange"
+                >
+                  <Eye className="size-3.5 text-dutchOrange" />
+                  Compare Against 6 PAMs
+                </Link>
+                <a
+                  href="/whitepapers/PAM-UX-and-Operations-Clarity-Whitepaper.pdf"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-dutchOrange px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-dutchOrange-600"
+                >
+                  <Download className="size-3.5" />
+                  23-Page UX Whitepaper (PDF)
+                </a>
+              </div>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-5">
+                {[
+                  {
+                    idx: 0 as const,
+                    badge: "STEP 1 · DESIGN",
+                    title: "Drag PLCs & 8-Stage ITIL Blocks",
+                    desc: "Build deterministic approval flows visually—Approval Groups, criticality gates, 6-gate prechecks, and Merkle close-out with zero YAML or scripting.",
+                    href: "/workflows",
+                    cta: "Open ITIL Studio →",
+                    icon: SlidersHorizontal,
+                  },
+                  {
+                    idx: 1 as const,
+                    badge: "STEP 2 · WATCH LIVE & BUNDLE",
+                    title: "Approve 2-Stage & Mint 1-PIN Multi-Asset Pass",
+                    desc: "Watch cards light up live as OT Leads and Facility Managers sign off, then hand contractors one link, one 6-digit PIN, and one cookie across multiple PLCs & HMIs.",
+                    href: "/workflows?mode=watch",
+                    cta: "Launch Watch Live →",
+                    icon: Eye,
+                  },
+                  {
+                    idx: 2 as const,
+                    badge: "STEP 3 · PROTECT & SEAL",
+                    title: "Pause Safely with OT Soft-Freeze",
+                    desc: "Read live vendor activity in plain English. If an anomaly fires, Pause Safely locks unsafe keystrokes while holding live PLC/HMI outputs steady.",
+                    href: "/approvals",
+                    cta: "Inspect Live Glass →",
+                    icon: ShieldCheck,
+                  },
+                ].map((step) => {
+                  const Icon = step.icon;
+                  const active = heroStep === step.idx;
+                  return (
+                    <div
+                      key={step.badge}
+                      onClick={() => setHeroStep(step.idx)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setHeroStep(step.idx);
+                        }
+                      }}
+                      className={`cursor-pointer rounded-2xl border p-4 transition-all ${
+                        active
+                          ? "border-dutchOrange bg-surface shadow-card ring-1 ring-dutchOrange/30"
+                          : "border-hairline bg-surface/60 hover:border-dutchOrange/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-dutchOrange">
+                          {step.badge}
+                        </span>
+                        <Icon className={`size-4 ${active ? "text-dutchOrange" : "text-muted"}`} />
+                      </div>
+                      <h3 className="mt-1.5 text-sm font-semibold text-primary">{step.title}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-secondary">{step.desc}</p>
+                      <Link
+                        href={step.href}
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-2.5 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-dutchOrange hover:underline"
+                      >
+                        {step.cta}
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-hairline bg-surface p-2.5 shadow-card lg:col-span-7">
+                <img
+                  src={
+                    heroStep === 0
+                      ? "/compare-ux/airlock-itil.png"
+                      : heroStep === 1
+                        ? "/compare-ux/airlock-watch-live.png"
+                        : "/compare-ux/airlock-softfreeze.png"
+                  }
+                  alt="Eigenia Airlock v2.8 Operations Glass preview"
+                  className="aspect-[16/10] w-full rounded-xl border border-hairline object-cover object-top"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
 
         {/* Act 2: Plain-English PAM Explainer + PamDiagram + Auto-Stepping Facility Map */}
         <AirlockPamAndMapBand />

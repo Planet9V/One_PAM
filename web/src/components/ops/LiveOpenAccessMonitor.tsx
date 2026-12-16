@@ -48,7 +48,11 @@ import {
 } from "@/hooks/useAirlockQueries";
 import type { ActiveSessionGuardItem, LiveGlassDemoPreset } from "@/lib/api";
 import { formatCountdown, formatHumanTimestamp, friendlySiteName } from "@/lib/workflowStudio";
-import { buildLiveActivityFeed, matchSessionToTicket } from "@/components/ops/operationsMonitorModel";
+import {
+  buildGovernanceChainSteps,
+  buildLiveActivityFeed,
+  matchSessionToTicket,
+} from "@/components/ops/operationsMonitorModel";
 
 function resolveRemainingSec(session: ActiveSessionGuardItem, nowMs: number): number {
   if (session.expires_at) {
@@ -160,6 +164,22 @@ export function LiveOpenAccessMonitor({
     }
   };
 
+  const handleTestAnomalyFreeze = async (session: ActiveSessionGuardItem) => {
+    setNotice(null);
+    setErrorMsg(null);
+    try {
+      await softFreeze.mutateAsync({
+        sessionId: session.session_id,
+        reason: "Sentinel blocked unsafe Modbus FC06 coil write — outputs held steady (OT Soft-Freeze)",
+      });
+      setNotice(
+        `Anomaly intercepted on ${session.asset_name || session.asset_id}: Sentinel engaged OT-Safe Soft-Freeze while keeping live PLC/HMI telemetry online.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Unable to trigger Soft-Freeze demo.");
+    }
+  };
+
   const handleConfirmClose = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!closeTarget) return;
@@ -262,6 +282,7 @@ export function LiveOpenAccessMonitor({
                 {sessions.map((session) => {
                   const isFocused = focusedSession?.session_id === session.session_id;
                   const match = matchSessionToTicket(session, tickets, jitRequests, guestShares);
+                  const governance = buildGovernanceChainSteps(session, match, jitRequests);
                   const remaining = resolveRemainingSec(session, nowMs);
                   const pct = Math.max(4, Math.min(100, Math.round((remaining / 3600) * 100)));
 
@@ -339,6 +360,53 @@ export function LiveOpenAccessMonitor({
                         />
                       </div>
 
+                      {/* Inline 5-Dot ITIL Governance Chain */}
+                      <div
+                        data-testid="itil-governance-chain"
+                        className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline/70 bg-surface/70 px-2.5 py-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          {governance.steps.map((step, idx) => (
+                            <React.Fragment key={step.id}>
+                              <span className="inline-flex items-center gap-1 font-medium text-secondary">
+                                <span
+                                  className={`inline-block size-2 rounded-full ${
+                                    step.status === "done"
+                                      ? "bg-emerald-500"
+                                      : step.status === "warn"
+                                        ? "bg-amber-500"
+                                        : step.status === "active"
+                                          ? "animate-pulse bg-sky-500"
+                                          : "bg-hairline"
+                                  }`}
+                                />
+                                <span
+                                  className={
+                                    step.status === "warn"
+                                      ? "text-amber-500"
+                                      : step.status === "done"
+                                        ? "text-primary"
+                                        : "text-muted"
+                                  }
+                                >
+                                  {step.label}
+                                </span>
+                              </span>
+                              {idx < governance.steps.length - 1 && (
+                                <span className="text-muted">→</span>
+                              )}
+                            </React.Fragment>
+                          ))}
+                        </div>
+                        <Link
+                          href={governance.watchHref}
+                          className="font-mono text-[10px] font-semibold text-dutchOrange hover:underline"
+                        >
+                          Watch Live →
+                        </Link>
+                      </div>
+
                       <div
                         className="mt-3.5 flex flex-wrap items-center justify-between gap-2"
                         onClick={(e) => e.stopPropagation()}
@@ -390,6 +458,20 @@ export function LiveOpenAccessMonitor({
                                 <Square className="size-3" data-icon="inline-start" />
                                 Close Access Now
                               </Button>
+
+                              {isDemoMode && !session.frozen && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 cursor-pointer border-amber-500/40 text-xs text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                                  disabled={busy}
+                                  onClick={() => void handleTestAnomalyFreeze(session)}
+                                >
+                                  <AlertTriangle className="size-3.5" data-icon="inline-start" />
+                                  Test Anomaly → Soft-Freeze
+                                </Button>
+                              )}
                             </>
                           ) : (
                             <span className="text-[11px] text-muted">

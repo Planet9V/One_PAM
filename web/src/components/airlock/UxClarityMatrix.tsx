@@ -3,6 +3,7 @@
 import React from "react";
 import { CheckCircle2, Eye, Layers, ShieldAlert, SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { UxVisualComparator } from "@/components/airlock/UxVisualComparator";
 
 interface UxPlatformScore {
   name: string;
@@ -101,6 +102,9 @@ const UX_PLATFORMS: readonly UxPlatformScore[] = [
 export function UxClarityMatrix() {
   return (
     <div className="space-y-8" data-testid="compare-ux-clarity-matrix">
+      {/* Interactive Before/After Visual Split-Screen Comparator */}
+      <UxVisualComparator />
+
       {/* Contrast Banner: Vault Plumbing vs Operations Glass */}
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-2xl border border-hairline bg-surface p-6">

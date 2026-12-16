@@ -46,13 +46,17 @@ export function WhitepaperDownloadLibrary() {
           <p className={EYEBROW}>EXECUTIVE BRIEFING &amp; RESEARCH LIBRARY</p>
           <h2 className={H2}>What can you take to your team?</h2>
           <p className={LEAD}>
-            Bring your CFO, CISO, and Controls Director the exact engineering sheets, v2.6 technical
-            specification, and independent total-cost research.
+            Bring your CFO, CISO, and Controls Director the 23-page 7-Platform PAM UX Benchmark
+            monograph (PDF/DOCX/HTML), v2.8 technical specification, and total-cost research.
           </p>
 
           <div className="mt-8 grid gap-4 pt-4 md:grid-cols-2 lg:grid-cols-3">
             {DOWNLOADABLE_LIBRARY_ITEMS.map((doc) => {
-              const isInternalPage = !doc.external && !doc.href.endsWith(".pdf");
+              const isStaticAsset =
+                doc.href.endsWith(".pdf") ||
+                doc.href.endsWith(".docx") ||
+                doc.href.endsWith(".html");
+              const isInternalPage = !doc.external && !isStaticAsset;
               const targetHref =
                 isInternalPage && doc.href === "/whitepaper" ? "/airlock/whitepaper" : doc.href;
 

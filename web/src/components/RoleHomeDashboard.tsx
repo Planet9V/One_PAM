@@ -26,6 +26,7 @@ import { LabConnectionMatrix } from "@/components/ops/LabConnectionMatrix";
 import { LiveOpenAccessMonitor } from "@/components/ops/LiveOpenAccessMonitor";
 import {
   canCurrentUserDecideRequest,
+  computePlantSecurityPulse,
   summarizeActiveLabConnectivity,
 } from "@/components/ops/operationsMonitorModel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -130,6 +131,19 @@ export function RoleHomeDashboard() {
   const labConnectivity = useMemo(
     () => summarizeActiveLabConnectivity(labs, assets, reachMap),
     [labs, assets, reachMap]
+  );
+
+  const securityPulse = useMemo(
+    () =>
+      computePlantSecurityPulse({
+        sessions: activeSessions,
+        tickets,
+        jitRequests: requests,
+        guestShares: [],
+        auditEvents,
+        offlineLabAssets: labConnectivity.activeLab.offline,
+      }),
+    [activeSessions, tickets, requests, auditEvents, labConnectivity.activeLab.offline]
   );
 
   const mintedApprovedRequests = useMemo(() => {
@@ -282,6 +296,49 @@ export function RoleHomeDashboard() {
           <AlertDescription>{actionError}</AlertDescription>
         </Alert>
       )}
+
+      {/* 0. Plant Security Pulse Strip — Unified Top-of-Glass Alert & Readiness Bar */}
+      <div
+        data-testid="plant-security-pulse"
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
+          securityPulse.status === "alert"
+            ? "border-red-500/40 bg-red-500/8 text-primary"
+            : securityPulse.status === "attention"
+              ? "border-amber-500/40 bg-amber-500/8 text-primary"
+              : "border-emerald-500/35 bg-emerald-500/8 text-primary"
+        }`}
+      >
+        <div className="flex items-center gap-2 font-medium">
+          <span
+            className={`inline-block size-2 shrink-0 rounded-full ${
+              securityPulse.status === "alert"
+                ? "animate-pulse bg-red-500"
+                : securityPulse.status === "attention"
+                  ? "animate-pulse bg-amber-500"
+                  : "bg-emerald-500"
+            }`}
+          />
+          <span>{securityPulse.headline}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {securityPulse.items.length === 0 ? (
+            <Badge variant="success" className="text-[10px]">
+              0 Blocked · 0 Unlinked · 0 Overdue
+            </Badge>
+          ) : (
+            securityPulse.items.map((item) => (
+              <Link key={item.id} href={item.href}>
+                <Badge
+                  variant={item.tone === "alert" ? "danger" : "warning"}
+                  className="cursor-pointer text-[10px] hover:opacity-85"
+                >
+                  {item.label} →
+                </Badge>
+              </Link>
+            ))
+          )}
+        </div>
+      </div>
 
       {/* 1. Facility Posture Strip (4 Crisp KPI Cards) */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

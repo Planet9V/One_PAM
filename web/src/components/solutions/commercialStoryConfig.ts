@@ -141,6 +141,33 @@ export const DEMO_VIDEO_CLIPS: readonly DemoClipSpec[] = [
 /** Downloadable executive collateral & Jim McKenney research whitepapers. */
 export const DOWNLOADABLE_LIBRARY_ITEMS: readonly DownloadableDocumentSpec[] = [
   {
+    id: "pam-ux-whitepaper-pdf",
+    category: "ACADEMIC BENCHMARK · v2.8 (23 PAGES · PDF)",
+    title: "From Vault Plumbing to Operations Glass: 7-Platform PAM UX Benchmark (PDF)",
+    subtitle:
+      "Full 23-page academic monograph with 12 real UI screenshots (CyberArk, Delinea, BeyondTrust, Claroty, Teleport, JumpServer vs. Airlock), 8-dimension scorecard & 24 IEEE citations.",
+    href: "/whitepapers/PAM-UX-and-Operations-Clarity-Whitepaper.pdf",
+    actionLabel: "Download 23-Page PDF",
+  },
+  {
+    id: "pam-ux-whitepaper-docx",
+    category: "ACADEMIC BENCHMARK · WORD DOCX",
+    title: "7-Platform PAM UX Benchmark Whitepaper (Editable Word DOCX)",
+    subtitle:
+      "Native Microsoft Word monograph with all 12 embedded high-resolution UI figures, scorecard tables, and complete 24-entry bibliography for executive review.",
+    href: "/whitepapers/PAM-UX-and-Operations-Clarity-Whitepaper.docx",
+    actionLabel: "Download Word DOCX",
+  },
+  {
+    id: "pam-ux-whitepaper-html",
+    category: "ACADEMIC BENCHMARK · INTERACTIVE HTML",
+    title: "7-Platform PAM UX Benchmark Whitepaper (Browser HTML Edition)",
+    subtitle:
+      "Standalone browser monograph with clickable Table of Contents, inline SVG architecture & score charts, and jump-linked citations [1]–[24].",
+    href: "/whitepapers/PAM-UX-and-Operations-Clarity-Whitepaper.html",
+    actionLabel: "Open HTML Monograph",
+  },
+  {
     id: "spec-v26",
     category: "PRODUCT SPEC SHEET · v2.6 (2 PAGES)",
     title: "Eigenia Airlock v2.6 Technical Specification",

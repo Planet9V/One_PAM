@@ -145,6 +145,218 @@ function classifyTone(text: string, posture?: string, severity?: string): "allow
   return "allow";
 }
 
+export interface PlantSecurityPulseItem {
+  id: string;
+  label: string;
+  href: string;
+  tone: "ok" | "warn" | "alert";
+}
+
+export interface PlantSecurityPulse {
+  status: "quiet" | "attention" | "alert";
+  headline: string;
+  blockedEvents: number;
+  unlinkedWindows: number;
+  pendingApprovals: number;
+  frozenWindows: number;
+  offlineLabAssets: number;
+  items: PlantSecurityPulseItem[];
+}
+
+export interface GovernanceChainStep {
+  id: string;
+  label: string;
+  status: "done" | "warn" | "active" | "pending";
+}
+
+const HUMAN_ACTION_LABELS: Record<string, string> = {
+  LIVE_GLASS_DEMO_STARTED: "Supervised live access window opened",
+  DEMO_SANDBOX_WINDOW_ISSUED: "Timed vendor access pass issued",
+  "session.soft_freeze": "Paused safely (OT Soft-Freeze — outputs held steady)",
+  "session.unlock": "Supervised session resumed by approver",
+  "session.extend": "Maintenance window extended",
+  "session.emergency_stop": "Access window closed immediately",
+  "jit.submitted": "Maintenance access request submitted",
+  "jit.approved": "Access stage approved",
+  "jit.denied": "Access request denied",
+  "jit.closeout": "Close-out sealed into Merkle audit chain",
+  "share.issued": "Single-use vendor portal link minted",
+  "share.joined": "Contractor unlocked vendor portal with 6-digit PIN",
+  "share.revoked": "Vendor portal link revoked",
+};
+
+export function humanizeAuditEventSummary(
+  action: string,
+  payload?: Record<string, unknown> | null
+): string {
+  const rawAction = (action || "").trim();
+  const baseLabel =
+    HUMAN_ACTION_LABELS[rawAction] ||
+    HUMAN_ACTION_LABELS[rawAction.toLowerCase()] ||
+    rawAction
+      .replace(/[._]+/g, " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const reason = typeof payload?.reason === "string" ? payload.reason.trim() : "";
+  const command = typeof payload?.command === "string" ? payload.command.trim() : "";
+  const detail = reason || command;
+
+  if (
+    detail &&
+    detail.toLowerCase() !== rawAction.toLowerCase() &&
+    detail.toLowerCase() !== baseLabel.toLowerCase()
+  ) {
+    return `${baseLabel} — ${detail}`;
+  }
+  return baseLabel || "Supervised activity recorded";
+}
+
+export function computePlantSecurityPulse(input: {
+  sessions: readonly ActiveSessionGuardItem[];
+  tickets: readonly TicketRecord[];
+  jitRequests: readonly JITRequestOut[];
+  guestShares: readonly GuestShareStatus[];
+  auditEvents: readonly AuditEventItem[];
+  offlineLabAssets?: number;
+}): PlantSecurityPulse {
+  const pendingApprovals = input.jitRequests.filter((r) => r.status === "pending").length;
+  const frozenWindows = input.sessions.filter((s) => s.frozen).length;
+  let unlinkedWindows = 0;
+  for (const s of input.sessions) {
+    const m = matchSessionToTicket(s, input.tickets, input.jitRequests, input.guestShares);
+    if (!m.matched) unlinkedWindows += 1;
+  }
+  const blockedEvents = input.auditEvents.filter(
+    (e) => classifyTone(`${e.action} ${String(e.payload?.reason ?? "")}`) === "block"
+  ).length;
+  const offlineLabAssets = input.offlineLabAssets ?? 0;
+
+  const items: PlantSecurityPulseItem[] = [];
+  if (blockedEvents > 0) {
+    items.push({
+      id: "blocked",
+      label: `${blockedEvents} Guardrail Block${blockedEvents === 1 ? "" : "s"}`,
+      href: "/sentinel",
+      tone: "alert",
+    });
+  }
+  if (frozenWindows > 0) {
+    items.push({
+      id: "frozen",
+      label: `${frozenWindows} Soft-Frozen Window${frozenWindows === 1 ? "" : "s"}`,
+      href: "/approvals",
+      tone: "warn",
+    });
+  }
+  if (unlinkedWindows > 0) {
+    items.push({
+      id: "unlinked",
+      label: `${unlinkedWindows} Unlinked Window${unlinkedWindows === 1 ? "" : "s"}`,
+      href: "/tickets",
+      tone: "warn",
+    });
+  }
+  if (pendingApprovals > 0) {
+    items.push({
+      id: "pending",
+      label: `${pendingApprovals} Pending Approval${pendingApprovals === 1 ? "" : "s"}`,
+      href: "/approvals",
+      tone: "warn",
+    });
+  }
+  if (offlineLabAssets > 0) {
+    items.push({
+      id: "offline",
+      label: `${offlineLabAssets} Equipment Offline`,
+      href: "/admin/labs",
+      tone: "warn",
+    });
+  }
+
+  const status: PlantSecurityPulse["status"] =
+    blockedEvents > 0
+      ? "alert"
+      : frozenWindows > 0 || unlinkedWindows > 0 || pendingApprovals > 0
+        ? "attention"
+        : "quiet";
+
+  const headline =
+    status === "alert"
+      ? "Sentinel Guardrail Triggered — Review Blocked Actions"
+      : status === "attention"
+        ? "Active Facility Attention Items"
+        : "Plant Security Pulse: All Quiet · 0 Blocked Writes · 0 Unlinked Windows";
+
+  return {
+    status,
+    headline,
+    blockedEvents,
+    unlinkedWindows,
+    pendingApprovals,
+    frozenWindows,
+    offlineLabAssets,
+    items,
+  };
+}
+
+export function buildGovernanceChainSteps(
+  session: ActiveSessionGuardItem,
+  match: SessionTicketMatch,
+  jitRequests: readonly JITRequestOut[]
+): { steps: GovernanceChainStep[]; watchHref: string } {
+  const matchingJit =
+    jitRequests.find(
+      (r) =>
+        (match.share && r.issued_share_id === match.share.share_id) ||
+        (r.asset_id === session.asset_id && r.status === "approved")
+    ) ?? null;
+
+  const approverCount = matchingJit?.approvers.length ?? (match.share ? 1 : 0);
+  const stage1Done = approverCount >= 1 || Boolean(match.share);
+  const stage2Done = approverCount >= 2 || matchingJit?.status === "approved";
+  const gatesDone =
+    matchingJit?.provisioning_status === "passed" ||
+    Boolean(match.share) ||
+    !session.frozen;
+
+  const steps: GovernanceChainStep[] = [
+    {
+      id: "ticket",
+      label: match.matched && match.ticket ? match.ticket.ticket_ref : "Ticket",
+      status: match.matched ? "done" : "warn",
+    },
+    {
+      id: "stage1",
+      label: matchingJit?.approvers[0] ? `S1: ${matchingJit.approvers[0]}` : "Stage 1",
+      status: stage1Done ? "done" : "pending",
+    },
+    {
+      id: "stage2",
+      label: matchingJit?.approvers[1] ? `S2: ${matchingJit.approvers[1]}` : "Stage 2",
+      status: stage2Done ? "done" : stage1Done ? "active" : "pending",
+    },
+    {
+      id: "gates",
+      label: "6/6 Gates",
+      status: gatesDone ? "done" : "warn",
+    },
+    {
+      id: "live",
+      label: session.frozen ? "Soft-Frozen" : "Live",
+      status: session.frozen ? "warn" : "active",
+    },
+  ];
+
+  const watchHref = matchingJit
+    ? `/workflows?mode=watch&run=${encodeURIComponent(matchingJit.id)}${
+        matchingJit.workflow_id ? `&workflow=${encodeURIComponent(matchingJit.workflow_id)}` : ""
+      }`
+    : "/workflows?mode=watch";
+
+  return { steps, watchHref };
+}
+
 export function buildLiveActivityFeed(
   session: ActiveSessionGuardItem,
   auditEvents: readonly AuditEventItem[]
@@ -175,20 +387,14 @@ export function buildLiveActivityFeed(
       ev.actor.toLowerCase() === session.operator.toLowerCase();
     if (!matchesTarget) continue;
 
-    const detail =
-      typeof ev.payload?.reason === "string"
-        ? ev.payload.reason
-        : typeof ev.payload?.command === "string"
-          ? ev.payload.command
-          : ev.action;
-
+    const humanized = humanizeAuditEventSummary(ev.action, ev.payload);
     items.push({
       id: `audit-${ev.id}`,
       ts: ev.occurred_at,
       actor: ev.actor,
-      summary: `${ev.action}: ${detail}`,
+      summary: humanized,
       source: "audit_chain",
-      tone: classifyTone(`${ev.action} ${detail}`),
+      tone: classifyTone(`${ev.action} ${humanized}`),
     });
   }
 

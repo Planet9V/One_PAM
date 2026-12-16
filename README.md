@@ -9,6 +9,12 @@
 
 [Academic UX Whitepaper (PDF)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.pdf) · [Whitepaper (HTML)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.html) · [Whitepaper (Word DOCX)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.docx) · [Capabilities Matrix](CAPABILITIES.md) · [User, Admin & Developer Wiki](wiki/Home.md) · [Contributing](CONTRIBUTING.md)
 
+<p align="center">
+  <img src="docs/screenshots/airlock-v28-hero-walkthrough.gif" alt="Eigenia Airlock v2.8 — 15-Second Operations Glass Walkthrough (Operations Monitor, OT-Safe Soft-Freeze, Draw.io ITIL Studio, Watch Live & Merkle Seal, 5-View Kanban, 40/40 Benchmark)" width="960" />
+  <br />
+  <sub><em>15-Second Operations Glass Walkthrough: Plant Security Pulse &amp; 5-Dot ITIL Chain → Live OT-Safe Soft-Freeze → Draw.io ITIL Studio → Watch Live &amp; Merkle Seal → 5-View Kanban Explorer → 40/40 UX Benchmark</em></sub>
+</p>
+
 ---
 
 ### Why Eigenia Airlock? — Competitive Summary Verdict
@@ -68,10 +74,12 @@ Paired with **`Eigenia OneWay`** (outbound-only hardware/software data diode) an
 
 ## Live Operations Glass Showcase (`v2.8`)
 
-### 1. Operations Monitor — Instant Situational Awareness & Recent ITIL Runs
-See live open contractor windows, plain-English vendor activity, unlinked work-ticket alerts, verified audit chain status, and one-click Watch Live shortcuts — zero database or vault jargon.
+### 1. Operations Monitor — Plant Security Pulse, 5-Dot ITIL Chain & Plain-English Activity
+See the Plant Security Pulse posture bar, live open contractor windows with an inline 5-dot ITIL governance chain (`Ticket → Stage 1 → Stage 2 → 6/6 Gates → Live`), 100% plain-English vendor activity (zero raw audit codes), sandbox `Test Anomaly → Soft-Freeze` demo trigger, and one-click Watch Live shortcuts.
 
-![Eigenia Airlock Operations Monitor](docs/whitepaper-pam-ux-benchmark/images/airlock-01-home.png)
+![Eigenia Airlock Operations Monitor v2.8](docs/screenshots/airlock-v28-home-pulse.png)
+
+![Eigenia Airlock OT-Safe Soft-Freeze Demo](docs/screenshots/airlock-v28-softfreeze-demo.png)
 
 ### 2. Fullscreen Draw.io-Style ITIL OT Access Process Builder (`Design` & `Watch Live`)
 Drag categorized blocks across all 8 ITIL lifecycle phases, assign multi-stage Approval Groups (`ot-lead`, `facility-manager`, `ot-security`), bundle multiple PLCs/HMIs, and watch real runs animate live through 6-gate prechecks, the Delivery Outbox, and Merkle Close-Out.
