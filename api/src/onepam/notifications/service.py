@@ -31,6 +31,11 @@ class DeliveryResult(BaseModel):
     preview_text: str = ""
     created_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
 
+    @property
+    def delivered(self) -> bool:
+        """Return True when the outbound notification provider confirmed delivery."""
+        return self.status == "sent"
+
 
 class NotificationService:
     """Zero-dependency outbound notification bus using stdlib ``smtplib`` and ``httpx``."""

@@ -872,3 +872,169 @@ def test_polish_cycle_rejection_on_put_and_min_heap_topo_order() -> None:
         assert "gemini" in cap_body["capabilities"]["ai_and_concierge"]["supported_providers"]
         assert "deepseek" in cap_body["capabilities"]["ai_and_concierge"]["supported_providers"]
         assert "openrouter" in cap_body["capabilities"]["ai_and_concierge"]["supported_providers"]
+
+
+async def test_email_delivered_outbox_and_closeout_koko_kill_queue() -> None:
+    """Verify real sent emails mark Outbox 'delivered' and close-out enqueues koko_kill_queue."""
+    from unittest.mock import AsyncMock
+    from onepam.core.config import AirlockSettings
+    from onepam.core.factory import create_app
+    from onepam.notifications.service import DeliveryResult
+    from onepam.workflows.models import JITDecisionIn, JITRequestIn
+    from onepam.workflows.service import (
+        closeout_jit_request,
+        decide_jit_request_with_effects,
+        provision_approved_request,
+        submit_jit_request_with_enforcement,
+    )
+
+    app = create_app(
+        AirlockSettings(
+            auth_enforced=False,
+            production_mode=False,
+            seed_demo_users=True,
+            demo_user_password="OTLead!2026",
+        )
+    )
+    state = app.state.airlock
+    wf = _build_full_itil_workflow()
+    # Set fail_closed_on_gate_error=False on the precheck node in this isolated unit test (no live Docker lab)
+    for node in wf.nodes:
+        if node.get("data", {}).get("category") == "provisioning":
+            node["data"]["config"]["fail_closed_on_gate_error"] = False
+    await state.workflow_store.upsert_workflow(wf)
+
+    # Simulate a configured SMTP/Resend provider returning DeliveryResult(status="sent")
+    sent_result = DeliveryResult(
+        provider="smtp",
+        recipient="vendor@partner.eu",
+        subject="Eigenia Airlock: Supervised Access Invitation",
+        status="sent",
+        detail="Sent via smtp.example.com:587",
+    )
+    assert sent_result.delivered is True
+    state.notification_service.notify_vendor_pass_issued = AsyncMock(return_value=sent_result)  # type: ignore[method-assign]
+
+    req = await submit_jit_request_with_enforcement(
+        state,
+        JITRequestIn(
+            requester="marcus",
+            asset_id="ast:scada-hmi",
+            zone="ot-energy-ems",
+            workflow_id=wf.id,
+            ticket_ref="WO-9001",
+            reason="Test real email delivery receipt & closeout kill queue",
+            vendor_email="vendor@partner.eu",
+        ),
+        public_base_url="http://localhost:4600",
+    )
+    req = await decide_jit_request_with_effects(
+        state,
+        req.id,
+        JITDecisionIn(approver="priya", decision="approve"),
+        caller_approval_groups=["ot-lead"],
+    )
+    if req.status == "pending":
+        req = await decide_jit_request_with_effects(
+            state,
+            req.id,
+            JITDecisionIn(approver="elena", decision="approve"),
+            caller_approval_groups=["facility-manager"],
+        )
+    req = await provision_approved_request(
+        state,
+        req,
+        host_username="elena",
+        public_base_url="http://localhost:4600",
+    )
+
+    assert req.provisioning_status == "passed"
+    email_receipts = [r for r in req.delivery_receipts if r.get("channel") == "email"]
+    assert len(email_receipts) == 1
+    assert email_receipts[0]["status"] == "delivered"
+    assert "sent" in email_receipts[0]["summary"].lower()
+
+    # Close-out must enqueue vendor-{share_id} on koko_kill_queue for SSH bridge disconnects
+    assert req.issued_share_id
+    guard_sid = f"vendor-{req.issued_share_id}"
+    closed = await closeout_jit_request(state, req.id, actor="elena", summary="Done")
+    assert closed.status == "revoked"
+    assert guard_sid in state.koko_kill_queue
+
+
+async def test_runtime_settings_seeds_email_and_ai_defaults_in_pg_without_overwrite() -> None:
+    """Verify Email & AI defaults seed into PG18 pam_settings on first boot and DB always wins."""
+    import json
+    from typing import Any
+    from onepam.core.config import AirlockSettings, generate_master_key
+    from onepam.core.crypto import EnvelopeCrypto
+    from onepam.core.runtime_settings import RuntimeSettingsStore
+
+    rows: dict[str, dict[str, Any]] = {}
+
+    class _Conn:
+        async def execute(self, sql: str, *args: Any) -> str:
+            if "INSERT INTO pam_settings" in sql:
+                key, category, val_json, secret_enc, updated_by = args
+                if key not in rows or "ON CONFLICT (key) DO UPDATE" in sql:
+                    rows[key] = {
+                        "key": key,
+                        "category": category,
+                        "value_json": val_json,
+                        "secret_encrypted": secret_enc,
+                        "updated_by": updated_by,
+                    }
+            return "OK"
+
+        async def fetch(self, sql: str, *_args: Any) -> list[dict[str, Any]]:
+            if "FROM pam_settings" in sql:
+                return list(rows.values())
+            return []
+
+        async def fetchrow(self, *_args: Any) -> dict[str, Any] | None:
+            return {"value_json": json.dumps({"complete": True})}
+
+    class _Acquire:
+        async def __aenter__(self) -> _Conn:
+            return _Conn()
+
+        async def __aexit__(self, *_args: Any) -> None:
+            return None
+
+    class _Pool:
+        def acquire(self) -> _Acquire:
+            return _Acquire()
+
+    master_key = generate_master_key()
+    crypto = EnvelopeCrypto(master_key)
+    rs = RuntimeSettingsStore(crypto=crypto)
+    rs.attach_pool(_Pool())  # type: ignore[arg-type]
+
+    cfg1 = AirlockSettings(master_key=master_key, email_provider="disabled", llm_provider="ollama")
+    await rs.ensure_schema_and_load(cfg1)
+    assert "email_provider" in rows
+    assert "smtp_host" in rows
+    assert "llm_provider" in rows
+    assert "llm_api_key" in rows
+
+    # Admin saves SMTP + Gemini API key into DB
+    await rs.update_settings(
+        {
+            "email_provider": "smtp",
+            "smtp_host": "smtp.plant.local",
+            "llm_provider": "gemini",
+            "llm_api_key": "AIza-test-db-secret-key",
+        },
+        settings=cfg1,
+        updated_by="admin",
+    )
+    assert rows["llm_api_key"]["secret_encrypted"] != ""
+    assert "AIza-test-db-secret-key" not in rows["llm_api_key"]["secret_encrypted"]
+
+    # Next boot with fresh Docker defaults must hydrate DB values, NOT overwrite with Docker env
+    cfg2 = AirlockSettings(master_key=master_key, email_provider="disabled", llm_provider="ollama")
+    await rs.ensure_schema_and_load(cfg2)
+    assert cfg2.email_provider == "smtp"
+    assert cfg2.smtp_host == "smtp.plant.local"
+    assert cfg2.llm_provider == "gemini"
+    assert cfg2.llm_api_key == "AIza-test-db-secret-key"

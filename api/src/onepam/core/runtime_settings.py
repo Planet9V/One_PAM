@@ -168,6 +168,11 @@ _SECRET_SUFFIXES: tuple[str, ...] = (
     "_webhook_url",
 )
 
+# Categories whose defaults are explicitly seeded into PG18 ``pam_settings`` on first boot
+# so Admin Settings (Email & AI/API keys) are database-backed by default rather than relying
+# on container environment variables. Existing DB rows always win (ON CONFLICT DO NOTHING).
+_DB_DEFAULT_SEED_CATEGORIES: frozenset[str] = frozenset({"notifications", "ai"})
+
 
 def is_secret_key(key: str) -> bool:
     """Return ``True`` if a configuration key holds sensitive secret material.
@@ -437,6 +442,42 @@ class RuntimeSettingsStore:
                 await self._record_initial_setup_state(conn)
         elif self._parse_setup_flag(setup_row["value_json"]):
             self._setup_complete = True
+
+        existing_keys = {str(r["key"]) for r in (rows or ())}
+        missing_defaults = [
+            (key, category)
+            for key, (category, _) in CONFIGURABLE_SETTINGS.items()
+            if category in _DB_DEFAULT_SEED_CATEGORIES and key not in existing_keys
+        ]
+        if missing_defaults:
+            async with self._pool.acquire() as conn:
+                for key, category in missing_defaults:
+                    raw_default = getattr(settings, key, "")
+                    secret_enc = ""
+                    val_json: dict[str, Any] = {}
+                    if is_secret_key(key):
+                        secret_enc = (
+                            self.crypto.encrypt_secret(
+                                str(raw_default), aad=f"onepam:setting:{key}"
+                            )
+                            if str(raw_default)
+                            else ""
+                        )
+                    else:
+                        val_json = {"value": raw_default}
+                    await conn.execute(
+                        """
+                        INSERT INTO pam_settings (
+                            key, category, value_json, secret_encrypted, updated_by, updated_at
+                        ) VALUES ($1, $2, $3::jsonb, $4, $5, now())
+                        ON CONFLICT (key) DO NOTHING
+                        """,
+                        key,
+                        category,
+                        json.dumps(val_json),
+                        secret_enc,
+                        "default",
+                    )
 
         for row in rows or ():
             key = str(row["key"])

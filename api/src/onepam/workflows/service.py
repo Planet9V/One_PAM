@@ -571,7 +571,7 @@ async def provision_approved_request(
                         ttl_seconds=int((req.ttl_minutes or 45) * 60),
                         include_pin=include_pin,
                     )
-                    if getattr(sent, "delivered", False):
+                    if getattr(sent, "status", "") == "sent" or getattr(sent, "delivered", False):
                         status_str = "delivered"
                 except Exception as exc:  # noqa: BLE001
                     _logger.warning(f"[onepam-delivery] Email delivery captured in outbox: {exc}")
@@ -700,6 +700,7 @@ async def closeout_jit_request(
                 reason=summary or "Maintenance access closed cleanly",
             )
             sessions_closed += 1
+        state.koko_kill_queue.add(guard_sid)
         state.koko_active_sessions.pop(guard_sid, None)
         try:
             await state.single_use.revoke_guest_share_async(req.issued_share_id)
