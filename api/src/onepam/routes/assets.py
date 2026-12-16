@@ -680,7 +680,7 @@ async def join_guest_share(
         if existing_guard is not None and existing_guard.zone
         else (asset.zone if asset is not None else "ot-scada")
     )
-    remaining_ttl = max(60, joined.expires_at - int(time.time()))
+    remaining_ttl = max(1, joined.expires_at - int(time.time()))
 
     # Register or preserve the live vendor session inside Airlock Live Glass so
     # Facility Managers can watch, soft-freeze, or extend it cleanly in real time.
@@ -697,16 +697,34 @@ async def join_guest_share(
         resolved_protocol = (
             asset.protocols[0] if asset is not None and asset.protocols else "HTTPS OT Proxy"
         )
+        asset_modes: dict[str, str] = {}
+        for b_item in joined.bundled_assets:
+            b_aid = str(b_item.get("asset_id") or "").strip()
+            if b_aid:
+                asset_modes[b_aid] = str(b_item.get("access_mode") or "interactive")
+        primary_aid = asset.id if asset is not None else joined.session_id
+        primary_read_only = (
+            asset_modes.get(primary_aid) == "read_only"
+            if primary_aid in asset_modes
+            else (bool(asset.read_only) if asset is not None else False)
+        )
+        norm_sentinel = (
+            joined.sentinel_mode
+            if joined.sentinel_mode in {"observe", "soft_freeze", "block"}
+            else "soft_freeze"
+        )
         guard = SessionGuardStateMachine(
             session_id=guard_sid,
             zone=target_zone,
             operator=joined.vendor_email,
-            asset_id=asset.id if asset is not None else joined.session_id,
+            asset_id=primary_aid,
             asset_name=asset.name if asset is not None else joined.session_id,
             protocol=resolved_protocol,
             vendor_org=f"{joined.vendor_email} (Vendor Invite)",
             ticket_ref=joined.ticket_ref,
-            read_only=bool(asset.read_only) if asset is not None else False,
+            read_only=primary_read_only,
+            sentinel_mode=norm_sentinel,  # type: ignore[arg-type]
+            allowed_asset_modes=asset_modes,
             ot_safe_mode=True,
             started_at_epoch=time.time(),
             expires_at_epoch=float(joined.expires_at),
@@ -725,10 +743,19 @@ async def join_guest_share(
         "state": "OBSERVE",
     }
 
+    bundled_zones: list[str] = [target_zone]
+    for b_item in joined.bundled_assets:
+        bz = str(b_item.get("zone") or "").strip()
+        if not bz and b_item.get("asset_id"):
+            b_ast = state.asset_store.get_asset(str(b_item["asset_id"]))
+            bz = b_ast.zone if b_ast is not None else ""
+        if bz and bz not in bundled_zones:
+            bundled_zones.append(bz)
+
     vendor_token = issue_token(
         subject=f"vendor:{joined.share_id}",
         role="VendorGuest",
-        zones=[target_zone],
+        zones=bundled_zones,
         mfa_verified=True,
         ttl_seconds=remaining_ttl,
         master_key_b64=state.settings.master_key,
@@ -792,6 +819,59 @@ async def get_vendor_share_session(
         if asset is not None
         else ([guard.protocol] if guard is not None and guard.protocol else ["SSH/SFTP"])
     )
+    enriched_bundle: list[dict[str, object]] = []
+    for b_item in share.bundled_assets:
+        b_aid = str(b_item.get("asset_id") or "").strip()
+        if not b_aid:
+            continue
+        b_asset = state.asset_store.get_asset(b_aid)
+        enriched_bundle.append(
+            {
+                "asset_id": b_aid,
+                "asset_name": str(
+                    b_item.get("asset_name")
+                    or (b_asset.name if b_asset is not None else b_aid)
+                ),
+                "zone": str(
+                    b_item.get("zone")
+                    or (b_asset.zone if b_asset is not None else resolved_zone)
+                ),
+                "protocol": str(
+                    b_item.get("protocol")
+                    or (b_asset.protocols[0] if b_asset is not None and b_asset.protocols else "OT")
+                ),
+                "protocols": list(b_asset.protocols) if b_asset is not None else [],
+                "http_url": str(b_asset.http_url or "") if b_asset is not None else "",
+                "access_mode": str(b_item.get("access_mode") or "interactive"),
+                "read_only": (
+                    guard.is_asset_read_only(b_aid)
+                    if guard is not None
+                    else (
+                        str(b_item.get("access_mode") or "") == "read_only"
+                        or bool(b_asset.read_only if b_asset is not None else False)
+                    )
+                ),
+            }
+        )
+    if not enriched_bundle:
+        enriched_bundle.append(
+            {
+                "asset_id": asset.id if asset is not None else share.session_id,
+                "asset_name": resolved_name,
+                "zone": resolved_zone,
+                "protocol": resolved_protocols[0] if resolved_protocols else "OT",
+                "protocols": list(resolved_protocols),
+                "http_url": str(asset.http_url or "") if asset is not None else "",
+                "access_mode": "read_only"
+                if (guard.read_only if guard is not None else bool(asset.read_only if asset else False))
+                else "interactive",
+                "read_only": (
+                    bool(guard.read_only)
+                    if guard is not None
+                    else (bool(asset.read_only) if asset is not None else False)
+                ),
+            }
+        )
     return {
         "active": True,
         "share_id": share.share_id,
@@ -801,6 +881,8 @@ async def get_vendor_share_session(
         "asset_name": resolved_name,
         "zone": resolved_zone,
         "protocols": resolved_protocols,
+        "bundled_assets": enriched_bundle,
+        "sentinel_mode": guard.sentinel_mode if guard is not None else share.sentinel_mode,
         "host_username": share.host_username,
         "vendor_email": share.vendor_email,
         "ticket_ref": (

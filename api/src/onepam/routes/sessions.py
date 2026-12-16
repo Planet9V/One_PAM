@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from onepam.auth.rbac import Principal, require_permission
+from onepam.auth.rbac import Principal, get_current_principal, has_permission, require_permission
 from onepam.core.logging import get_logger
 from onepam.core.state import AirlockState, StateDep
 from onepam.search.models import SessionDetailOut, SessionIngestIn, SessionSummaryOut
@@ -20,6 +20,7 @@ _logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 ApproveDep = Annotated[Principal, Depends(require_permission("jit:decide"))]
+PrincipalDep = Annotated[Principal, Depends(get_current_principal)]
 
 
 class EmergencyStopIn(BaseModel):
@@ -209,7 +210,10 @@ async def ingest_session(
     "/active",
     dependencies=[Depends(require_permission("sessions:read"))],
 )
-async def list_active_sessions(state: StateDep) -> list[dict[str, object]]:
+async def list_active_sessions(
+    state: StateDep,
+    principal: PrincipalDep,
+) -> list[dict[str, object]]:
     """List live active sessions across ``active_session_guards`` and ``koko_active_sessions``."""
     session_ids: list[str] = []
     seen: set[str] = set()
@@ -218,13 +222,21 @@ async def list_active_sessions(state: StateDep) -> list[dict[str, object]]:
             seen.add(sid)
             session_ids.append(sid)
 
+    allow_pin = (
+        not principal.authenticated
+        or has_permission(principal.role, "*")
+        or principal.role == "Approver"
+    )
     results: list[dict[str, object]] = []
     for sid in session_ids:
         guard = state.active_session_guards.get(sid)
         if guard is not None and guard.phase == "EMERGENCY_STOP":
             continue
         koko = state.koko_active_sessions.get(sid, {})
-        results.append(_serialize_live_glass_session(sid, guard, koko, state))
+        serialized = _serialize_live_glass_session(sid, guard, koko, state)
+        if not allow_pin and serialized.get("vendor_pin"):
+            serialized["vendor_pin"] = "***"
+        results.append(serialized)
     return results
 
 

@@ -4,14 +4,21 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from pydantic import BaseModel, Field
+
 from onepam.auth.rbac import PrincipalDep, has_permission, require_permission
 from onepam.core.state import StateDep
 from onepam.workflows.chatops import ChatOpsDispatcher
+from onepam.workflows.compiler import WorkflowValidationResult, validate_workflow_graph
 from onepam.workflows.models import JITDecisionIn, JITRequestIn, JITRequestOut, WorkflowDefinition
+from onepam.workflows.run_state import WorkflowRunStateOut, build_workflow_run_state
 
 __all__ = ["ChatOpsDispatcher", "router"]
 from onepam.workflows.service import (
+    closeout_jit_request,
     decide_jit_request_with_effects,
+    provision_approved_request,
+    redact_request_for_principal,
     resolve_public_base_url,
     submit_jit_request_with_enforcement,
 )
@@ -49,15 +56,28 @@ async def upsert_workflow(
     return await state.workflow_store.upsert_workflow(payload)
 
 
+@router.post(
+    "/workflows/validate",
+    response_model=WorkflowValidationResult,
+    dependencies=[Depends(require_permission("workflows:read"))],
+)
+async def validate_workflow(payload: WorkflowDefinition) -> WorkflowValidationResult:
+    """Validate an ITIL visual workflow graph and return its compiled execution spec."""
+    return validate_workflow_graph(payload)
+
+
 @router.get(
     "/jit/requests",
     response_model=list[JITRequestOut],
     dependencies=[Depends(require_permission("workflows:read"))],
 )
-async def list_jit_requests(state: StateDep) -> list[JITRequestOut]:
-    """List pending, approved, denied, revoked, and expired JIT requests."""
+async def list_jit_requests(state: StateDep, principal: PrincipalDep) -> list[JITRequestOut]:
+    """List pending, approved, denied, revoked, and expired JIT requests (PIN-redacted by role)."""
     state.workflow_store.expire_stale_requests()
-    return state.workflow_store.list_requests()
+    return [
+        redact_request_for_principal(r, principal)
+        for r in state.workflow_store.list_requests()
+    ]
 
 
 @router.post(
@@ -89,7 +109,10 @@ async def create_jit_request(
             state,
             payload,
             public_base_url=resolve_public_base_url(state, request),
+            principal=principal,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -119,6 +142,10 @@ async def decide_jit_request(
             ),
             caller_username=principal.username,
             public_base_url=resolve_public_base_url(state, request),
+            caller_approval_groups=(
+                ["*"] if has_permission(principal.role, "*") else list(principal.approval_groups)
+            ),
+            caller_mfa_verified=principal.mfa_verified,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -127,31 +154,119 @@ async def decide_jit_request(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    if (
-        updated.status == "approved"
-        and updated.vendor_email.strip()
-        and not updated.issued_share_id
-    ):
-        wf = state.workflow_store._workflows.get(updated.workflow_id)
-        wf_ttl = wf.ttl_minutes if wf is not None else 60
-        ttl_seconds = int((updated.ttl_minutes or wf_ttl) * 60)
-        share = await state.single_use.issue_guest_share_async(
-            session_id=updated.asset_id,
+    if updated.status == "approved" and updated.provisioning_status == "not_started":
+        updated = await provision_approved_request(
+            state,
+            updated,
             host_username=principal.username,
-            vendor_email=updated.vendor_email.strip(),
-            ttl_seconds=ttl_seconds,
-            ticket_ref=updated.ticket_ref,
+            public_base_url=resolve_public_base_url(state, request),
         )
-        updated = updated.model_copy(
-            update={
-                "issued_share_id": share.share_id,
-                "issued_verification_code": share.verification_code,
-            }
-        )
-        state.workflow_store._requests[updated.id] = updated
-        await state.workflow_store.persist_request(updated)
 
-    return updated
+    return redact_request_for_principal(updated, principal)
+
+
+class CloseoutRequestIn(BaseModel):
+    """Optional closing summary for explicit ITIL workflow close-out."""
+
+    summary: str = Field(default="Maintenance access closed cleanly", max_length=500)
+
+
+@router.get(
+    "/workflows/{workflow_id}/runs/{request_id}",
+    response_model=WorkflowRunStateOut,
+    dependencies=[Depends(require_permission("workflows:read"))],
+)
+async def get_workflow_run_state(
+    workflow_id: str,
+    request_id: str,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> WorkflowRunStateOut:
+    """Return live node-by-node execution state for the Watch Live canvas."""
+    wf = state.workflow_store._workflows.get(workflow_id)
+    if wf is None:
+        raise HTTPException(status_code=404, detail=f"Workflow '{workflow_id}' not found")
+    req = state.workflow_store._requests.get(request_id)
+    if req is None or req.workflow_id != workflow_id:
+        raise HTTPException(
+            status_code=404,
+            detail=f"JIT request '{request_id}' not found for workflow '{workflow_id}'",
+        )
+    redacted = redact_request_for_principal(req, principal)
+    return build_workflow_run_state(
+        state,
+        wf,
+        req,
+        principal=principal,
+        redacted_request=redacted,
+    )
+
+
+@router.post(
+    "/workflows/runs/{request_id}/retry-provisioning",
+    response_model=JITRequestOut,
+    dependencies=[Depends(require_permission("jit:decide"))],
+)
+async def retry_workflow_provisioning(
+    request_id: str,
+    request: Request,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> JITRequestOut:
+    """Retry 6-gate provisioning and pass issuance for an approved, blocked run."""
+    req = state.workflow_store._requests.get(request_id)
+    if req is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"JIT request '{request_id}' not found",
+        )
+    if req.status != "approved":
+        raise HTTPException(status_code=400, detail="Only approved requests can retry provisioning")
+    updated = await provision_approved_request(
+        state,
+        req,
+        host_username=principal.username,
+        public_base_url=resolve_public_base_url(state, request),
+    )
+    return redact_request_for_principal(updated, principal)
+
+
+@router.post(
+    "/workflows/runs/{request_id}/closeout",
+    response_model=JITRequestOut,
+    dependencies=[Depends(require_permission("workflows:read"))],
+)
+async def closeout_workflow_run(
+    request_id: str,
+    payload: CloseoutRequestIn,
+    state: StateDep,
+    principal: PrincipalDep,
+) -> JITRequestOut:
+    """Close out an active ITIL run: kill session, rotate creds, close ticket, seal Merkle audit."""
+    req = state.workflow_store._requests.get(request_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail=f"JIT request '{request_id}' not found")
+    can_admin_or_approve = has_permission(principal.role, "jit:decide") or has_permission(
+        principal.role, "*"
+    )
+    if not can_admin_or_approve:
+        if not has_permission(principal.role, "sessions:connect") or req.requester != principal.username:
+            raise HTTPException(status_code=403, detail="Insufficient permissions to close out run")
+    if req.status in {"pending", "denied"}:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot close out a request in '{req.status}' status.",
+        )
+    try:
+        updated = await closeout_jit_request(
+            state,
+            request_id,
+            actor=principal.username,
+            summary=payload.summary,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return redact_request_for_principal(updated, principal)
 
 
 @router.get(

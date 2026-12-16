@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from onepam.auth.connectors import AuthProviderConfig
 from onepam.auth.passkey import PasskeyCredentialOut
@@ -70,7 +70,8 @@ AUTH_SCHEMA_STATEMENTS: tuple[str, ...] = (
         ADD COLUMN IF NOT EXISTS external_id TEXT NOT NULL DEFAULT '',
         ADD COLUMN IF NOT EXISTS revoked_before BIGINT NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '',
-        ADD COLUMN IF NOT EXISTS persona TEXT NOT NULL DEFAULT '';
+        ADD COLUMN IF NOT EXISTS persona TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS approval_groups JSONB NOT NULL DEFAULT '[]'::jsonb;
     """,
     """
     CREATE TABLE IF NOT EXISTS pam_runtime_state (
@@ -122,6 +123,7 @@ class StoredUser(BaseModel):
     external_id: str = ""
     email: str = ""
     persona: str = ""
+    approval_groups: list[str] = Field(default_factory=list)
     revoked_before: int = 0
 
 
@@ -134,6 +136,7 @@ class DemoUserSeed(BaseModel):
     zones: list[str]
     email: str = ""
     persona: str = ""
+    approval_groups: list[str] = Field(default_factory=list)
 
 
 # Demo personas used by the lab walkthroughs, graph samples and board catalog.
@@ -161,6 +164,16 @@ DEMO_USERS: tuple[DemoUserSeed, ...] = (
         zones=list(DEMO_LAB_ZONES),
         email="elena@demo.eigenia.nl",
         persona="facility_manager",
+        approval_groups=["facility-manager", "ot-security"],
+    ),
+    DemoUserSeed(
+        username="priya",
+        display_name="Priya (OT Controls Lead · Stage 1 Approver)",
+        role="Approver",
+        zones=list(DEMO_LAB_ZONES),
+        email="priya@demo.eigenia.nl",
+        persona="ot_lead",
+        approval_groups=["ot-lead"],
     ),
     DemoUserSeed(
         username="marcus",
@@ -223,6 +236,7 @@ class UserOut(BaseModel):
     external_id: str = ""
     email: str = ""
     persona: str = ""
+    approval_groups: list[str] = Field(default_factory=list)
     created_at: str | None = None
 
 
@@ -334,6 +348,7 @@ class AuthStore:
             zones=["*"],
             password_hash=hash_password(bootstrap_password),
             must_change_password=force_password_change,
+            approval_groups=["*"],
         )
         demo_seeds: list[StoredUser] = []
         self._refused_demo_passwords = (
@@ -355,6 +370,7 @@ class AuthStore:
                     password_hash=demo_hash,
                     email=d.email,
                     persona=d.persona,
+                    approval_groups=list(d.approval_groups),
                 )
                 for d in DEMO_USERS
             ]
@@ -413,8 +429,8 @@ class AuthStore:
                     INSERT INTO pam_users (
                         id, username, display_name, role, zones, password_hash,
                         totp_encrypted_secret, totp_enabled, recovery_hashes,
-                        must_change_password, email, persona
-                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11, $12)
+                        must_change_password, email, persona, approval_groups
+                    ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::jsonb)
                     ON CONFLICT (username) DO NOTHING
                     """,
                     uuid.UUID(user.id),
@@ -429,6 +445,7 @@ class AuthStore:
                     user.must_change_password,
                     user.email,
                     user.persona,
+                    json.dumps(user.approval_groups),
                 )
             if demo_seeds:
                 for demo in demo_seeds:
@@ -442,6 +459,17 @@ class AuthStore:
                             """,
                             demo.username,
                             json.dumps(demo.zones),
+                        )
+                    if demo.approval_groups:
+                        await conn.execute(
+                            """
+                            UPDATE pam_users
+                            SET approval_groups = $2::jsonb
+                            WHERE username = $1
+                              AND (approval_groups IS NULL OR approval_groups = '[]'::jsonb)
+                            """,
+                            demo.username,
+                            json.dumps(demo.approval_groups),
                         )
                 await conn.execute(
                     """
@@ -531,6 +559,11 @@ class AuthStore:
                         external_id=str(row_map.get("external_id") or ""),
                         email=str(row_map.get("email") or ""),
                         persona=str(row_map.get("persona") or ""),
+                        approval_groups=list(
+                            json.loads(row_map["approval_groups"])
+                            if isinstance(row_map.get("approval_groups"), str)
+                            else (row_map.get("approval_groups") or [])
+                        ),
                         revoked_before=int(row_map.get("revoked_before") or 0),
                     )
                 # The database answered: a missing row means the user does not exist.
@@ -920,6 +953,7 @@ class AuthStore:
             external_id=str(user.external_id),
             email=str(user.email),
             persona=str(user.persona),
+            approval_groups=list(user.approval_groups),
             created_at=created_at,
         )
 
@@ -949,7 +983,8 @@ class AuthStore:
                     rows = await conn.fetch(
                         """
                         SELECT id, username, display_name, role, zones, totp_enabled,
-                               must_change_password, active, external_id, email, persona, created_at
+                               must_change_password, active, external_id, email, persona,
+                               approval_groups, created_at
                         FROM pam_users
                         ORDER BY username ASC
                         """
@@ -961,6 +996,12 @@ class AuthStore:
                         zones_raw = r_map["zones"]
                         zones_list = list(
                             json.loads(zones_raw) if isinstance(zones_raw, str) else zones_raw
+                        )
+                        groups_raw = r_map.get("approval_groups")
+                        groups_list = list(
+                            json.loads(groups_raw)
+                            if isinstance(groups_raw, str)
+                            else (groups_raw or [])
                         )
                         created_raw = r_map["created_at"]
                         created_iso = (
@@ -981,6 +1022,7 @@ class AuthStore:
                                 external_id=str(r_map.get("external_id") or ""),
                                 email=str(r_map.get("email") or ""),
                                 persona=str(r_map.get("persona") or ""),
+                                approval_groups=groups_list,
                                 created_at=created_iso,
                             )
                         )

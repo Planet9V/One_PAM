@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 import secrets
 import time
 from datetime import UTC, datetime
@@ -63,6 +64,8 @@ class GuestShareOut(BaseModel):
     consumed: bool = False
     revoked: bool = False
     ticket_ref: str = ""
+    bundled_assets: list[dict[str, Any]] = Field(default_factory=list)
+    sentinel_mode: str = "soft_freeze"
 
 
 class SingleUseAccessManager:
@@ -133,13 +136,16 @@ class SingleUseAccessManager:
             await conn.execute(
                 """
                 ALTER TABLE pam_guest_shares
-                ADD COLUMN IF NOT EXISTS ticket_ref TEXT NOT NULL DEFAULT '';
+                ADD COLUMN IF NOT EXISTS ticket_ref TEXT NOT NULL DEFAULT '',
+                ADD COLUMN IF NOT EXISTS bundled_assets JSONB NOT NULL DEFAULT '[]'::jsonb,
+                ADD COLUMN IF NOT EXISTS sentinel_mode TEXT NOT NULL DEFAULT 'soft_freeze';
                 """
             )
             share_rows = await conn.fetch(
                 """
                 SELECT share_id, session_id, host_username, vendor_email,
-                       verification_code, expires_at, consumed, revoked, ticket_ref
+                       verification_code, expires_at, consumed, revoked, ticket_ref,
+                       bundled_assets, sentinel_mode
                 FROM pam_guest_shares
                 ORDER BY created_at DESC
                 LIMIT 500
@@ -151,6 +157,17 @@ class SingleUseAccessManager:
                 if "ticket_ref" in srow and srow["ticket_ref"] is not None
                 else ""
             )
+            raw_bundled = srow["bundled_assets"] if "bundled_assets" in srow else []
+            bundled_list = (
+                json.loads(raw_bundled)
+                if isinstance(raw_bundled, str)
+                else list(raw_bundled or [])
+            )
+            srow_sentinel = (
+                str(srow["sentinel_mode"])
+                if "sentinel_mode" in srow and srow["sentinel_mode"]
+                else "soft_freeze"
+            )
             gshare = GuestShareOut(
                 share_id=str(srow["share_id"]),
                 session_id=str(srow["session_id"]),
@@ -161,6 +178,8 @@ class SingleUseAccessManager:
                 consumed=bool(srow["consumed"]),
                 revoked=bool(srow["revoked"]),
                 ticket_ref=srow_ticket,
+                bundled_assets=bundled_list,
+                sentinel_mode=srow_sentinel,
             )
             self._shares[gshare.share_id] = gshare
         for row in rows:
@@ -354,6 +373,8 @@ class SingleUseAccessManager:
         vendor_email: str,
         ttl_seconds: int = 1800,
         ticket_ref: str = "",
+        bundled_assets: list[dict[str, Any]] | None = None,
+        sentinel_mode: str = "soft_freeze",
     ) -> GuestShareOut:
         """Issue a single-use audited guest/vendor session share link."""
         share_id = f"shr_{secrets.token_urlsafe(10)}"
@@ -366,6 +387,8 @@ class SingleUseAccessManager:
             verification_code=code,
             expires_at=int(time.time()) + ttl_seconds,
             ticket_ref=ticket_ref.strip(),
+            bundled_assets=list(bundled_assets or []),
+            sentinel_mode=sentinel_mode or "soft_freeze",
         )
         self._shares[share_id] = share
         return share
@@ -405,13 +428,16 @@ class SingleUseAccessManager:
                 """
                 INSERT INTO pam_guest_shares (
                     share_id, session_id, host_username, vendor_email,
-                    verification_code, expires_at, consumed, revoked, ticket_ref
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    verification_code, expires_at, consumed, revoked, ticket_ref,
+                    bundled_assets, sentinel_mode
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
                 ON CONFLICT (share_id) DO UPDATE SET
                     consumed = EXCLUDED.consumed,
                     revoked = EXCLUDED.revoked,
                     expires_at = EXCLUDED.expires_at,
-                    ticket_ref = EXCLUDED.ticket_ref
+                    ticket_ref = EXCLUDED.ticket_ref,
+                    bundled_assets = EXCLUDED.bundled_assets,
+                    sentinel_mode = EXCLUDED.sentinel_mode
                 """,
                 share.share_id,
                 share.session_id,
@@ -422,6 +448,8 @@ class SingleUseAccessManager:
                 share.consumed,
                 share.revoked,
                 share.ticket_ref,
+                json.dumps(share.bundled_assets),
+                share.sentinel_mode,
             )
 
     async def issue_guest_share_async(
@@ -432,6 +460,8 @@ class SingleUseAccessManager:
         vendor_email: str,
         ttl_seconds: int = 1800,
         ticket_ref: str = "",
+        bundled_assets: list[dict[str, Any]] | None = None,
+        sentinel_mode: str = "soft_freeze",
     ) -> GuestShareOut:
         """Create and durably persist a single-use guest share link."""
         share = self.issue_guest_share(
@@ -440,6 +470,8 @@ class SingleUseAccessManager:
             vendor_email=vendor_email,
             ttl_seconds=ttl_seconds,
             ticket_ref=ticket_ref,
+            bundled_assets=bundled_assets,
+            sentinel_mode=sentinel_mode,
         )
         await self._persist_share(share)
         return share
@@ -463,7 +495,8 @@ class SingleUseAccessManager:
                     row = await conn.fetchrow(
                         """
                         SELECT share_id, session_id, host_username, vendor_email,
-                               verification_code, expires_at, consumed, revoked, ticket_ref
+                               verification_code, expires_at, consumed, revoked, ticket_ref,
+                               bundled_assets, sentinel_mode
                         FROM pam_guest_shares
                         WHERE share_id = $1
                         """,
@@ -476,6 +509,17 @@ class SingleUseAccessManager:
                         if "ticket_ref" in row and row["ticket_ref"] is not None
                         else ""
                     )
+                    raw_bundled = row["bundled_assets"] if "bundled_assets" in row else []
+                    bundled_list = (
+                        json.loads(raw_bundled)
+                        if isinstance(raw_bundled, str)
+                        else list(raw_bundled or [])
+                    )
+                    row_sentinel = (
+                        str(row["sentinel_mode"])
+                        if "sentinel_mode" in row and row["sentinel_mode"]
+                        else "soft_freeze"
+                    )
                     share = GuestShareOut(
                         share_id=str(row["share_id"]),
                         session_id=str(row["session_id"]),
@@ -486,6 +530,8 @@ class SingleUseAccessManager:
                         consumed=bool(row["consumed"]),
                         revoked=bool(row["revoked"]),
                         ticket_ref=row_ticket,
+                        bundled_assets=bundled_list,
+                        sentinel_mode=row_sentinel,
                     )
                 if share.revoked or share.consumed or share.expires_at < now_ts:
                     raise ValueError("Guest share link already consumed, revoked, or expired")

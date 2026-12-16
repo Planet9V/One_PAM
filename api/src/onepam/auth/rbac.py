@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, WebSocket
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from onepam.auth.tokens import TokenError, verify_token
 from onepam.core.state import AirlockState, StateDep
@@ -157,6 +157,7 @@ class Principal(BaseModel):
     zones: list[str] = ["*"]
     mfa_verified: bool = True
     authenticated: bool = True
+    approval_groups: list[str] = Field(default_factory=list)
 
 
 def has_permission(
@@ -220,6 +221,7 @@ async def get_current_principal(request: Request, state: StateDep) -> Principal:
             zones=["*"],
             mfa_verified=False,
             authenticated=False,
+            approval_groups=["*"],
         )
 
     try:
@@ -236,12 +238,18 @@ async def get_current_principal(request: Request, state: StateDep) -> Principal:
     ):
         raise HTTPException(status_code=401, detail="Account deactivated or session revoked")
 
+    resolved_groups = (
+        ["*"]
+        if claims.role == "SystemAdmin"
+        else list(getattr(user_record, "approval_groups", []) or [])
+    )
     return Principal(
         username=claims.sub,
         role=claims.role,
         zones=claims.zones,
         mfa_verified=claims.mfa_verified,
         authenticated=True,
+        approval_groups=resolved_groups,
     )
 
 
@@ -313,6 +321,7 @@ async def authenticate_websocket(
             zones=["*"],
             mfa_verified=False,
             authenticated=False,
+            approval_groups=["*"],
         )
 
     try:

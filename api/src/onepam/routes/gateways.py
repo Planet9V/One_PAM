@@ -169,7 +169,11 @@ async def _resolve_ot_proxy_principal(
     if effective_expires_at < int(time.time()):
         raise HTTPException(status_code=410, detail="Vendor session expired or revoked")
 
-    if share.session_id != asset_id:
+    bundled_ids = {
+        share.session_id,
+        *(str(b.get("asset_id") or "").strip() for b in share.bundled_assets),
+    }
+    if asset_id not in bundled_ids:
         raise HTTPException(
             status_code=403,
             detail="Vendor pass is scoped exclusively to its authorized equipment asset",
@@ -188,7 +192,8 @@ async def _resolve_ot_proxy_principal(
     asset = state.asset_store.get_asset(asset_id)
     target_zone = asset.zone if asset is not None else (guard.zone if guard else "ot-scada")
     if request.method.upper() in _MUTATING_HTTP_METHODS and (
-        (asset is not None and asset.read_only) or (guard is not None and guard.read_only)
+        (asset is not None and asset.read_only)
+        or (guard is not None and guard.is_asset_read_only(asset_id))
     ):
         raise HTTPException(
             status_code=403,

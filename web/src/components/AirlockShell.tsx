@@ -138,7 +138,13 @@ const DEMO_ROLE_OPTIONS: readonly DemoRoleOption[] = [
   {
     username: "elena",
     shortLabel: "Elena · Approver",
-    fullLabel: "Elena — Facility Manager (Approver)",
+    fullLabel: "Elena — Facility Manager (Stage 2 Approver)",
+    defaultPassword: "OTLead!2026",
+  },
+  {
+    username: "priya",
+    shortLabel: "Priya · OT Lead",
+    fullLabel: "Priya — OT Controls Lead (Stage 1 Approver)",
     defaultPassword: "OTLead!2026",
   },
   {

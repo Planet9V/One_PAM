@@ -343,13 +343,25 @@ async def rdp_guacd_websocket(
             await websocket.close(code=1011, reason="guacd handshake failed")
             return
 
-    guard = SessionGuardStateMachine(
-        session_id=session_id,
-        zone=zone,
-        operator=effective_operator,
-        asset_id=asset_id,
+    canonical_vendor_sid = (
+        f"vendor-{effective_operator.removeprefix('vendor:')}"
+        if effective_operator.startswith("vendor:")
+        else ""
     )
-    state.active_session_guards[session_id] = guard
+    existing_vendor_guard = (
+        state.active_session_guards.get(canonical_vendor_sid) if canonical_vendor_sid else None
+    )
+    reused_vendor_guard = existing_vendor_guard is not None
+    if existing_vendor_guard is not None:
+        guard = existing_vendor_guard
+    else:
+        guard = SessionGuardStateMachine(
+            session_id=session_id,
+            zone=zone,
+            operator=effective_operator,
+            asset_id=asset_id,
+        )
+        state.active_session_guards[session_id] = guard
     closers = getattr(state, "active_session_closers", None)
 
     async def _close_rdp_session() -> None:
@@ -439,7 +451,8 @@ async def rdp_guacd_websocket(
     except WebSocketDisconnect:
         pass
     finally:
-        state.active_session_guards.pop(session_id, None)
+        if not reused_vendor_guard:
+            state.active_session_guards.pop(session_id, None)
         if isinstance(closers, dict):
             closers.pop(session_id, None)
         writer.close()

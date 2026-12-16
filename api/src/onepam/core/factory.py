@@ -451,6 +451,7 @@ def create_app(
             while True:
                 await asyncio.sleep(30)
                 try:
+                    await workflow_store.escalate_overdue_requests()
                     await workflow_store.reap_expired_grants(
                         koko_active_sessions=_app.state.airlock.koko_active_sessions,
                         koko_kill_queue=_app.state.airlock.koko_kill_queue,

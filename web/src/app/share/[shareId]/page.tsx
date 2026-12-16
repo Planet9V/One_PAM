@@ -54,6 +54,7 @@ export default function GuestSharePage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [viewMode, setViewMode] = useState<VendorViewMode>("terminal");
+  const [selectedBundleAssetId, setSelectedBundleAssetId] = useState<string>("");
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   useEffect(() => {
@@ -129,8 +130,22 @@ export default function GuestSharePage() {
   const frozen = Boolean(activeSession?.frozen || activeSession?.phase === "STEP_UP_FREEZE");
 
   if (activeSession) {
+    const bundledAssets = activeSession.bundled_assets ?? [];
+    const currentBundled =
+      bundledAssets.find((b) => b.asset_id === selectedBundleAssetId) ?? bundledAssets[0] ?? null;
+    const currentAssetId = currentBundled?.asset_id ?? activeSession.asset_id;
+    const currentAssetName = currentBundled?.asset_name ?? activeSession.asset_name;
+    const currentZone = currentBundled?.zone ?? activeSession.zone;
+    const currentProtocols =
+      currentBundled && currentBundled.protocols && currentBundled.protocols.length > 0
+        ? currentBundled.protocols
+        : currentBundled?.protocol
+          ? [currentBundled.protocol]
+          : activeSession.protocols;
+    const currentReadOnly =
+      currentBundled !== null ? Boolean(currentBundled.read_only) : Boolean(activeSession.read_only);
     const { supportsHttpHmi, supportsTerminal, supportsRdp } = getSupportedVendorViews(
-      activeSession.protocols
+      currentProtocols
     );
     const hasAnyInteractiveTab = supportsHttpHmi || supportsTerminal || supportsRdp;
     const effectiveViewMode: VendorViewMode | null =
@@ -149,8 +164,8 @@ export default function GuestSharePage() {
                   : null;
     const matchedTicketRef = (activeSession.ticket_ref || share?.ticket_ref || "").trim();
     const rawHmiUrl = buildOtPortalProxyUrl(
-      activeSession.asset_id,
-      activeSession.asset_id === "ast-lab-hmi" ? "ui" : ""
+      currentAssetId,
+      currentAssetId === "ast-lab-hmi" ? "ui" : ""
     );
     const hmiUrl = `${rawHmiUrl}${rawHmiUrl.includes("?") ? "&" : "?"}vendor_scope=1`;
 
@@ -165,9 +180,9 @@ export default function GuestSharePage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate text-sm font-semibold text-primary">
-                  {activeSession.asset_name}
+                  {currentAssetName}
                 </h1>
-                <Badge variant="info">{friendlySiteName(activeSession.zone)}</Badge>
+                <Badge variant="info">{friendlySiteName(currentZone)}</Badge>
                 {matchedTicketRef && (
                   <Badge variant="info" className="font-mono">
                     <Ticket className="mr-1 size-3" />
@@ -179,8 +194,8 @@ export default function GuestSharePage() {
                 ) : frozen ? (
                   <Badge variant="warning">Paused Safely — Outputs Held Safe</Badge>
                 ) : (
-                  <Badge variant={activeSession.read_only ? "info" : "success"}>
-                    {activeSession.read_only ? "Read-Only Supervised" : "Supervised Access Open"}
+                  <Badge variant={currentReadOnly ? "info" : "success"}>
+                    {currentReadOnly ? "Read-Only Supervised" : "Supervised Access Open"}
                   </Badge>
                 )}
               </div>
@@ -249,20 +264,53 @@ export default function GuestSharePage() {
           </div>
         </header>
 
+        {/* Bundled Multi-Asset Equipment Switcher (Single Cookie / Single PIN) */}
+        {bundledAssets.length > 1 && !stopped && !expired && (
+          <div
+            data-testid="bundled-asset-switcher"
+            className="flex flex-wrap items-center gap-2 border-b border-hairline bg-subtle px-4 py-2 md:px-6"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Authorized Equipment Bundle ({bundledAssets.length}):
+            </span>
+            {bundledAssets.map((b) => {
+              const active = b.asset_id === currentAssetId;
+              return (
+                <button
+                  key={b.asset_id}
+                  type="button"
+                  onClick={() => setSelectedBundleAssetId(b.asset_id)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-dutchOrange bg-dutchOrange/12 text-dutchOrange"
+                      : "border-hairline bg-surface text-secondary hover:text-primary"
+                  }`}
+                >
+                  <span>{b.asset_name}</span>
+                  <Badge variant={b.read_only ? "info" : "success"} className="text-[10px]">
+                    {b.access_mode.replace("_", " ")}
+                  </Badge>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <main className="relative flex flex-1 flex-col p-4 md:p-6">
           {!stopped && !expired && effectiveViewMode === "hmi" && supportsHttpHmi && (
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col overflow-hidden rounded-xl border border-hairline bg-surface shadow-card">
               <div className="flex items-center justify-between border-b border-hairline bg-subtle/60 px-4 py-2 text-xs">
                 <span className="font-medium text-primary">
-                  Scoped Proxied HMI — {activeSession.asset_name}
+                  Scoped Proxied HMI — {currentAssetName}
                 </span>
                 <span className="font-mono text-[11px] text-muted">
-                  Zero-VPN Airlock Reverse Proxy · Single-Asset Scoped
+                  Zero-VPN Airlock Reverse Proxy · {bundledAssets.length > 1 ? "Bundled Multi-Asset Scope" : "Single-Asset Scoped"}
                 </span>
               </div>
               <iframe
+                key={hmiUrl}
                 src={hmiUrl}
-                title={`Proxied HMI — ${activeSession.asset_name}`}
+                title={`Proxied HMI — ${currentAssetName}`}
                 className="min-h-[72vh] w-full flex-1 bg-white"
               />
             </div>
@@ -271,10 +319,11 @@ export default function GuestSharePage() {
           {!stopped && !expired && effectiveViewMode === "terminal" && supportsTerminal && (
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
               <AirlockTerminal
+                key={currentAssetId}
                 mode="live"
                 sessionId={activeSession.guard_session_id ?? `vendor-${shareId}`}
-                zone={activeSession.zone}
-                assetId={activeSession.asset_id}
+                zone={currentZone}
+                assetId={currentAssetId}
                 operator={`vendor:${shareId}`}
                 onClose={() => {
                   if (supportsHttpHmi) setViewMode("hmi");
@@ -287,9 +336,10 @@ export default function GuestSharePage() {
           {!stopped && !expired && effectiveViewMode === "rdp" && supportsRdp && (
             <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col">
               <AirlockRdpCanvas
+                key={currentAssetId}
                 sessionId={activeSession.guard_session_id ?? `vendor-${shareId}`}
-                assetId={activeSession.asset_id}
-                zone={activeSession.zone}
+                assetId={currentAssetId}
+                zone={currentZone}
                 protocol="rdp"
                 onClose={() => {
                   if (supportsHttpHmi) setViewMode("hmi");
@@ -305,12 +355,12 @@ export default function GuestSharePage() {
                 <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
                   <ShieldCheck className="size-8 text-emerald-500" />
                   <h2 className="text-base font-semibold text-primary">
-                    Supervised OT Protocol Window Open
+                    Supervised OT Protocol Window Open — {currentAssetName}
                   </h2>
                   <p className="text-xs text-secondary">
                     This asset exposes protocol-guarded OT channels (
                     <span className="font-mono text-primary">
-                      {activeSession.protocols.join(", ") || "OT Gateway"}
+                      {currentProtocols.join(", ") || "OT Gateway"}
                     </span>
                     ). Use your authorized OT client through the assigned Airlock gateway listener
                     while this window remains open.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 
@@ -230,7 +231,29 @@ async def authorize_session_access(
         share_id = sub.removeprefix("vendor:") if sub.startswith("vendor:") else ""
         single_use = getattr(state, "single_use", None)
         share = single_use.get_guest_share(share_id) if (single_use and share_id) else None
-        if share is None or share.revoked or (asset_id and share.session_id != asset_id):
+        guards = getattr(state, "active_session_guards", {}) or {}
+        guard = guards.get(f"vendor-{share_id}") if share_id else None
+        now_ts = int(time.time())
+        allowed_ids = (
+            {
+                share.session_id,
+                *(str(b.get("asset_id") or "").strip() for b in share.bundled_assets),
+            }
+            if share is not None
+            else set()
+        )
+        effective_exp = (
+            max(share.expires_at, int(getattr(guard, "expires_at_epoch", share.expires_at)))
+            if share is not None
+            else 0
+        )
+        if (
+            share is None
+            or share.revoked
+            or effective_exp < now_ts
+            or (guard is not None and getattr(guard, "phase", "") == "EMERGENCY_STOP")
+            or (asset_id and asset_id not in allowed_ids)
+        ):
             raise SessionAuthorizationError(
                 "VendorGuest session not authorized for this target system",
                 status_code=403,

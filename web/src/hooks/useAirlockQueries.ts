@@ -14,6 +14,7 @@ import {
   BoardCard,
   changeMyPassword,
   closeTicketApi,
+  closeoutWorkflowRunApi,
   commitAssetImport,
   ConciergeSpecialistId,
   confirmConciergeAction,
@@ -58,6 +59,9 @@ import {
   fetchActiveSessions,
   fetchAdminDiagnostics,
   fetchAdminLabs,
+  fetchWorkflowRunStateApi,
+  retryWorkflowProvisioningApi,
+  validateWorkflowApi,
   fetchAdminSettings,
   fetchAiPresets,
   fetchAllPolicies,
@@ -436,6 +440,58 @@ export function useUpsertWorkflowMutation() {
     mutationFn: (wf: WorkflowDefinition) => upsertWorkflowApi(wf),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.workflows });
+    },
+  });
+}
+
+export function useValidateWorkflowMutation() {
+  return useMutation({
+    mutationFn: (wf: WorkflowDefinition) => validateWorkflowApi(wf),
+  });
+}
+
+export function useWorkflowRunStateQuery(
+  workflowId: string,
+  requestId: string,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["workflowRunState", workflowId, requestId] as const,
+    queryFn: () => fetchWorkflowRunStateApi(workflowId, requestId),
+    enabled: Boolean(enabled && workflowId && requestId),
+    refetchInterval: 2000,
+    staleTime: 1000,
+  });
+}
+
+export function useRetryProvisioningMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requestId: string) => retryWorkflowProvisioningApi(requestId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares }),
+        queryClient.invalidateQueries({ queryKey: ["workflowRunState"] }),
+      ]);
+    },
+  });
+}
+
+export function useCloseoutRunMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, summary }: { requestId: string; summary?: string }) =>
+      closeoutWorkflowRunApi(requestId, summary),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.jitRequests }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.guestShares }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.activeSessions }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.tickets }),
+        queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.auditEvents }),
+        queryClient.invalidateQueries({ queryKey: ["workflowRunState"] }),
+      ]);
     },
   });
 }

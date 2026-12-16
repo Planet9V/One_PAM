@@ -93,6 +93,14 @@ class SessionGuardStateMachine:
     activity_ticker: list[dict[str, str]] = field(default_factory=list)
     vendor_share_url: str = ""
     vendor_pin: str = ""
+    sentinel_mode: Literal["observe", "soft_freeze", "block"] = "soft_freeze"
+    allowed_asset_modes: dict[str, str] = field(default_factory=dict)
+
+    def is_asset_read_only(self, target_asset_id: str = "") -> bool:
+        """Return ``True`` when the session or target asset is locked read-only."""
+        if target_asset_id and target_asset_id in self.allowed_asset_modes:
+            return self.allowed_asset_modes[target_asset_id] == "read_only"
+        return bool(self.read_only)
 
     def __post_init__(self) -> None:
         if self.ot_safe_mode is None:
@@ -100,6 +108,33 @@ class SessionGuardStateMachine:
 
     def evaluate_command(self, risk_score: int, action: str, reason: str = "") -> GuardTransition:
         """Advance session guard state from a Tier-1/Tier-2 Sentinel assessment."""
+        if self.sentinel_mode == "observe" and self.phase not in {"STEP_UP_FREEZE", "EMERGENCY_STOP"}:
+            return GuardTransition(
+                phase="OBSERVE",
+                notify_user=False,
+                notify_authorizer=risk_score >= 70,
+                countdown_sec=0,
+                input_locked=False,
+                allow_hard_kill=False,
+                reason=reason or "Sentinel observe-only mode: logged without interruption",
+                risk_score=risk_score,
+                action="OBSERVE",
+            )
+
+        if self.sentinel_mode == "block" and (risk_score >= 90 or action == "AUTO_KILL"):
+            self.phase = "EMERGENCY_STOP"
+            self.frozen_reason = reason or "Sentinel block mode: immediate session termination"
+            return GuardTransition(
+                phase="EMERGENCY_STOP",
+                notify_user=True,
+                notify_authorizer=True,
+                countdown_sec=0,
+                input_locked=True,
+                allow_hard_kill=True,
+                reason=self.frozen_reason,
+                risk_score=risk_score,
+                action="AUTO_KILL",
+            )
         if self.phase == "STEP_UP_FREEZE":
             return GuardTransition(
                 phase="STEP_UP_FREEZE",

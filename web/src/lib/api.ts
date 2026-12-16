@@ -438,9 +438,103 @@ export interface JITRequestOut {
   created_at: string;
   expires_at?: number | null;
   vendor_email?: string;
+  vendor_phone?: string;
   ttl_minutes?: number | null;
   issued_share_id?: string;
   issued_verification_code?: string;
+  target_assets?: Array<{
+    asset_id: string;
+    asset_name?: string;
+    zone?: string;
+    protocol?: string;
+    access_mode?: string;
+    share_id?: string;
+    verification_code?: string;
+  }>;
+  current_stage_index?: number;
+  stage_approvals?: Array<{
+    stage_index: number;
+    node_id?: string;
+    label?: string;
+    approval_groups?: string[];
+    quorum?: number;
+    approvers?: string[];
+    escalated?: boolean;
+    escalation_group?: string;
+    completed_at?: string | null;
+  }>;
+  provisioning_status?: "not_started" | "passed" | "blocked";
+  provisioning_report?: Record<string, unknown> | null;
+  delivery_receipts?: Array<{
+    channel: string;
+    recipient: string;
+    status: string;
+    summary: string;
+    preview: string;
+    sent_at: string;
+  }>;
+  closeout_report?: Record<string, unknown> | null;
+  step_events?: Array<{
+    node_id?: string;
+    category?: string;
+    status?: string;
+    summary?: string;
+    actor?: string;
+    timestamp?: string;
+  }>;
+  escalated_at?: string | null;
+}
+
+export interface WorkflowValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  compiled_spec?: Record<string, unknown> | null;
+}
+
+export interface NodeRunStateOut {
+  node_id: string;
+  category: string;
+  status:
+    | "pending"
+    | "waiting"
+    | "active"
+    | "completed"
+    | "escalated"
+    | "blocked"
+    | "denied"
+    | "skipped";
+  badge: string;
+  detail: string;
+  timestamp?: string | null;
+  metrics?: Record<string, unknown>;
+  available_actions?: string[];
+}
+
+export interface WorkflowRunStateOut {
+  workflow_id: string;
+  request: JITRequestOut;
+  compiled_spec: Record<string, unknown>;
+  node_states: Record<string, NodeRunStateOut>;
+  active_sessions: Array<{
+    session_id: string;
+    asset_id: string;
+    asset_name: string;
+    operator: string;
+    phase: string;
+    remaining_seconds: number;
+    read_only: boolean;
+    sentinel_mode?: string;
+    latest_activity?: Array<{ summary?: string; ts?: string; severity?: string }>;
+  }>;
+  delivery_receipts: Array<{
+    channel: string;
+    recipient: string;
+    status: string;
+    summary: string;
+    preview: string;
+    sent_at: string;
+  }>;
 }
 
 export interface WhatIfDiffOut {
@@ -585,12 +679,53 @@ export function submitJitRequestApi(payload: {
   ticket_ref?: string;
   reason: string;
   vendor_email?: string;
+  vendor_phone?: string;
   ttl_minutes?: number;
+  asset_ids?: string[];
+  delivery_channels?: string[];
 }): Promise<JITRequestOut> {
   return fetchWithRetry<JITRequestOut>("/api/backend/api/v1/jit/requests", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export function validateWorkflowApi(
+  payload: WorkflowDefinition
+): Promise<WorkflowValidationResult> {
+  return fetchWithRetry<WorkflowValidationResult>("/api/backend/api/v1/workflows/validate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchWorkflowRunStateApi(
+  workflowId: string,
+  requestId: string
+): Promise<WorkflowRunStateOut> {
+  return fetchWithRetry<WorkflowRunStateOut>(
+    `/api/backend/api/v1/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(requestId)}`
+  );
+}
+
+export function retryWorkflowProvisioningApi(requestId: string): Promise<JITRequestOut> {
+  return fetchWithRetry<JITRequestOut>(
+    `/api/backend/api/v1/workflows/runs/${encodeURIComponent(requestId)}/retry-provisioning`,
+    { method: "POST" }
+  );
+}
+
+export function closeoutWorkflowRunApi(
+  requestId: string,
+  summary = "Maintenance access closed cleanly"
+): Promise<JITRequestOut> {
+  return fetchWithRetry<JITRequestOut>(
+    `/api/backend/api/v1/workflows/runs/${encodeURIComponent(requestId)}/closeout`,
+    {
+      method: "POST",
+      body: JSON.stringify({ summary }),
+    }
+  );
 }
 
 export function decideJitRequestApi(
@@ -2628,6 +2763,17 @@ export interface DeliveryResultItem {
   created_at: string;
 }
 
+export interface BundledShareAsset {
+  asset_id: string;
+  asset_name: string;
+  zone: string;
+  protocol: string;
+  protocols?: string[];
+  http_url?: string;
+  access_mode: string;
+  read_only: boolean;
+}
+
 export interface VendorShareSessionInfo {
   active: boolean;
   share_id: string;
@@ -2637,6 +2783,8 @@ export interface VendorShareSessionInfo {
   asset_name: string;
   zone: string;
   protocols: string[];
+  bundled_assets?: BundledShareAsset[];
+  sentinel_mode?: string;
   host_username: string;
   vendor_email: string;
   ticket_ref?: string;

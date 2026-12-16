@@ -253,12 +253,23 @@ async def interactive_terminal_ws(
     extra_high_zones = profile.high_criticality_zones if profile is not None else ()
     extra_rules = profile.extra_rules if profile is not None else ()
 
-    existing_guard = state.active_session_guards.get(session_id)
-    reused_vendor_guard = existing_guard is not None and session_id.startswith("vendor-")
+    canonical_vendor_sid = (
+        f"vendor-{effective_operator.removeprefix('vendor:')}"
+        if effective_operator.startswith("vendor:")
+        else ""
+    )
+    existing_guard = (
+        state.active_session_guards.get(canonical_vendor_sid)
+        if canonical_vendor_sid
+        else state.active_session_guards.get(session_id)
+    )
+    reused_vendor_guard = existing_guard is not None and (
+        bool(canonical_vendor_sid) or session_id.startswith("vendor-")
+    )
+    asset_obj = state.asset_store.get_asset(asset_id)
     if existing_guard is not None:
         guard = existing_guard
     else:
-        asset_obj = state.asset_store.get_asset(asset_id)
         guard = SessionGuardStateMachine(
             session_id=session_id,
             zone=zone,
@@ -371,6 +382,26 @@ async def interactive_terminal_ws(
             if guard.phase == "EMERGENCY_STOP":
                 await websocket.close(code=4003)
                 break
+
+            if (asset_obj is not None and asset_obj.read_only) or guard.is_asset_read_only(asset_id):
+                ro_msg = (
+                    f"\r\n$ {cmd}\r\n"
+                    "\x1b[1;33m[AIRLOCK READ-ONLY] Target asset is locked in read-only safe mode.\x1b[0m\r\nairlock$ "
+                )
+                cast_frames.append((time.time() - start_ts, ro_msg))
+                await websocket.send_json(
+                    {
+                        "type": "blocked",
+                        "ansi": ro_msg,
+                        "risk_score": 0,
+                        "action": "READ_ONLY",
+                        "guard_phase": guard.phase,
+                        "input_locked": True,
+                        "mitre_tactics": [],
+                        "reasons": ["Target asset is locked in read-only safe mode"],
+                    }
+                )
+                continue
 
             if guard.phase == "STEP_UP_FREEZE":
                 hold_reason = guard.frozen_reason or "Paused safely by Facility Manager"

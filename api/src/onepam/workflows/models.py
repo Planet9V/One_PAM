@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 JITStatus = Literal["pending", "approved", "denied", "expired", "revoked"]
+ProvisioningStatus = Literal["not_started", "passed", "blocked"]
 
 
 class WorkflowDefinition(BaseModel):
@@ -35,7 +36,10 @@ class JITRequestIn(BaseModel):
     ticket_ref: str = Field(default="", max_length=64)
     reason: str = Field(min_length=4, max_length=500)
     vendor_email: str = Field(default="", max_length=254)
+    vendor_phone: str = Field(default="", max_length=40)
     ttl_minutes: int | None = Field(default=None, ge=5, le=1440)
+    asset_ids: list[str] = Field(default_factory=list)
+    delivery_channels: list[str] = Field(default_factory=list)
 
 
 class JITRequestOut(BaseModel):
@@ -58,9 +62,19 @@ class JITRequestOut(BaseModel):
     created_at: str
     expires_at: int | None = None
     vendor_email: str = ""
+    vendor_phone: str = ""
     ttl_minutes: int | None = None
     issued_share_id: str = ""
     issued_verification_code: str = ""
+    target_assets: list[dict[str, Any]] = Field(default_factory=list)
+    current_stage_index: int = 0
+    stage_approvals: list[dict[str, Any]] = Field(default_factory=list)
+    provisioning_status: ProvisioningStatus = "not_started"
+    provisioning_report: dict[str, Any] | None = None
+    delivery_receipts: list[dict[str, Any]] = Field(default_factory=list)
+    closeout_report: dict[str, Any] | None = None
+    step_events: list[dict[str, Any]] = Field(default_factory=list)
+    escalated_at: str | None = None
 
 
 class JITDecisionIn(BaseModel):
