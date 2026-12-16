@@ -79,6 +79,14 @@ describe("collectionModel", () => {
       activeFacets: { status: "online", zone: "chemical" },
     });
     expect(queryAndFacet.map((i) => i.id)).toEqual(["a3"]);
+
+    const predicateMatch = filterCollectionItems(SAMPLE_ITEMS, {
+      query: "zone:energy status:online",
+      getSearchText: (i) => `${i.name} ${i.zone} ${i.status}`,
+      facets,
+      activeFacets: {},
+    });
+    expect(predicateMatch.map((i) => i.id)).toEqual(["a1"]);
   });
 
   it("sorts numerically and alphabetically in ascending and descending order", () => {

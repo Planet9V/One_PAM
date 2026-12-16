@@ -931,7 +931,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         {/* Clean Single-Row Top Utility Bar */}
         <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur-sm">
           <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 shrink-0 items-center gap-2.5">
               <Button
                 type="button"
                 variant="outline"
@@ -944,7 +944,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
               </Button>
               <div className="min-w-0">
                 {breadcrumbGroup && (
-                  <div className="hidden items-center gap-1 text-[10px] text-muted sm:flex">
+                  <div className="hidden items-center gap-1 whitespace-nowrap text-[10px] text-muted sm:flex">
                     <Link href="/" className="hover:text-primary">
                       Home
                     </Link>
@@ -952,13 +952,13 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                     <span>{breadcrumbGroup}</span>
                   </div>
                 )}
-                <h1 className="truncate text-sm font-semibold tracking-tight text-primary sm:text-base">
+                <h1 className="whitespace-nowrap text-sm font-semibold tracking-tight text-primary sm:text-base">
                   {heading.title}
                 </h1>
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 2xl:gap-2">
               <ClientLabSwitcher />
 
               {!productionMode && (
@@ -970,7 +970,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                   <SelectTrigger
                     aria-label="Switch Demo Role"
                     data-testid="demo-role-switcher"
-                    className="h-8 w-[168px] whitespace-nowrap rounded-md text-xs"
+                    className="h-8 w-[142px] whitespace-nowrap rounded-md text-xs 2xl:w-[168px]"
                   >
                     <UserCheck className="mr-1.5 size-3.5 shrink-0 text-dutchOrange" />
                     <SelectValue placeholder={principal?.username || "Switch Role"}>
@@ -999,18 +999,20 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                 type="button"
                 variant={tourOpen ? "default" : "outline"}
                 size="sm"
-                className="h-8 cursor-pointer gap-1.5 rounded-md px-2.5 text-xs"
+                title={tourOpen ? "Guided Tour Active" : "Start Guided Tour"}
+                aria-label={tourOpen ? "Guided Tour Active" : "Start Guided Tour"}
+                className="h-8 cursor-pointer gap-1.5 rounded-md px-2 text-xs 2xl:px-2.5"
                 onClick={() => (tourOpen ? closeTour() : startTour(activeSector.key))}
               >
                 <Compass className="size-3.5" />
-                <span className="hidden md:inline">{tourOpen ? "Tour Active" : "Guided Tour"}</span>
+                <span className="hidden 2xl:inline">{tourOpen ? "Tour Active" : "Guided Tour"}</span>
               </Button>
 
               {canGrantVendorPass && (
                 <Button
                   type="button"
                   size="sm"
-                  className="h-8 cursor-pointer gap-1.5 rounded-md px-3 text-xs font-semibold shadow-sm"
+                  className="h-8 cursor-pointer gap-1.5 rounded-md px-2.5 text-xs font-semibold shadow-sm 2xl:px-3"
                   onClick={() =>
                     openGrantDrawer({
                       assetId: activeSector.primaryAssetId,
@@ -1020,7 +1022,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
                   }
                 >
                   <KeyRound className="size-3.5" />
-                  <span className="hidden sm:inline">Grant Vendor Access</span>
+                  <span className="hidden 2xl:inline">Grant Vendor Access</span>
+                  <span className="hidden sm:inline 2xl:hidden">Grant Access</span>
                   <span className="sm:hidden">Grant</span>
                 </Button>
               )}
@@ -1028,14 +1031,17 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
               <Link
                 href={isAdmin ? "/admin/settings#system-health" : "/sessions"}
                 title={health ? (overallOk ? t("systemHealthy") : t("systemAttention")) : t("statusChecking")}
-                className="hidden cursor-pointer items-center gap-1.5 rounded-md border border-hairline bg-subtle px-2 py-1 text-[11px] font-medium text-secondary hover:text-primary xl:inline-flex"
+                aria-label={health ? (overallOk ? t("systemHealthy") : t("systemAttention")) : t("statusChecking")}
+                className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-md border border-hairline bg-subtle px-2 text-[11px] font-medium text-secondary hover:text-primary xl:inline-flex"
               >
                 <CheckCircle2
                   className={`size-3.5 ${
                     health ? (overallOk ? "text-emerald-500" : "text-amber-500") : "text-muted"
                   }`}
                 />
-                <span>{health ? (overallOk ? "Healthy" : "Attention") : "..."}</span>
+                <span className="hidden 2xl:inline">
+                  {health ? (overallOk ? "Healthy" : "Attention") : "..."}
+                </span>
               </Link>
 
               <Button
@@ -1053,7 +1059,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
               <Select value={locale} onValueChange={(v) => setLocale(v as SupportedLocale)}>
                 <SelectTrigger
                   aria-label="Language"
-                  className="hidden h-8 w-[76px] rounded-md text-xs md:flex"
+                  className="hidden h-8 w-[66px] rounded-md text-xs md:flex"
                 >
                   <Globe className="mr-1 size-3.5 text-muted" />
                   <SelectValue />

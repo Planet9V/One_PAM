@@ -192,6 +192,43 @@ export function VisualFlowDesigner() {
     }
   }, [workflows, assets]);
 
+  // Honor deep links from Operations Monitor: /workflows?mode=watch&run=<id>&workflow=<wfId>
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qMode = params.get("mode");
+    const qRun = params.get("run");
+    const qWorkflow = params.get("workflow");
+    const qTemplate = params.get("template");
+    if (qMode === "watch") {
+      setMode("watch");
+      setInspectorCollapsed(false);
+    }
+    if (qRun) {
+      setSelectedRunId(qRun);
+    }
+    if (qWorkflow) {
+      const match = workflows.find((w) => w.id === qWorkflow);
+      if (match) {
+        const snap = hydrateItilCanvasFromWorkflow(match, assets);
+        setWorkflowId(match.id);
+        setWorkflowName(match.name);
+        setWorkflowZone(match.zone);
+        setWorkflowChatops(match.chatops_channel || "#ot-approvals");
+        setHistory(createEmptyHistory(snap.nodes, snap.edges));
+      }
+    } else if (qTemplate) {
+      const tpl = ITIL_STARTER_TEMPLATES.find((t) => t.id === qTemplate);
+      if (tpl) {
+        const laid = applyItilDagreLayout(tpl.nodes, tpl.edges, layoutDir);
+        setWorkflowId(tpl.id);
+        setWorkflowName(tpl.name);
+        setWorkflowZone(tpl.zone);
+        setHistory(createEmptyHistory(laid, tpl.edges));
+      }
+    }
+  }, [workflows, assets, layoutDir]);
+
   // Runs matching current workflow
   const workflowRuns = useMemo(
     () => allRequests.filter((r) => r.workflow_id === workflowId),

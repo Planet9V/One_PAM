@@ -316,12 +316,48 @@ export function CollectionExplorer<T>({
           </div>
         </div>
 
-        {/* Facet Filter Pills + Active Count */}
+        {/* Facet Filter Pills & Compact Dropdown Chips + Active Count */}
         {(facets.length > 0 || hasActiveFilters) && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline/70 pt-2">
             <div className="flex flex-wrap items-center gap-2">
               {facets.map((facet) => {
                 const selectedVal = activeFacets[facet.id] ?? "all";
+                if (facet.display === "dropdown") {
+                  const isFiltered = selectedVal !== "all";
+                  return (
+                    <div key={facet.id} className="inline-flex items-center">
+                      <Select
+                        value={selectedVal}
+                        onValueChange={(val) =>
+                          setActiveFacets((prev) => ({ ...prev, [facet.id]: val }))
+                        }
+                      >
+                        <SelectTrigger
+                          aria-label={`Filter by ${facet.label}`}
+                          data-testid={`dropdown-facet-${facet.id}`}
+                          className={`h-7 w-auto min-w-[124px] gap-1.5 rounded-full px-2.5 text-[11px] font-medium ${
+                            isFiltered
+                              ? "border-dutchOrange/60 bg-dutchOrange/12 text-dutchOrange"
+                              : "border-hairline bg-surface text-secondary hover:text-primary"
+                          }`}
+                        >
+                          <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">
+                            {facet.label}:
+                          </span>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {facet.options.map((opt) => (
+                            <SelectItem key={opt.id} value={opt.id}>
+                              {opt.label}
+                              {opt.count !== undefined ? ` (${opt.count})` : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  );
+                }
                 return (
                   <div key={facet.id} className="flex flex-wrap items-center gap-1">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">

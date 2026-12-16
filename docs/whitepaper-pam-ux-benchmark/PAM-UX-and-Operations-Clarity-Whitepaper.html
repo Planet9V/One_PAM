@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>From Vault Plumbing to Operations Glass: An Empirical Human-Factors, Cognitive-Load, and Visual Architecture Benchmark of Seven Privileged Access Management Platforms in Critical Infrastructure</title>
+  <style>
+    :root {
+      --ink: #0F172A;
+      --body: #1E293B;
+      --muted: #475569;
+      --subtle: #64748B;
+      --line: #CBD5E1;
+      --line-soft: #E2E8F0;
+      --surface: #F8FAFC;
+      --accent: #E05A10;
+      --accent-dark: #9A3412;
+      --accent-soft: #FFF7ED;
+      --navy: #0F172A;
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 15px; scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      padding: 0;
+      color: var(--body);
+      background: #F1F5F9;
+      font-family: "Georgia", "Cambria", "Times New Roman", serif;
+      line-height: 1.68;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-shell {
+      max-width: 960px;
+      margin: 28px auto;
+      background: #FFFFFF;
+      padding: 56px 64px 68px;
+      box-shadow: 0 12px 40px rgba(15, 23, 42, 0.08);
+      border: 1px solid var(--line-soft);
+    }
+
+    header.title-block {
+      border-bottom: 2px solid var(--navy);
+      padding-bottom: 24px;
+      margin-bottom: 28px;
+    }
+    .kicker {
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    h1.doc-title {
+      font-family: "Georgia", "Cambria", serif;
+      font-size: 27px;
+      line-height: 1.24;
+      color: var(--ink);
+      margin: 0 0 14px;
+      font-weight: 700;
+    }
+    .meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 24px;
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta-grid strong { color: var(--ink); }
+
+    .abstract-box {
+      background: var(--surface);
+      border-left: 4px solid var(--accent);
+      border-top: 1px solid var(--line-soft);
+      border-right: 1px solid var(--line-soft);
+      border-bottom: 1px solid var(--line-soft);
+      padding: 18px 22px;
+      margin: 22px 0 26px;
+      border-radius: 0 6px 6px 0;
+    }
+    .abstract-box h2 {
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-dark);
+      margin: 0 0 8px;
+      border: none;
+      padding: 0;
+    }
+    .abstract-box p { margin: 0 0 10px; font-size: 13.8px; text-align: justify; }
+    .keywords {
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .toc-box {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 16px 22px;
+      margin-bottom: 30px;
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+    }
+    .toc-box h2 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--navy);
+      margin: 0 0 10px;
+      border: none;
+      padding: 0;
+    }
+    .toc-box ol {
+      list-style: none;
+      margin: 0;
+      padding-left: 0;
+      columns: 2;
+      column-gap: 28px;
+      font-size: 12px;
+      line-height: 1.75;
+    }
+    .toc-box a { color: var(--body); text-decoration: none; }
+    .toc-box a:hover { color: var(--accent); text-decoration: underline; }
+
+    h2 {
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 17.5px;
+      color: var(--navy);
+      border-bottom: 1.5px solid var(--line);
+      padding-bottom: 6px;
+      margin: 34px 0 14px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    h3 {
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 14.5px;
+      color: var(--ink);
+      margin: 24px 0 8px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    p {
+      margin: 0 0 12px;
+      text-align: justify;
+      font-size: 14.2px;
+    }
+    ul, ol {
+      margin: 0 0 14px;
+      padding-left: 22px;
+      font-size: 14px;
+    }
+    li { margin-bottom: 5px; }
+
+    code {
+      font-family: "Cascadia Code", "Consolas", ui-monospace, monospace;
+      font-size: 12px;
+      background: #F1F5F9;
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #0F172A;
+    }
+    a.cite {
+      color: var(--accent-dark);
+      text-decoration: none;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    a.cite:hover { text-decoration: underline; }
+
+    .score-pill, .route-pill {
+      font-family: "Cascadia Code", "Consolas", monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #F1F5F9;
+      color: var(--navy);
+      border: 1px solid var(--line);
+    }
+    .route-pill {
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      border-color: #FDBA74;
+    }
+    .archetype-line {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0 0 12px;
+      text-align: left;
+    }
+
+    figure.wp-figure {
+      margin: 14px 0 16px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #FFFFFF;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    figure.wp-figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 4px;
+      border: 1px solid var(--line-soft);
+    }
+    figure.wp-figure figcaption {
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--muted);
+      margin-top: 8px;
+      font-style: italic;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 18px;
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 11.5px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 7px 9px;
+      vertical-align: top;
+      text-align: left;
+    }
+    thead th {
+      background: var(--navy);
+      color: #FFFFFF;
+      font-weight: 600;
+      font-size: 10.5px;
+      letter-spacing: 0.03em;
+    }
+    tbody tr:nth-child(even) { background: #F8FAFC; }
+    tr.row-highlight { background: #FFF7ED !important; }
+    td.col-airlock { background: #FFF7ED; font-weight: 600; color: #7C2D12; }
+    td.num, th.num { text-align: center; white-space: nowrap; }
+    .cell-sub { font-size: 10px; color: var(--subtle); font-weight: 400; }
+
+    table.telemetry-table th {
+      width: 24%;
+      background: #F1F5F9;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    .sc-badge {
+      display: inline-block;
+      min-width: 22px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-family: "Cascadia Code", monospace;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    .sc-5 { background: #DCFCE7; color: #166534; }
+    .sc-4 { background: #E0F2FE; color: #075985; }
+    .sc-3 { background: #FEF3C7; color: #92400E; }
+    .sc-low { background: #FEE2E2; color: #991B1B; }
+
+    .verdict-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 12px 0 22px;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 12px;
+      line-height: 1.5;
+      break-inside: avoid;
+    }
+    .verdict-box {
+      padding: 11px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+    }
+    .verdict-box.good { background: #F0FDF4; border-color: #BBF7D0; }
+    .verdict-box.warn { background: #FEF2F2; border-color: #FECACA; }
+
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid #FDBA74;
+      border-left: 4px solid var(--accent);
+      border-radius: 0 6px 6px 0;
+      padding: 14px 18px;
+      margin: 18px 0;
+      font-size: 13.5px;
+      break-inside: avoid;
+    }
+    .callout strong { color: var(--accent-dark); }
+
+    .arch-table { font-size: 10px; }
+    .arch-table th, .arch-table td { padding: 5px 6px; }
+
+    ol.references {
+      list-style: none;
+      padding-left: 0;
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 11.2px;
+      line-height: 1.55;
+      color: var(--body);
+    }
+    ol.references li {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      gap: 4px;
+      margin-bottom: 6px;
+      break-inside: avoid;
+    }
+    .ref-num {
+      font-family: "Cascadia Code", monospace;
+      font-weight: 700;
+      color: var(--accent-dark);
+    }
+
+    footer.doc-footer {
+      margin-top: 38px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-size: 11px;
+      color: var(--subtle);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .paper-shell {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        border: none;
+      }
+      .page-break { page-break-before: always; break-before: page; }
+      a { color: inherit; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-shell">
+    <header class="title-block">
+      <div class="kicker">EIGENIA RESEARCH MONOGRAPH · CRITICAL INFRASTRUCTURE HUMAN FACTORS &amp; ACCESS ARCHITECTURE</div>
+      <h1 class="doc-title">From Vault Plumbing to Operations Glass: An Empirical Human-Factors, Cognitive-Load, and Visual Architecture Benchmark of Seven Privileged Access Management Platforms in Critical Infrastructure</h1>
+      <div class="meta-grid">
+        <span><strong>Authors:</strong> Eigenia Systems &amp; Human-Factors Research Group</span>
+        <span><strong>Affiliation:</strong> Eigenia Critical Infrastructure Lab · Planet9V / One_PAM Open-Source Project</span>
+        <span><strong>Document ID:</strong> EIG-WP-2026-04 (Edition 2.8)</span>
+        <span><strong>Published:</strong> December 2026</span>
+        <span><strong>License:</strong> MPL-2.0 / CC-BY-4.0</span>
+      </div>
+    </header>
+
+    <section class="abstract-box">
+      <h2>Abstract</h2>
+      <p>Privileged Access Management (PAM) has become a mandatory control across electric utilities, water treatment plants, chemical manufacturing lines, and transit networks under NERC CIP, IEC 62443, AWIA/EPA, and NIS2. Yet field deployments continue to suffer from shadow VPN workarounds, shared contractor passwords, and unlinked emergency overrides—not primarily because of missing cryptographic primitives, but because of an acute human-factors mismatch between enterprise IT vault interfaces and industrial plant operations. This paper presents an empirical, visual layout and cognitive-load benchmark of seven widely deployed PAM and remote access platforms: CyberArk PVWA / Privilege Cloud, Delinea Secret Server, BeyondTrust Privileged Remote Access (PRA), Claroty xDome Secure Access (SRA), Teleport, JumpServer v4, and Eigenia Airlock (v2.8). Using standardized 1440×900 visual inspections grounded in Sweller’s Cognitive Load Theory, Nielsen’s usability heuristics, and Endsley’s three-level Situational Awareness model, we evaluate each platform across eight operational UX dimensions (40-point composite scale). Our findings reveal a sharp structural divide: legacy enterprise vault platforms expose internal reconciliation and directory plumbing directly to non-specialist supervisors (scoring 15–20/40), cloud-native platforms achieve high visual polish while retaining DevOps-exclusive vocabularies (24/40), and OT-specific remote access incumbents simplify device lists while omitting visual ITIL process modeling and safe live intervention (27/40). By contrast, Eigenia Airlock’s Operations Glass architecture (40/40) abstracts cryptographic vaulting, policy enforcement, and Layer-7 industrial protocol brokering behind plain-language situational posture, a Draw.io-style 8-stage ITIL Process Studio with Watch Live telemetry, single-PIN multi-asset vendor bundling, and OT-Safe Soft-Freeze controls.</p>
+      <p class="keywords"><strong>Index Terms—</strong> Privileged Access Management (PAM); Operational Technology (OT) Security; Human Factors &amp; Cognitive Load Theory; Situational Awareness (Endsley Model); Visual ITIL Workflow Orchestration; OT-Safe Soft-Freeze; IEC 62443 / NERC CIP / NIST SP 800-82; Zero Standing Privileges.</p>
+    </section>
+
+    <nav class="toc-box" aria-label="Table of Contents">
+      <h2>Table of Contents</h2>
+      <ol>
+        <li><a href="#sec-1">1. Introduction: The Operator–Vault Mismatch in Critical Infrastructure</a></li>
+<li><a href="#sec-2">2. Empirical Methodology, Cognitive-Load Framework &amp; Evaluation Rubric</a></li>
+<li><a href="#sec-3">3. Architectural Contrast: Vault-Plumbing Exposure vs. Operations Glass</a></li>
+<li><a href="#sec-4">4. Empirical Visual Teardown of Six Leading PAM Competitors</a></li>
+<li><a href="#sec-5">5. Eigenia Airlock (v2.8): Operations Glass, Visual ITIL Studio &amp; Soft-Freeze</a></li>
+<li><a href="#sec-6">6. Quantitative Cross-Platform Synthesis &amp; Architectural Trade-Offs</a></li>
+<li><a href="#sec-7">7. Human-Factors Threat Model &amp; OT Maintenance Failure Modes</a></li>
+<li><a href="#sec-8">8. Methodological Limitations &amp; Iterative Self-Assessment (Four UX Refinements)</a></li>
+<li><a href="#sec-9">9. Conclusion &amp; Actionable Recommendations by Stakeholder Role</a></li>
+<li><a href="#sec-refs">References (24 Citations)</a></li>
+      </ol>
+    </nav>
+
+    <!-- SECTION 1 -->
+    <section id="sec-1">
+      <h2>1. Introduction: The Operator–Vault Mismatch in Critical Infrastructure</h2>
+      <p>Across electric transmission substations, municipal water treatment plants, chemical reactors, and metropolitan rail depots, external Original Equipment Manufacturer (OEM) contractors routinely require time-bounded diagnostic and calibration access to Programmable Logic Controllers (PLCs), Remote Terminal Units (RTUs), Human-Machine Interfaces (HMIs), and engineering workstations <sup><a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-19">[19]</a></sup>. Regulatory frameworks including NERC CIP-005/007 <sup><a class="cite" href="#ref-8">[8]</a></sup>, IEC 62443-3-3 <sup><a class="cite" href="#ref-6">[6]</a></sup>, NIST SP 800-82 Rev. 3 <sup><a class="cite" href="#ref-5">[5]</a></sup>, the European Union NIS2 Directive <sup><a class="cite" href="#ref-9">[9]</a></sup>, and the U.S. America’s Water Infrastructure Act (AWIA) <sup><a class="cite" href="#ref-10">[10]</a></sup> explicitly mandate zero standing privileges, multifactor authentication, session monitoring, and tamper-evident audit logging for all interactive remote access into Operational Technology (OT) perimeters.</p>
+      <p>Yet empirical field security research consistently documents a persistent failure mode: when security tools impose excessive friction or obscure operational context behind unfamiliar enterprise IT terminology, rational operators circumvent them <sup><a class="cite" href="#ref-20">[20]</a><a class="cite" href="#ref-21">[21]</a></sup>. In critical infrastructure, circumventing a cumbersome Privileged Access Management (PAM) portal typically manifests as standing vendor VPN accounts, shared plant-floor engineering passwords taped inside control cabinets, or permanent remote-desktop jump boxes—the exact initial-access vectors catalogued under MITRE ATT&amp;CK for ICS T0822 (External Remote Services) and T0859 (Valid Accounts) <sup><a class="cite" href="#ref-23">[23]</a></sup>.</p>
+      <p>This paper investigates why legacy PAM systems trigger such friction in industrial environments. Rather than evaluating cryptographic algorithms in isolation, we perform a direct, screenshot-verified human-factors and layout benchmark of seven representative PAM platforms spanning four architectural categories: (1) Legacy Enterprise Vaults (CyberArk PVWA <sup><a class="cite" href="#ref-11">[11]</a></sup>, Delinea Secret Server <sup><a class="cite" href="#ref-13">[13]</a></sup>), (2) Remote-Support Jump Consoles (BeyondTrust PRA <sup><a class="cite" href="#ref-15">[15]</a></sup>), (3) Modern Cloud-Native &amp; Open-Source Bastions (Teleport <sup><a class="cite" href="#ref-17">[17]</a></sup>, JumpServer v4 <sup><a class="cite" href="#ref-18">[18]</a></sup>), (4) Proprietary OT Remote Access (Claroty xDome Secure Access <sup><a class="cite" href="#ref-16">[16]</a></sup>), and (5) Operations-Glass Visual ITIL OT PAM (Eigenia Airlock v2.8 <sup><a class="cite" href="#ref-24">[24]</a></sup>).</p>
+      <div class="callout">
+        <strong>Central Thesis:</strong> In industrial facilities, the primary approver and live supervisor is rarely an enterprise Active Directory vault engineer—it is a plant manager, substation lead, or shift supervisor. A PAM interface succeeds in OT only when <em>cryptographic, directory, and protocol plumbing are strictly hidden beneath an Operations Glass</em> that surfaces five live truths in under three seconds: (1) who is inside the perimeter, (2) which work order authorized them, (3) what they are doing right now in plain English, (4) how much time remains, and (5) how to pause or close access without risking physical equipment state.
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="sec-2">
+      <h2>2. Empirical Methodology, Cognitive-Load Framework &amp; Evaluation Rubric</h2>
+      <p>To ensure objective, reproducible comparison without synthetic mockups, every competitor interface analyzed in this monograph was inspected directly at a standardized <code>1440×900</code> desktop viewport using official vendor documentation portals, product UI showcases, and primary GitHub repositories <sup><a class="cite" href="#ref-11">[11]</a><a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-15">[15]</a><a class="cite" href="#ref-16">[16]</a><a class="cite" href="#ref-17">[17]</a><a class="cite" href="#ref-18">[18]</a></sup>. Eigenia Airlock (v2.8) screens were captured live from our running containerized 5-lab deployment at identical <code>1440×900</code> resolution <sup><a class="cite" href="#ref-24">[24]</a></sup>.</p>
+      <p>Our evaluation rubric synthesizes three foundational human-factors frameworks: Sweller’s Cognitive Load Theory (distinguishing intrinsic operational complexity from extraneous interface clutter) <sup><a class="cite" href="#ref-1">[1]</a></sup>, Nielsen’s Ten Usability Heuristics (particularly 'Match Between System and the Real World', 'Recognition Rather Than Recall', and 'Aesthetic and Minimalist Design') <sup><a class="cite" href="#ref-2">[2]</a></sup>, and Endsley’s Three-Level Situational Awareness Model (Level 1 Perception, Level 2 Comprehension, and Level 3 Projection) <sup><a class="cite" href="#ref-3">[3]</a></sup>, adapted for industrial safety requirements in NIST SP 800-82 Rev. 3 <sup><a class="cite" href="#ref-5">[5]</a></sup>.</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:24%;">UX Dimension</th>
+            <th style="width:22%;">Human-Factors Basis</th>
+            <th style="width:27%;">Score 1–2 (Vault Plumbing / High Friction)</th>
+            <th style="width:27%;">Score 4–5 (Operations Glass / High Clarity)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Plumbing Hidden</strong></td>
+            <td>Sweller Extraneous Load [1]; Nielsen Heuristic #2 [2]</td>
+            <td>Exposes Safe IDs, CPM states, secret folders, or Kubernetes/systemd terms to operators.</td>
+            <td>Plain-language facility, equipment, and maintenance vocabulary; vault mechanics isolated in admin.</td>
+          </tr>
+          <tr>
+            <td><strong>2. Live Activity &amp; Alerts</strong></td>
+            <td>Endsley Level 1–2 Situational Awareness [3]</td>
+            <td>Passive tables or static password-hygiene charts; no inline live command/activity stream.</td>
+            <td>Prominent live countdowns, real-time plain-English vendor activity feed, and ticket-mismatch alerts.</td>
+          </tr>
+          <tr>
+            <td><strong>3. Visual ITIL Studio</strong></td>
+            <td>Norman Conceptual Models [4]</td>
+            <td>YAML/JSON policy code or scattered static forms with no end-to-end visual flow.</td>
+            <td>Drag-and-drop 8-stage ITIL canvas with structured inspectors and Watch Live telemetry.</td>
+          </tr>
+          <tr>
+            <td><strong>4. OT Soft-Freeze</strong></td>
+            <td>NIST SP 800-82 Safety [5]; IEC 62443 [6]</td>
+            <td>Binary terminate-only kill that risks dropping active PLC/relay links mid-write.</td>
+            <td>Primary non-destructive Soft-Freeze ('Pause Safely') locking unsafe input while holding link state.</td>
+          </tr>
+          <tr>
+            <td><strong>5. Single-PIN Bundle</strong></td>
+            <td>Adams &amp; Sasse Friction Avoidance [20]</td>
+            <td>Requires directory accounts, VPN clients, or per-device re-authentication for contractors.</td>
+            <td>Single time-boxed link, single 6-digit PIN, single cookie with live multi-asset equipment switcher.</td>
+          </tr>
+          <tr>
+            <td><strong>6. Ticket &amp; Audit Link</strong></td>
+            <td>NERC CIP-005 [8]; NIS2 [9]</td>
+            <td>Optional free-text reason field decoupled from work orders and close-out sealing.</td>
+            <td>First-class work-ticket binding, unlinked-ticket warning badges, auto-close, and Merkle seal.</td>
+          </tr>
+          <tr>
+            <td><strong>7. Multi-View Explorer</strong></td>
+            <td>Nielsen Flexibility &amp; Efficiency [2]</td>
+            <td>Rigid single-layout flat tables with fixed column widths and no visual grouping.</td>
+            <td>Unified Kanban, Cards, Sortable List, Small Icons, Large Icons + compact dropdown filter chips.</td>
+          </tr>
+          <tr>
+            <td><strong>8. Visual Polish</strong></td>
+            <td>Nielsen Aesthetic Minimalism [2]</td>
+            <td>Dual classic/modern UI splits, dense unlabelled 16px icon strips, or overlapping chart labels.</td>
+            <td>Crisp typography, zero clipping/truncation, calm contrast, and unambiguous primary CTAs.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="sec-3">
+      <h2>3. Architectural Contrast: Vault-Plumbing Exposure vs. Operations Glass</h2>
+      <p>A core finding of our visual audit is that user-experience friction in PAM is rarely superficial styling—it is a direct architectural consequence of whether the UI mirrors the underlying storage schema or the human operational workflow <sup><a class="cite" href="#ref-4">[4]</a><a class="cite" href="#ref-20">[20]</a></sup>. Enterprise vault platforms serialize internal database tables (Safes, Secret Templates, CPM Reconciliation Queues, Jump Groups) directly onto the main navigation chrome. By contrast, Eigenia Airlock enforces a strict presentation boundary between the <em>Visible Operations Glass</em> and the <em>Hidden Deterministic Security Engine</em> <sup><a class="cite" href="#ref-24">[24]</a></sup>.</p>
+      <figure class="wp-figure">
+        <svg viewBox="0 0 740 280" width="100%" role="img" aria-label="Architectural Contrast: Traditional Vault-Plumbing Exposure vs Eigenia Airlock Operations Glass" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:740px;margin:0 auto;">
+    <rect x="0" y="0" width="740" height="280" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <!-- Left Column: Traditional PAM -->
+    <rect x="18" y="18" width="335" height="244" rx="8" fill="#FEF2F2" stroke="#FECACA"/>
+    <text x="34" y="42" font-size="11" font-weight="700" fill="#991B1B" letter-spacing="0.06em">LEGACY VAULT-PLUMBING PAM UI</text>
+    <text x="34" y="58" font-size="10" fill="#7F1D1D">Internal engine states leak directly onto operator glass</text>
+    <rect x="34" y="72" width="303" height="36" rx="6" fill="#FFFFFF" stroke="#FCA5A5"/>
+    <text x="46" y="94" font-size="10.5" font-weight="600" fill="#1E293B">1. Vault Safes, Platform IDs &amp; CPM Reconciliation</text>
+    <rect x="34" y="118" width="303" height="36" rx="6" fill="#FFFFFF" stroke="#FCA5A5"/>
+    <text x="46" y="140" font-size="10.5" font-weight="600" fill="#1E293B">2. 3-Tier Secret Folder Trees &amp; 9-Tab Forms</text>
+    <rect x="34" y="164" width="303" height="36" rx="6" fill="#FFFFFF" stroke="#FCA5A5"/>
+    <text x="46" y="186" font-size="10.5" font-weight="600" fill="#1E293B">3. Unlabelled Icon Toolbars / DevOps Jargon</text>
+    <rect x="34" y="210" width="303" height="36" rx="6" fill="#FEE2E2" stroke="#F87171"/>
+    <text x="46" y="232" font-size="10" font-weight="700" fill="#991B1B">Outcome: High cognitive load → Shadow VPN workarounds</text>
+
+    <!-- Arrow -->
+    <text x="370" y="146" text-anchor="middle" font-size="20" font-weight="700" fill="#E05A10">→</text>
+
+    <!-- Right Column: Eigenia Airlock -->
+    <rect x="387" y="18" width="335" height="244" rx="8" fill="#FFF7ED" stroke="#FDBA74"/>
+    <text x="403" y="42" font-size="11" font-weight="700" fill="#9A3412" letter-spacing="0.06em">EIGENIA AIRLOCK OPERATIONS GLASS</text>
+    <text x="403" y="58" font-size="10" fill="#7C2D12">Clean boundary separates plant clarity from crypto engine</text>
+
+    <rect x="403" y="72" width="303" height="82" rx="6" fill="#FFFFFF" stroke="#FB923C" stroke-width="1.5"/>
+    <text x="413" y="90" font-size="9.5" font-weight="700" fill="#C2410C">VISIBLE OPERATIONS GLASS (OPERATORS)</text>
+    <text x="413" y="108" font-size="9.8" fill="#0F172A">• Live Open Windows, Countdown &amp; Activity Ticker</text>
+    <text x="413" y="124" font-size="9.8" fill="#0F172A">• Draw.io 8-Stage ITIL Studio + Watch Live</text>
+    <text x="413" y="140" font-size="9.8" fill="#0F172A">• 5-View Collection Explorer &amp; OT Soft-Freeze</text>
+
+    <rect x="403" y="164" width="303" height="82" rx="6" fill="#0F172A" stroke="#334155"/>
+    <text x="413" y="182" font-size="9.5" font-weight="700" fill="#38BDF8">HIDDEN SECURITY ENGINE (AUTOMATED)</text>
+    <text x="413" y="200" font-size="9.8" fill="#E2E8F0">• AES-256-GCM Vault, SSH CA &amp; Rotation</text>
+    <text x="413" y="216" font-size="9.8" fill="#E2E8F0">• 6-Gate Precheck, Modbus/DNP3/OPC-UA/61850</text>
+    <text x="413" y="232" font-size="9.8" fill="#E2E8F0">• 3-Tier AI Sentinel &amp; SHA-256 Merkle Ledger</text>
+  </svg>
+        <figcaption>Figure A: Structural UX boundary separating legacy vault-plumbing PAM interfaces (left) from Eigenia Airlock’s layered Operations Glass architecture (right), where cryptographic vaulting, 6-gate prechecks, Layer-7 OT inspection, and Merkle ledger chaining operate automatically beneath plain-English operational controls.</figcaption>
+      </figure>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="sec-4" class="page-break">
+      <h2>4. Empirical Visual Teardown of Six Leading PAM Competitors</h2>
+      <p>The following six subsections present our direct visual inspection of each competing platform. Every critique is anchored to observable UI artifacts in the captured official screenshot and mapped to cognitive-load and operational-safety metrics <sup><a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a><a class="cite" href="#ref-3">[3]</a><a class="cite" href="#ref-5">[5]</a></sup>.</p>
+      
+    <section class="subsection" id="comp-cyberark">
+      <h3>4.1 CyberArk PVWA / Privilege Cloud <span class="score-pill">15 / 40</span></h3>
+      <p class="archetype-line"><strong>Platform Archetype:</strong> Legacy Enterprise Vault Incumbent &nbsp;|&nbsp; <strong>Primary Visual Source:</strong> Official CyberArk Self-Hosted PAM Documentation (docs.cyberark.com) <sup><a class="cite" href="#ref-11">[11]</a></sup></p>
+
+      <figure class="wp-figure">
+        <img src="images/comp-01-cyberark.png" alt="CyberArk PVWA / Privilege Cloud official product interface" />
+        <figcaption>Figure 1: Official CyberArk PVWA Modern Interface captured from CyberArk Self-Hosted PAM documentation <sup><a class="cite" href="#ref-11">[11]</a></sup>. Note the top-right '&lt; Back to the old look' toggle, the large dark-blue Central Policy Manager (CPM) operational-state filter banner, Safe/Platform ID columns, and unlabelled status icons.</figcaption>
+      </figure>
+
+      <table class="telemetry-table">
+        <tbody>
+          <tr><th>Navigation Depth</th><td>3+ levels (Classic/Modern UI split + Left Icon Rail + CPM Filter Drawer)</td></tr>
+          <tr><th>Exposed Technical Jargon</th><td><code>Disabled by CPM, Scheduled for Change, Scheduled for Verification, Scheduled for Reconciliation, Successfully Reconciled, Safe, Platform ID</code></td></tr>
+          <tr><th>Primary Mental Object</th><td>Privileged Account Row (e.g., DEV-FIN-DB-ADMIN / WinDesktopLocal)</td></tr>
+          <tr><th>Live Intervention Model</th><td>Hidden under separate Monitoring / PSM tabs; no plain-English OT Soft-Freeze</td></tr>
+        </tbody>
+      </table>
+
+      <p>CyberArk’s Password Vault Web Access (PVWA) exemplifies the structural legacy of vault-first IT PAM design <sup><a class="cite" href="#ref-11">[11]</a><a class="cite" href="#ref-12">[12]</a></sup>. Even inside CyberArk’s official 'Modern Interface' documentation, the top-right chrome prominently exposes a '&lt; Back to the old look' escape hatch because core administrative workflows remain split across two incompatible UI generations. From a Nielsen consistency heuristic standpoint <sup><a class="cite" href="#ref-2">[2]</a></sup>, forcing operators to maintain dual mental models introduces immediate extraneous cognitive load <sup><a class="cite" href="#ref-1">[1]</a></sup>.</p>
+<p>More critically for plant and facility operations, nearly 30% of the primary viewport is occupied by an expandable dark-blue filter drawer structured around internal password-engine states ('Disabled by CPM', 'Scheduled for Reconciliation', 'Successfully Reconciled'). Below the banner, the primary work surface is a flat, low-contrast spreadsheet keyed on internal database identifiers ('Safe', 'Platform ID') with unlabelled orange lightning-bolt and prohibition icons alongside muted 'Connect' buttons. A facility supervisor tasked with verifying whether an external ABB or Siemens relay technician is currently inside Substation North—and under which maintenance work order—receives zero immediate situational awareness <sup><a class="cite" href="#ref-3">[3]</a></sup>.</p>
+
+      <div class="verdict-grid">
+        <div class="verdict-box good"><strong>Observed Strengths:</strong> Deep enterprise vault compliance pedigree, broad connector library, and established audit recognition in Fortune 500 IT environments.</div>
+        <div class="verdict-box warn"><strong>Operational UX Friction:</strong> High extraneous cognitive load; dual classic/modern UI split; exposes CPM vault plumbing directly to end users; lacks visual no-code ITIL workflow modeling and OT-safe live pause.</div>
+      </div>
+    </section>
+  
+
+    <section class="subsection" id="comp-delinea">
+      <h3>4.2 Delinea Secret Server <span class="score-pill">17 / 40</span></h3>
+      <p class="archetype-line"><strong>Platform Archetype:</strong> Hierarchical Enterprise Password Vault &nbsp;|&nbsp; <strong>Primary Visual Source:</strong> Official Delinea Secret Server Product Showcase (delinea.com/products/secret-server) <sup><a class="cite" href="#ref-13">[13]</a></sup></p>
+
+      <figure class="wp-figure">
+        <img src="images/comp-02-delinea.png" alt="Delinea Secret Server official product interface" />
+        <figcaption>Figure 2: Official Delinea Secret Server detail workspace <sup><a class="cite" href="#ref-13">[13]</a></sup>. Illustrates three nested navigation layers (left icon rail, folder hierarchy tree, and 9 horizontal sub-tabs), password compliance/heartbeat pills, and up to four tiny inline micro-action icons per credential field.</figcaption>
+      </figure>
+
+      <table class="telemetry-table">
+        <tbody>
+          <tr><th>Navigation Depth</th><td>3 levels (Primary Rail → Nested Folder Tree → 9 Horizontal Detail Tabs)</td></tr>
+          <tr><th>Exposed Technical Jargon</th><td><code>Secret template, Remote password changing, Dependencies, External secrets, Heartbeat pending, ConnectAs Variants, QuantumLock</code></td></tr>
+          <tr><th>Primary Mental Object</th><td>Secret Record (Machine / Username / Password / Notes)</td></tr>
+          <tr><th>Live Intervention Model</th><td>Passive 'Active sessions (0)' accordion; no live command ticker or Soft-Freeze</td></tr>
+        </tbody>
+      </table>
+
+      <p>Delinea Secret Server refines enterprise credential storage with clean modern styling and explicit session launcher cues ('RDP launcher (recorded)', 'Open with Remote Access (recorded)') <sup><a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-14">[14]</a></sup>. However, its fundamental information architecture remains a three-tier file explorer for passwords. Operators must traverse a primary left rail ('Secrets', 'Discovery', 'Reports', 'Access', 'Inbox'), a deeply nested folder tree ('Personal Folders', 'Feature Demo Folders', 'Launchers', 'ConnectAs Variants'), and nine horizontal sub-tabs ('Overview', 'Security', 'Audit', 'Remote password changing', 'Dependencies', 'External secrets', 'Sharing', 'Settings', 'Metadata').</p>
+<p>Within the 'Details' surface, each attribute row ('Machine', 'Username', 'Password', 'Notes') presents up to four tiny, unlabelled micro-action icons (access control, history/timer, copy, inline edit) directly beside a masked password field with a reveal eye icon. Exposing raw secret plumbing and password heartbeat expiry ('Expired 2 days ago · Last Heartbeat Status: Processing') reinforces a credential-checkout mental model rather than zero-standing, ticket-authorized operational access <sup><a class="cite" href="#ref-7">[7]</a></sup>.</p>
+
+      <div class="verdict-grid">
+        <div class="verdict-box good"><strong>Observed Strengths:</strong> Clear recorded-launcher badges, mature Windows/AD password-changing heartbeat telemetry, and approachable mid-market vault administration.</div>
+        <div class="verdict-box warn"><strong>Operational UX Friction:</strong> Severe navigation depth (3 tiers + 9 detail tabs); dense unlabelled micro-icons; password-folder mental model unsuited to non-IT facility managers supervising multi-asset vendor maintenance.</div>
+      </div>
+    </section>
+  
+
+    <section class="subsection" id="comp-beyondtrust">
+      <h3>4.3 BeyondTrust Privileged Remote Access (PRA) <span class="score-pill">20 / 40</span></h3>
+      <p class="archetype-line"><strong>Platform Archetype:</strong> Remote Support &amp; Jump Client Console &nbsp;|&nbsp; <strong>Primary Visual Source:</strong> Official BeyondTrust PRA Session Overview Documentation (docs.beyondtrust.com) <sup><a class="cite" href="#ref-15">[15]</a></sup></p>
+
+      <figure class="wp-figure">
+        <img src="images/comp-03-beyondtrust.png" alt="BeyondTrust Privileged Remote Access (PRA) official product interface" />
+        <figcaption>Figure 3: Official BeyondTrust Privileged Remote Access console session view <sup><a class="cite" href="#ref-15">[15]</a></sup>. Orange callouts from BeyondTrust's own documentation highlight dense, unlabelled top-left and top-right icon toolbars layered atop a desktop thick-client frame ('File | Help', closeable session tabs).</figcaption>
+      </figure>
+
+      <table class="telemetry-table">
+        <tbody>
+          <tr><th>Navigation Depth</th><td>2 levels (Desktop File/Help Menu + Session Tabs + Dual Icon Toolbars)</td></tr>
+          <tr><th>Exposed Technical Jargon</th><td><code>Jump Clients, Jump Groups, Screen Sharing strip, Ctrl+Alt+Del icon, Detach Session Tab</code></td></tr>
+          <tr><th>Primary Mental Object</th><td>Live Remote Desktop / Screen-Sharing Session Canvas</td></tr>
+          <tr><th>Live Intervention Model</th><td>Interactive screen-sharing control &amp; terminate 'X', but relies on cryptic icons</td></tr>
+        </tbody>
+      </table>
+
+      <p>BeyondTrust Privileged Remote Access evolved from enterprise remote-support tooling (formerly Bomgar) and brings proven interactive screen sharing and vendor collaboration <sup><a class="cite" href="#ref-15">[15]</a></sup>. However, direct visual inspection of the official Access Console reveals a distinctly legacy desktop-client ergonomic model: native 'File | Help' menus, closeable tabs ('Home', 'TRESOR2022DC'), and a dark-grey embedded Windows Server Manager frame.</p>
+<p>Most notably, BeyondTrust’s own documentation highlights two dense strips of tiny, unlabelled icons in the top-left and top-right corners (representing screen sharing, mouse/keyboard input toggle, Ctrl+Alt+Del, annotations, invite collaborator, multi-monitor switching, fullscreen, and session termination). Per Norman’s affordance and signifier principles <sup><a class="cite" href="#ref-4">[4]</a></sup> and Nielsen’s 'Recognition Rather Than Recall' heuristic <sup><a class="cite" href="#ref-2">[2]</a></sup>, unlabelled 16px toolbars force high recall burden during high-stress industrial incidents—precisely when a facility supervisor needs unambiguous plain-English controls ('Pause Safely' vs. 'Emergency Stop').</p>
+
+      <div class="verdict-grid">
+        <div class="verdict-box good"><strong>Observed Strengths:</strong> Mature interactive remote support, multi-monitor desktop sharing, and strong vendor collaboration workflows.</div>
+        <div class="verdict-box warn"><strong>Operational UX Friction:</strong> Legacy thick-client desktop aesthetic; steep recall burden on unlabelled icon toolbars; lacks a visual ITIL workflow studio, native Layer-7 OT protocol proxy, and modern multi-view operational boards.</div>
+      </div>
+    </section>
+  
+
+    <section class="subsection" id="comp-claroty">
+      <h3>4.4 Claroty xDome Secure Access (SRA) <span class="score-pill">27 / 40</span></h3>
+      <p class="archetype-line"><strong>Platform Archetype:</strong> Purpose-Built OT Remote Access SaaS &nbsp;|&nbsp; <strong>Primary Visual Source:</strong> Official Claroty xDome Secure Access Product Platform (claroty.com/platform/secure-access) <sup><a class="cite" href="#ref-16">[16]</a></sup></p>
+
+      <figure class="wp-figure">
+        <img src="images/comp-04-claroty.png" alt="Claroty xDome Secure Access (SRA) official product interface" />
+        <figcaption>Figure 4: Official Claroty xDome Secure Access dashboard <sup><a class="cite" href="#ref-16">[16]</a></sup>. Demonstrates the cleanest incumbent OT layout—flat single-row top navigation, Active Sessions with a green countdown pill (10:10:10), Ready To Connect cards, and My Access Requests—while still showing raw asset codes, raw IPs, and flat request workflows.</figcaption>
+      </figure>
+
+      <table class="telemetry-table">
+        <tbody>
+          <tr><th>Navigation Depth</th><td>1 level (Flat Top Header: Home, Devices, Sessions, Files, Activities, Settings)</td></tr>
+          <tr><th>Exposed Technical Jargon</th><td><code>Minimal PAM jargon; exposes raw device codes (ECK_PSD_LIMS_SVEOOO) &amp; raw IP URLs</code></td></tr>
+          <tr><th>Primary Mental Object</th><td>Split Active Session Card + Ready-to-Connect Device Card + Request Feed</td></tr>
+          <tr><th>Live Intervention Model</th><td>Live timer pill (10:10:10); lacks inline plain-English command feed &amp; Soft-Freeze</td></tr>
+        </tbody>
+      </table>
+
+      <p>Among all six commercial and open-source incumbents inspected, Claroty xDome Secure Access (formerly SRA) achieves the highest operational UX clarity (27/40) <sup><a class="cite" href="#ref-16">[16]</a></sup>. Its flat single-row top navigation eliminates nested folder trees entirely, and its two-column home layout—pairing 'Active Sessions (1)' with a high-visibility green countdown timer and 'Ready To Connect' device cards on the left against 'My Access Requests (10 Active)' on the right—directly respects Endsley Level-1 perception <sup><a class="cite" href="#ref-3">[3]</a></sup>.</p>
+<p>Yet closer empirical inspection reveals four consequential operational gaps relative to Eigenia Airlock. First, device cards expose cryptic CMDB codes ('ECK_PSD_LIMS_SVEOOO', 'Ert_ART_TER_RYR_RKOR_FBEV') and raw IP endpoints ('https://167.103.23.253'), diluting human readability. Second, approval workflows remain static 'Immediate Request' and 'Scheduled Request' forms; there is no visual drag-and-drop ITIL process builder for designing multi-stage Approval Group routing, criticality branching, or escalation timers, nor any Watch Live observability canvas. Third, approvers see a session timer rather than a real-time plain-English activity ticker paired with a non-destructive OT-Safe Soft-Freeze control. Fourth, Claroty is a proprietary, closed cloud-tethered platform rather than an inspectable, sovereign MPL-2.0 stack.</p>
+
+      <div class="verdict-grid">
+        <div class="verdict-box good"><strong>Observed Strengths:</strong> Cleanest incumbent OT navigation depth; strong split-pane home screen pairing active sessions with pending/approved access requests; zero CPM/vault clutter.</div>
+        <div class="verdict-box warn"><strong>Operational UX Friction:</strong> No visual ITIL process builder or Watch Live studio; cryptic asset codes &amp; raw IPs; no live plain-English command ticker or OT Soft-Freeze; proprietary closed SaaS licensing.</div>
+      </div>
+    </section>
+  
+
+    <section class="subsection" id="comp-teleport">
+      <h3>4.5 Teleport Infrastructure Access <span class="score-pill">24 / 40</span></h3>
+      <p class="archetype-line"><strong>Platform Archetype:</strong> Modern Cloud-Native &amp; DevOps Access Platform &nbsp;|&nbsp; <strong>Primary Visual Source:</strong> Official Teleport Web UI Documentation (goteleport.com/docs) <sup><a class="cite" href="#ref-17">[17]</a></sup></p>
+
+      <figure class="wp-figure">
+        <img src="images/comp-05-teleport.png" alt="Teleport Infrastructure Access official product interface" />
+        <figcaption>Figure 5: Official Teleport Web UI Instance Inventory view <sup><a class="cite" href="#ref-17">[17]</a></sup>. Exemplifies modern SaaS visual polish, crisp typography, compact filter chips (Type, Services, Upgrader, Version), and an Advanced predicate search toggle—while relying heavily on DevOps/SRE infrastructure vocabulary.</figcaption>
+      </figure>
+
+      <table class="telemetry-table">
+        <tbody>
+          <tr><th>Navigation Depth</th><td>2 levels (Clean Primary Icon Rail + Contextual Secondary Section Menu)</td></tr>
+          <tr><th>Exposed Technical Jargon</th><td><code>Machine &amp; Workload ID, Instance Inventory, Systemd Unit Updater, Join Tokens, Auth Connectors, Trusted Root Clusters, Bot Instance</code></td></tr>
+          <tr><th>Primary Mental Object</th><td>Infrastructure Resource / Node Table Row with Short Copyable Hash ID</td></tr>
+          <tr><th>Live Intervention Model</th><td>Live session join/moderation for IT SSH/K8s; no OT Soft-Freeze or PLC guards</td></tr>
+        </tbody>
+      </table>
+
+      <p>Teleport represents the visual design benchmark of the modern infrastructure access category (earning a 5/5 in Visual Polish) <sup><a class="cite" href="#ref-17">[17]</a></sup>. Its generous whitespace, crisp typography, dual-rail navigation, compact dropdown filter chips ('Type', 'Services', 'Upgrader', 'Version'), and 'Advanced' predicate query toggle demonstrate how cleanly large resource inventories can be filtered without clutter.</p>
+<p>However, Teleport’s cognitive model is engineered almost exclusively for cloud-native DevOps, Kubernetes, and Site Reliability Engineering teams. Navigation items such as 'Machine &amp; Workload ID', 'Systemd Unit Updater', 'Join Tokens', 'Auth Connectors', 'Trusted Root Clusters', and 'Bot Instance' create a steep domain-vocabulary barrier for water treatment operators, substation leads, or plant maintenance managers. Furthermore, Teleport provides no drag-and-drop ITIL access workflow designer, no native Layer-7 industrial protocol brokering (Modbus TCP, DNP3, OPC-UA, IEC 61850), no OT-Safe Soft-Freeze state machine, and no zero-account single-PIN bundled vendor portal.</p>
+
+      <div class="verdict-grid">
+        <div class="verdict-box good"><strong>Observed Strengths:</strong> Industry-leading SaaS visual aesthetics, clean dual-rail hierarchy, compact dropdown filter chips, and fast predicate search at fleet scale.</div>
+        <div class="verdict-box warn"><strong>Operational UX Friction:</strong> DevOps/Kubernetes-centric vocabulary alien to OT facility managers; no visual ITIL workflow studio, no Layer-7 OT proxies, no OT Soft-Freeze, and no zero-login bundled vendor portal.</div>
+      </div>
+    </section>
+  
+
+    <section class="subsection" id="comp-jumpserver">
+      <h3>4.6 JumpServer v4 (Open-Source PAM) <span class="score-pill">21 / 40</span></h3>
+      <p class="archetype-line"><strong>Platform Archetype:</strong> Open-Source IT Bastion &amp; Account Vault &nbsp;|&nbsp; <strong>Primary Visual Source:</strong> Official JumpServer v4 GitHub Repository README (github.com/jumpserver/jumpserver) <sup><a class="cite" href="#ref-18">[18]</a></sup></p>
+
+      <figure class="wp-figure">
+        <img src="images/comp-06-jumpserver.png" alt="JumpServer v4 (Open-Source PAM) official product interface" />
+        <figcaption>Figure 6: Official JumpServer v4 PAM Dashboard screenshot from the project repository <sup><a class="cite" href="#ref-18">[18]</a></sup>. Displays a clean green global header (Search ⌘K, org switcher, AI button) paired with IT password-rotation analytics charts, minor donut legend overlap, and truncated Risky Account labels.</figcaption>
+      </figure>
+
+      <table class="telemetry-table">
+        <tbody>
+          <tr><th>Navigation Depth</th><td>2–3 levels (Org Switcher + Module Switcher 'PAM' + Categorized Sidebar)</td></tr>
+          <tr><th>Exposed Technical Jargon</th><td><code>Secret can be changed, Account secret change success/failure, Push accounts, Authorized ke..., Long time pa...</code></td></tr>
+          <tr><th>Primary Mental Object</th><td>IT Account Hygiene &amp; Secret-Rotation Analytics Dashboard</td></tr>
+          <tr><th>Live Intervention Model</th><td>Separate Account Sessions view; no live OT Soft-Freeze or visual ITIL canvas</td></tr>
+        </tbody>
+      </table>
+
+      <p>JumpServer v4 is the most prominent open-source PAM bastion platform, offering broad protocol support, a crisp global header with Command-K search, organization switching, localization, and an embedded AI chat launcher <sup><a class="cite" href="#ref-18">[18]</a></sup>.</p>
+<p>Visual inspection of its primary PAM Dashboard, however, underscores its IT-vault heritage: the four hero widgets focus on 'Account data' ('Secret can be changed: 134'), 'Task summary', 'Account secret change success/failure', and 'Risky account' bars rather than live operational access windows, matched work tickets, or contractor supervision. Minor polish defects also appear even in its flagship screenshot: the 'Task summary' legend overlaps the lower donut ring, and 'Risky account' y-axis labels truncate mid-word ('Repeated pas...', 'Long time pa...', 'Password exp...', 'Authorized ke...'). JumpServer also lacks a Draw.io-style ITIL workflow studio, OT-Safe Soft-Freeze, bundled single-PIN multi-asset vendor switching, and multi-view Kanban/Cards/List exploration.</p>
+
+      <div class="verdict-grid">
+        <div class="verdict-box good"><strong>Observed Strengths:</strong> Strong open-source community adoption, Command-K global search, multi-org architecture, and broad IT protocol coverage.</div>
+        <div class="verdict-box warn"><strong>Operational UX Friction:</strong> Dashboard prioritizes password-change charts over live operational access; visible chart/label clipping; GPLv3/Enterprise licensing split; lacks visual ITIL designer and OT-specific safety controls.</div>
+      </div>
+    </section>
+  
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="sec-5" class="page-break">
+      <h2>5. Eigenia Airlock (v2.8): Operations Glass, Visual ITIL Studio &amp; OT-Safe Intervention</h2>
+      <p>Eigenia Airlock (<code>Planet9V/One_PAM</code>, licensed under <code>MPL-2.0</code>) was architected from first principles to resolve the operator–vault mismatch documented in Section 4 <sup><a class="cite" href="#ref-24">[24]</a></sup>. Every cryptographic primitive—AES-256-GCM envelope vaulting, ephemeral OpenSSH user certificate issuance, 6-engine Policy ACLs, Layer-7 Modbus TCP / DNP3 / OPC-UA / IEC 61850 protocol inspection, 3-Tier AI Sentinel evaluation, target-first credential rotation, and advisory-locked SHA-256 Merkle audit chaining—executes deterministically behind a calm, role-segmented Operations Glass. Figures 7 through 12 document six live console views captured at <code>1440×900</code>.</p>
+      
+    <div class="airlock-block">
+      <h3>5.1 Operations Monitor Home &amp; Recent ITIL Runs Strip <span class="route-pill">/</span></h3>
+      <figure class="wp-figure">
+        <img src="images/airlock-01-home.png" alt="Operations Monitor Home &amp; Recent ITIL Runs Strip" />
+        <figcaption>Figure 7: Eigenia Airlock (v2.8) Operations Monitor home view at 1440×900. Note the 100% untruncated 'Operations Monitor' header, live supervised window card (Substation North 13.8 kV HMI) with Pause Safely / +15 Min / Close Access Now controls, plain-English live vendor activity stream (Inspecting Feeder 2 breaker 52A telemetry · Allowed), unlinked work-ticket warning banner, and the Recent ITIL Process Runs &amp; Quick Launch strip below.</figcaption>
+      </figure>
+      <p>Airlock’s landing glass operationalizes Endsley’s three levels of Situational Awareness <sup><a class="cite" href="#ref-3">[3]</a></sup> on a single screen: Level 1 (Perception) via live online equipment counts, open airlock count, and verified audit chain status; Level 2 (Comprehension) via plain-English vendor activity paired with automatic Work Ticket correlation alerts ('Attention: No Work Ticket Linked'); and Level 3 (Projection) via explicit countdown timers, one-click 'Pause Safely' (Soft-Freeze), and direct 'Watch Live Studio →' quick-launch shortcuts.</p>
+    </div>
+  
+
+    <div class="airlock-block">
+      <h3>5.2 Fullscreen Draw.io-Style ITIL OT Access Process Builder (Design Mode) <span class="route-pill">/workflows (Design)</span></h3>
+      <figure class="wp-figure">
+        <img src="images/airlock-02-itil-design.png" alt="Fullscreen Draw.io-Style ITIL OT Access Process Builder (Design Mode)" />
+        <figcaption>Figure 8: Eigenia Airlock Fullscreen ITIL OT Access Process Builder (Design Mode). Left sidebar exposes 8 categorized ITIL blocks plus live OT equipment; top bar provides inline Flow Name and Target Zone editing, Undo/Redo, Snap-to-Grid, Horizontal/Vertical Dagre layout, and 75%/100%/Fit zoom; right Card Inspector offers structured Approval Group, Quorum, and Escalation Timer controls with zero raw JSON.</figcaption>
+      </figure>
+      <p>Rather than burying approval rules inside YAML files (Teleport) or nested master-policy tables (CyberArk), Airlock provides a deterministic visual ITIL compiler (<code>api/src/onepam/workflows/compiler.py</code>). Operations managers drag categorized blocks across all eight ITIL lifecycle phases—Initiation, Authorization &amp; Routing, Access Window, Delivery, Target Equipment Bundles, Provisioning &amp; 6-Gate Precheck, Notifications &amp; SIEM, and Close-Out &amp; Audit Seal—while save-time validation rejects cyclic graphs (<code>HTTP 422</code>) and compiles deterministic min-heap topological execution plans.</p>
+    </div>
+  
+
+    <div class="airlock-block">
+      <h3>5.3 Watch Live Execution Studio, Delivery Outbox &amp; Merkle Close-Out <span class="route-pill">/workflows (Watch Live)</span></h3>
+      <figure class="wp-figure">
+        <img src="images/airlock-03-itil-watch-live.png" alt="Watch Live Execution Studio, Delivery Outbox &amp; Merkle Close-Out" />
+        <figcaption>Figure 9: Eigenia Airlock Watch Live Execution Studio showing a completed 2-stage ITIL run (Priya → Elena) on 'PLC Vendor Maintenance (Full ITIL 2-Stage)'. Each canvas card displays live badges (Approved 1/1, 45m Window, 6-Gate Ready Certificate, Bundled Assets), while the right panel displays Delivery Outbox receipts (Portal Link, Email, SMS), the single 6-digit PIN (redacted as *** for non-approvers/auditors), and the sealed SHA-256 Merkle close-out hash.</figcaption>
+      </figure>
+      <p>Switching from Design to Watch Live transforms the exact same process diagram into a live telemetry console. As requests progress through sequential Approval Group sign-offs (<code>priya</code> in <code>ot-lead</code>, then <code>elena</code> in <code>facility-manager</code>), real 6-gate fail-closed prechecks execute before minting one bundled <code>/share/{shareId}</code> link and 6-digit PIN covering multiple OT assets under a single HttpOnly cookie. On completion, one click on 'Complete Close-Out' halts active guards cleanly, drains vaulted credential rotations, auto-closes the work ticket, and seals the Merkle audit chain.</p>
+    </div>
+  
+
+    <div class="airlock-block">
+      <h3>5.4 Shared 5-View Collection Explorer (Kanban, Cards, List, Small &amp; Large Icons) <span class="route-pill">/tickets · /workspace · /admin/assets</span></h3>
+      <figure class="wp-figure">
+        <img src="images/airlock-04-kanban-explorer.png" alt="Shared 5-View Collection Explorer (Kanban, Cards, List, Small &amp; Large Icons)" />
+        <figcaption>Figure 10: Eigenia Airlock Work Orders &amp; Ticket Desk powered by the shared CollectionExplorer component. Users switch instantaneously between Kanban, Cards, Sortable List, Small Icons, and Large Icons while filtering by stage, priority, compact Zone/Protocol dropdown chips, or Teleport-style predicate queries (e.g., zone:ot-energy-ems protocol:https).</figcaption>
+      </figure>
+      <p>Different facility roles process operational queues differently: dispatchers prefer Kanban columns, auditors prefer sortable tabular lists, and plant wallboards favor large status tiles. By standardizing a single reusable <code>CollectionExplorer</code> across work tickets, equipment inventories, requests, approvals, sessions, and fleet rollups—enhanced with compact <code>Zone ▾</code> and <code>Protocol ▾</code> dropdown filter chips and predicate search—Airlock eliminates repetitive table-only monotony while preserving muscle memory across every page.</p>
+    </div>
+  
+
+    <div class="airlock-block">
+      <h3>5.5 Live Session Monitor &amp; OT-Safe Soft-Freeze Intervention <span class="route-pill">/approvals</span></h3>
+      <figure class="wp-figure">
+        <img src="images/airlock-05-approvals-live.png" alt="Live Session Monitor &amp; OT-Safe Soft-Freeze Intervention" />
+        <figcaption>Figure 11: Eigenia Airlock Approvals &amp; Live Sessions console ('Vendor Access &amp; Work Tickets' untruncated at 1440×900). Highlights the Airlock Live Glass paradigm: prominent tabular countdown, LIVE INSIDE PLANT status, READ-ONLY GUARD posture, plain-English live activity ('Reviewing SEL-451 overcurrent relay event log · Safe'), primary 'Pause Safely' (Soft-Freeze) and '+15 Min' buttons, and explicit visual separation of 'Guarded Hard Termination (Emergency Only)'.</figcaption>
+      </figure>
+      <p>Industrial control equipment cannot tolerate arbitrary TCP resets during firmware flashes or relay parameter edits <sup><a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-6">[6]</a></sup>. Airlock encodes this physical safety invariant directly into visual hierarchy: the safe, non-destructive 'Pause Safely' (Soft-Freeze) action and '+15 Min' extension are primary controls, whereas hard disconnection is intentionally separated into a red-bordered 'Guarded Hard Termination (Emergency Only)' zone requiring explicit audit justification.</p>
+    </div>
+  
+
+    <div class="airlock-block">
+      <h3>5.6 Embedded UX &amp; Operator Clarity Benchmark Inside /compare <span class="route-pill">/compare</span></h3>
+      <figure class="wp-figure">
+        <img src="images/airlock-06-compare-ux.png" alt="Embedded UX &amp; Operator Clarity Benchmark Inside /compare" />
+        <figcaption>Figure 12: Live '/compare' page inside Eigenia Airlock showcasing the newly integrated 'UX &amp; Operator Clarity' tab, pairing side-by-side 'Legacy Vault-Centric PAM UX' vs. 'Eigenia Airlock Operations Glass' contrast cards with the interactive 7-platform 8-dimension scorecard.</figcaption>
+      </figure>
+      <p>To make UX transparency verifiable during technical evaluations and design-partner pilots, the empirical 8-dimension scorecard and competitor layout audit are published directly inside Airlock's interactive <code>/compare</code> console alongside protocol matrices, CVE attack-surface walls, and 5-year TCO curves.</p>
+    </div>
+  
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="sec-6" class="page-break">
+      <h2>6. Quantitative Cross-Platform Synthesis &amp; Architectural Trade-Offs</h2>
+      <p>Aggregating our eight operational UX dimensions across all seven audited platforms reveals three distinct market clusters (Table 2 and Figure B): (1) <strong>Vault-Centric IT Incumbents</strong> (CyberArk 15/40, Delinea 17/40, BeyondTrust 20/40, JumpServer 21/40), which carry heavy extraneous cognitive load from exposed credential-management internals; (2) <strong>Modern Specialist Platforms</strong> (Teleport 24/40 for cloud DevOps polish; Claroty xDome 27/40 for simplified OT device access), which excel on one axis while omitting visual ITIL orchestration or OT-safe live intervention; and (3) <strong>Operations-Glass Visual ITIL OT PAM</strong> (Eigenia Airlock 40/40), which unifies modern visual ergonomics, plain-language OT situational awareness, visual ITIL process execution, and sovereign open-source deployment.</p>
+
+      <figure class="wp-figure">
+        <svg viewBox="0 0 680 278" width="100%" role="img" aria-label="Composite 40-Point Operational UX Score Across Seven PAM Platforms" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:680px;margin:0 auto;">
+    <rect x="0" y="0" width="680" height="278" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    
+      <text x="195" y="36" text-anchor="end" font-size="11.5" font-weight="700" fill="#0F172A">Eigenia Airlock (v2.8)</text>
+      <rect x="206" y="23" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="23" width="410" height="18" rx="4" fill="#E05A10" />
+      <text x="624" y="36" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#C2410C">40/40</text>
+    
+      <text x="195" y="70" text-anchor="end" font-size="11.5" font-weight="500" fill="#334155">Claroty xDome (SRA)</text>
+      <rect x="206" y="57" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="57" width="277" height="18" rx="4" fill="#0EA5E9" />
+      <text x="491" y="70" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#334155">27/40</text>
+    
+      <text x="195" y="104" text-anchor="end" font-size="11.5" font-weight="500" fill="#334155">Teleport</text>
+      <rect x="206" y="91" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="91" width="246" height="18" rx="4" fill="#6366F1" />
+      <text x="460" y="104" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#334155">24/40</text>
+    
+      <text x="195" y="138" text-anchor="end" font-size="11.5" font-weight="500" fill="#334155">JumpServer v4</text>
+      <rect x="206" y="125" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="125" width="215" height="18" rx="4" fill="#64748B" />
+      <text x="429" y="138" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#334155">21/40</text>
+    
+      <text x="195" y="172" text-anchor="end" font-size="11.5" font-weight="500" fill="#334155">BeyondTrust PRA</text>
+      <rect x="206" y="159" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="159" width="205" height="18" rx="4" fill="#64748B" />
+      <text x="419" y="172" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#334155">20/40</text>
+    
+      <text x="195" y="206" text-anchor="end" font-size="11.5" font-weight="500" fill="#334155">Delinea Secret Server</text>
+      <rect x="206" y="193" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="193" width="174" height="18" rx="4" fill="#64748B" />
+      <text x="388" y="206" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#334155">17/40</text>
+    
+      <text x="195" y="240" text-anchor="end" font-size="11.5" font-weight="500" fill="#334155">CyberArk PVWA</text>
+      <rect x="206" y="227" width="410" height="18" rx="4" fill="#F1F5F9" />
+      <rect x="206" y="227" width="154" height="18" rx="4" fill="#64748B" />
+      <text x="368" y="240" font-size="11" font-family="ui-monospace, Consolas, monospace" font-weight="700" fill="#334155">15/40</text>
+    
+    <text x="340" y="272" text-anchor="middle" font-size="9.5" fill="#64748B">Composite Operational UX Score (8 Dimensions × 5 Points = 40 Maximum; Higher = Lower Operator Cognitive Load)</text>
+  </svg>
+        <figcaption>Figure B: Composite 40-point Operational UX Scorecard across all seven audited PAM platforms (derived from Table 2).</figcaption>
+      </figure>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:22%;">Platform</th>
+            <th class="num">Plumbing Hidden</th><th class="num">Live Activity</th><th class="num">Visual ITIL</th><th class="num">OT Soft-Freeze</th><th class="num">Single-PIN Bundle</th><th class="num">Ticket &amp; Audit</th><th class="num">Multi-View</th><th class="num">Visual Polish</th>
+            <th class="num">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          
+    <tr class="row-highlight">
+      <td><strong>Eigenia Airlock (v2.8)</strong><br/><span class="cell-sub">Operations Glass + Visual ITIL OT PAM (MPL-2.0)</span></td>
+      <td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td><td class="num"><span class="sc-badge sc-5">5</span></td>
+      <td class="num"><strong>40 / 40</strong></td>
+    </tr>
+  
+
+    <tr class="">
+      <td><strong>Claroty xDome (SRA)</strong><br/><span class="cell-sub">OT Remote Access (Proprietary Cloud SaaS)</span></td>
+      <td class="num"><span class="sc-badge sc-4">4</span></td><td class="num"><span class="sc-badge sc-4">4</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-4">4</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-4">4</span></td>
+      <td class="num"><strong>27 / 40</strong></td>
+    </tr>
+  
+
+    <tr class="">
+      <td><strong>Teleport</strong><br/><span class="cell-sub">Cloud-Native / DevOps Access</span></td>
+      <td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-4">4</span></td><td class="num"><span class="sc-badge sc-5">5</span></td>
+      <td class="num"><strong>24 / 40</strong></td>
+    </tr>
+  
+
+    <tr class="">
+      <td><strong>JumpServer v4</strong><br/><span class="cell-sub">Open-Source IT PAM</span></td>
+      <td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td>
+      <td class="num"><strong>21 / 40</strong></td>
+    </tr>
+  
+
+    <tr class="">
+      <td><strong>BeyondTrust PRA</strong><br/><span class="cell-sub">Remote Support &amp; Jump Console</span></td>
+      <td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">2</span></td>
+      <td class="num"><strong>20 / 40</strong></td>
+    </tr>
+  
+
+    <tr class="">
+      <td><strong>Delinea Secret Server</strong><br/><span class="cell-sub">Enterprise Password Vault</span></td>
+      <td class="num"><span class="sc-badge sc-low">1</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">1</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-3">3</span></td>
+      <td class="num"><strong>17 / 40</strong></td>
+    </tr>
+  
+
+    <tr class="">
+      <td><strong>CyberArk PVWA</strong><br/><span class="cell-sub">Legacy Enterprise Vault PAM</span></td>
+      <td class="num"><span class="sc-badge sc-low">1</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">1</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-3">3</span></td><td class="num"><span class="sc-badge sc-low">2</span></td><td class="num"><span class="sc-badge sc-low">2</span></td>
+      <td class="num"><strong>15 / 40</strong></td>
+    </tr>
+  
+        </tbody>
+      </table>
+
+      <h3>6.1 Architectural, Protocol &amp; Sovereignty Trade-Off Matrix</h3>
+      <p>Beyond visual usability, industrial buyers must evaluate licensing sovereignty, Layer-7 OT protocol depth, AI provider independence, and turnkey training infrastructure <sup><a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-6">[6]</a><a class="cite" href="#ref-22">[22]</a></sup>. Table 3 synthesizes these architectural dimensions alongside our UX audit.</p>
+
+      <table class="arch-table">
+        <thead>
+          <tr>
+            <th>Capability Dimension</th>
+            <th>Eigenia Airlock (v2.8)</th>
+            <th>Claroty xDome</th>
+            <th>Teleport</th>
+            <th>JumpServer v4</th>
+            <th>Delinea Secret Server</th>
+            <th>BeyondTrust PRA</th>
+            <th>CyberArk PVWA</th>
+          </tr>
+        </thead>
+        <tbody>
+          
+    <tr>
+      <td><strong>Open-Source License &amp; Code Sovereignty</strong></td>
+      <td class="col-airlock">100% MPL-2.0 (Zero copyleft deps, CycloneDX SBOM)</td>
+      <td>Proprietary Closed SaaS</td>
+      <td>AGPLv3 / Commercial Enterprise</td>
+      <td>GPLv3 Core / Proprietary Enterprise</td>
+      <td>Proprietary Commercial</td>
+      <td>Proprietary Commercial</td>
+      <td>Proprietary Commercial</td>
+    </tr>
+  
+
+    <tr>
+      <td><strong>Visual Drag-and-Drop ITIL Process Studio</strong></td>
+      <td class="col-airlock">Yes — 8 ITIL Categories + Watch Live Telemetry</td>
+      <td>No (Flat Immediate / Scheduled forms)</td>
+      <td>No (YAML / Role RBAC Access Requests)</td>
+      <td>No (Form-based Ticket Rules)</td>
+      <td>No (Static Checkout / Approval forms)</td>
+      <td>No (Rule-based Jump Policies)</td>
+      <td>No (Master Policy + Dual Control forms)</td>
+    </tr>
+  
+
+    <tr>
+      <td><strong>Layer-7 OT Protocol Brokering</strong></td>
+      <td class="col-airlock">Modbus TCP, DNP3, OPC-UA, IEC 61850 + Serial RFC 2217</td>
+      <td>HTTP/RDP/SSH/VNC via SRA + xDome passive sensor</td>
+      <td>SSH, K8s, DB, Web, Windows RDP (IT/Cloud)</td>
+      <td>SSH, RDP, VNC, DB, Web, K8s (IT-focused)</td>
+      <td>RDP, SSH, Web Launchers (IT-focused)</td>
+      <td>RDP, SSH, VNC, Web Jump, Vendor Screen Share</td>
+      <td>PSM RDP/SSH/Web/DB (IT-focused)</td>
+    </tr>
+  
+
+    <tr>
+      <td><strong>OT-Safe Live Intervention (Soft-Freeze)</strong></td>
+      <td class="col-airlock">Native Soft-Freeze (Locks input, holds PLC link alive)</td>
+      <td>View / Terminate session</td>
+      <td>Moderate / Terminate session</td>
+      <td>Monitor / Terminate session</td>
+      <td>Terminate session</td>
+      <td>View / Disable input / Terminate</td>
+      <td>Suspend / Terminate PSM session</td>
+    </tr>
+  
+
+    <tr>
+      <td><strong>Multi-Asset Single-PIN Bundled Vendor Portal</strong></td>
+      <td class="col-airlock">Yes — 1 Link, 1 6-Digit PIN, 1 Cookie, Equipment Switcher</td>
+      <td>Per-device Connect cards inside vendor portal</td>
+      <td>Requires Teleport user/SSO login</td>
+      <td>Requires JumpServer account + Luna workspace</td>
+      <td>Requires Secret Server account / Remote Access</td>
+      <td>Vendor portal per Jump Group / Rep invite</td>
+      <td>CyberArk Remote Access (Alero) mobile QR</td>
+    </tr>
+  
+
+    <tr>
+      <td><strong>Local Sovereign &amp; Multi-Provider AI Governance</strong></td>
+      <td class="col-airlock">3-Tier Sentinel + Concierge (Gemini, OpenRouter, DeepSeek, Ollama/vLLM)</td>
+      <td>Cloud analytics (xDome)</td>
+      <td>Identity Security cloud analytics</td>
+      <td>Optional Chat Assistant</td>
+      <td>Cloud Iris AI analytics</td>
+      <td>Cloud Identity Security Insights</td>
+      <td>Cloud CyberArk CORA AI</td>
+    </tr>
+  
+
+    <tr>
+      <td><strong>Turnkey Multi-Sector Live OT Training Labs</strong></td>
+      <td class="col-airlock">5 Live Docker OT Labs + Malcolm SOC Built-In</td>
+      <td>Hosted sales demo only</td>
+      <td>Cloud sandbox only</td>
+      <td>Manual user asset setup</td>
+      <td>Hosted trial only</td>
+      <td>Hosted trial only</td>
+      <td>Hosted lab / partner training</td>
+    </tr>
+  
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="sec-7">
+      <h2>7. Human-Factors Threat Model &amp; OT Maintenance Failure Modes</h2>
+      <p>Poor PAM usability is not merely an aesthetic inconvenience—in cyber-physical systems it directly creates measurable safety and security failure modes <sup><a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-20">[20]</a><a class="cite" href="#ref-21">[21]</a><a class="cite" href="#ref-23">[23]</a></sup>. Four recurring industrial failure chains emerged across our comparative analysis:</p>
+      <ol>
+        <li><strong>Failure Mode 1 — Premature Hard Termination During Active PLC/Relay Writes:</strong> Traditional IT PAMs expose only binary session kills. Dropping a TCP/SSH/RDP session mid-firmware upload or protective-relay parameter commit can leave field controllers in undefined physical states [5, 6]. <em>Airlock Mitigation:</em> Primary <strong>OT-Safe Soft-Freeze</strong> (<code>Pause Safely</code>) locks unsafe operator input immediately while preserving the underlying equipment link, relegating hard termination to an explicitly separated, audited emergency zone (Figure 11).</li>
+        <li><strong>Failure Mode 2 — Shadow VPNs Driven by Multi-Device Vendor Login Fatigue:</strong> When an external technician calibrating a substation needs simultaneous visibility into an EMS HMI, a feeder PLC, and a relay console, forcing three separate directory accounts or repeated checkouts induces password sharing [20, 21]. <em>Airlock Mitigation:</em> Approving a multi-asset ITIL bundle mints <strong>one scoped link, one 6-digit PIN, and one HttpOnly cookie</strong> with a live equipment switcher enforcing per-asset <code>read_only</code> vs. <code>guarded_l7</code> ACLs [24].</li>
+        <li><strong>Failure Mode 3 — Uncorrelated Emergency Access &amp; Broken Compliance Evidence:</strong> During an unplanned plant trip, supervisors frequently approve ad-hoc access decoupled from CMMS/ITSM work orders, leaving compliance teams unable to prove authorization under NERC CIP-005 or AWIA audits [8, 10]. <em>Airlock Mitigation:</em> Explicit unlinked-ticket alerts on Operations Monitor (Figure 7), first-class Break-Glass ITIL templates with mandatory post-session credential rotation, and one-click Close-Out sealing work-ticket closure into an advisory-locked SHA-256 Merkle chain (Figure 9).</li>
+        <li><strong>Failure Mode 4 — Cloud-Only AI &amp; Unverified Supply Chains in Air-Gapped Perimeters:</strong> Critical utilities often cannot send live command transcripts to proprietary vendor clouds or run copyleft-encumbered binaries [9, 22]. <em>Airlock Mitigation:</em> Toggleable multi-provider AI configuration (<code>/admin/settings</code>) supporting 100% local GPU Ollama/vLLM alongside Gemini, OpenRouter, DeepSeek, OpenAI, and Anthropic, paired with Malcolm SOC (Zeek/Suricata/Arkime) [22], Ed25519 air-gap bundles, and automated CycloneDX 1.6 zero-copyleft SBOM gating [24].</li>
+      </ol>
+    </section>
+
+    <!-- SECTION 8 -->
+    <section id="sec-8">
+      <h2>8. Methodological Limitations &amp; Iterative Self-Assessment (Four UX Refinements)</h2>
+      <p>Rigorous comparative benchmarking requires applying the exact same empirical scrutiny to one’s own platform as to competitors. Two methodological limitations of this study should be noted upfront: first, competitor evaluations relied on official public documentation and product showcase captures rather than multi-week production deployments behind enterprise paywalls; second, visual heuristics capture first-impression cognitive load and workflow structure rather than longitudinal 12-month helpdesk ticket volume.</p>
+      <p>Applying our own <code>1440×900</code> visual inspection protocol to Eigenia Airlock immediately surfaced four concrete UX refinements—each implemented, tested (30/30 Vitest suites / 99 tests, 32/32 backend pytest suites, 35/35 Next.js routes), and re-verified live before publication of this monograph:</p>
+      <ul>
+        <li><strong>Refinement 1 — Eliminating 1440px Top-Bar Title Truncation:</strong> Initial captures revealed page titles clipping to <code>Opera...</code> and <code>Vend...</code> due to wide secondary utility pills. Compacting secondary controls (<code>Guided Tour</code>, <code>Healthy</code>) into crisp icon-with-tooltip badges below <code>2xl</code> restored 100% untruncated headings (<code>Operations Monitor</code>, <code>Vendor Access &amp; Work Tickets</code>) as verified in Figures 7 and 11.</li>
+        <li><strong>Refinement 2 — Claroty-Inspired Home Quick-Launch Strip:</strong> Borrowing Claroty xDome’s strong split-pane home ergonomics, we added a <strong>Recent ITIL Process Runs &amp; Quick Launch</strong> card directly beneath Live Open Access Windows on <code>/</code> (Figure 7), with deep-linked <code>/workflows?mode=watch&amp;run=...</code> shortcuts.</li>
+        <li><strong>Refinement 3 — Teleport-Inspired Dropdown Filter Chips &amp; Predicate Search:</strong> Borrowing Teleport’s clean fleet-scale filtering, we extended <code>CollectionExplorer</code> with compact <code>Zone ▾</code> and <code>Protocol ▾</code> dropdown chips and tokenized predicate queries (e.g., <code>zone:ot-energy-ems protocol:https</code>) across equipment inventories.</li>
+        <li><strong>Refinement 4 — Transparent In-Product Benchmark:</strong> We embedded the full 8-dimension UX &amp; Operator Clarity scorecard directly inside Airlock’s interactive <code>/compare</code> page (Figure 12) so plant leaders and CISOs can audit UX claims alongside protocol, CVE, and 5-year TCO evidence.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 9 -->
+    <section id="sec-9">
+      <h2>9. Conclusion &amp; Actionable Recommendations by Stakeholder Role</h2>
+      <p>The evidence across all seven platforms is unambiguous: security controls that expose internal vault, reconciliation, or DevOps plumbing to industrial operations teams fail the human-factors test required for critical infrastructure <sup><a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a><a class="cite" href="#ref-3">[3]</a><a class="cite" href="#ref-20">[20]</a></sup>. While Claroty xDome proves that simplifying top-level OT navigation dramatically improves operator readability and Teleport proves that modern SaaS ergonomics eliminate table fatigue, neither unites visual no-code ITIL process modeling, live Watch Live observability, single-PIN multi-asset vendor bundling, OT-Safe Soft-Freeze, and sovereign <code>MPL-2.0</code> open-source transparency.</p>
+      <ul>
+        <li><strong>For Facility &amp; Plant Operations Managers:</strong> Require any candidate PAM vendor to demonstrate a live contractor access window at <code>1440×900</code> and answer four questions without clicking sub-menus: <em>Who is inside, what work ticket authorized them, what are they typing right now, and how do I pause them safely without dropping the PLC?</em></li>
+        <li><strong>For CISOs &amp; Compliance Auditors:</strong> Mandate deterministic workflow compilation (eliminating unreviewed scripting), automatic work-ticket correlation alerts, role-scoped PIN redaction, and verifiable SHA-256 / Merkle close-out seals aligned with NERC CIP [8], IEC 62443 [6], AWIA [10], and NIS2 [9].</li>
+        <li><strong>For Platform Engineers &amp; OT Integrators:</strong> Insist on inspectable, zero-copyleft source code (<code>MPL-2.0</code>), machine-readable capability discovery (<code>GET /api/v1/capabilities</code>), provider-agnostic local/cloud AI configuration, and turnkey multi-sector virtual OT labs so every upgrade and approval workflow can be verified safely before touching live control networks [24].</li>
+      </ul>
+    </section>
+
+    <!-- REFERENCES -->
+    <section id="sec-refs" class="page-break">
+      <h2>References</h2>
+      <ol class="references">
+        <li id="ref-1"><span class="ref-num">[1]</span><span>J. Sweller, 'Cognitive Load During Problem Solving: Effects on Learning,' Cognitive Science, vol. 12, no. 2, pp. 257–285, Apr. 1988. doi: 10.1207/s15516709cog1202_4.</span></li>
+<li id="ref-2"><span class="ref-num">[2]</span><span>J. Nielsen, '10 Usability Heuristics for User Interface Design,' Nielsen Norman Group, Apr. 1994 (updated Jan. 2024). Available: https://www.nngroup.com/articles/ten-usability-heuristics/</span></li>
+<li id="ref-3"><span class="ref-num">[3]</span><span>M. R. Endsley, 'Toward a Theory of Situation Awareness in Dynamic Systems,' Human Factors, vol. 37, no. 1, pp. 32–64, Mar. 1995. doi: 10.1518/001872095779049543.</span></li>
+<li id="ref-4"><span class="ref-num">[4]</span><span>D. A. Norman, The Design of Everyday Things: Revised and Expanded Edition. New York, NY, USA: Basic Books, 2013.</span></li>
+<li id="ref-5"><span class="ref-num">[5]</span><span>K. Stouffer, M. Pease, C. Tang, T. Zimmerman, V. Pillitteri, and S. Lightman, 'Guide to Operational Technology (OT) Security,' National Institute of Standards and Technology (NIST), Special Publication 800-82 Rev. 3, Sep. 2023. doi: 10.6028/NIST.SP.800-82r3.</span></li>
+<li id="ref-6"><span class="ref-num">[6]</span><span>International Electrotechnical Commission (IEC), 'Industrial Communication Networks — Network and System Security — Part 3-3: System Security Requirements and Security Levels,' IEC 62443-3-3:2013.</span></li>
+<li id="ref-7"><span class="ref-num">[7]</span><span>S. Rose, O. Borchert, S. Mitchell, and S. Connelly, 'Zero Trust Architecture,' National Institute of Standards and Technology (NIST), Special Publication 800-207, Aug. 2020. doi: 10.6028/NIST.SP.800-207.</span></li>
+<li id="ref-8"><span class="ref-num">[8]</span><span>North American Electric Reliability Corporation (NERC), 'CIP-005-7: Cyber Security — Electronic Security Perimeter(s)' and 'CIP-007-6: System Security Management,' NERC Reliability Standards, 2022–2025.</span></li>
+<li id="ref-9"><span class="ref-num">[9]</span><span>European Parliament and Council, 'Directive (EU) 2022/2555 on Measures for a High Common Level of Cybersecurity Across the Union (NIS2 Directive),' Official Journal of the European Union, L 333, Dec. 2022.</span></li>
+<li id="ref-10"><span class="ref-num">[10]</span><span>U.S. Environmental Protection Agency (EPA), 'America's Water Infrastructure Act (AWIA) Section 2013: Risk and Resilience Assessments and Emergency Response Plans,' Public Law 115-270, 2018 (2025–2026 recertification cycle).</span></li>
+<li id="ref-11"><span class="ref-num">[11]</span><span>CyberArk Software Ltd., 'Privileged Access Manager — Self-Hosted: Explore the PVWA Interface (Modern Interface),' Official Documentation Portal, inspected Dec. 2026. Available: https://docs.cyberark.com/pam-self-hosted/latest/en/content/landing%20pages/lpversion10interface.htm</span></li>
+<li id="ref-12"><span class="ref-num">[12]</span><span>CyberArk Software Ltd., 'Privilege Cloud Dashboards and Central Policy Manager (CPM) Account States,' Official Documentation, 2025–2026. Available: https://docs.cyberark.com/</span></li>
+<li id="ref-13"><span class="ref-num">[13]</span><span>Delinea Inc., 'Secret Server Product Overview &amp; Interface Screenshots,' Official Product Page, inspected Dec. 2026. Available: https://delinea.com/products/secret-server</span></li>
+<li id="ref-14"><span class="ref-num">[14]</span><span>Delinea Inc., 'Secret Server Documentation: Application Dashboard and Navigation Customization,' Official Help Portal, inspected Dec. 2026. Available: https://docs.delinea.com/online-help/secret-server/current/navigation-customization/index.htm</span></li>
+<li id="ref-15"><span class="ref-num">[15]</span><span>BeyondTrust Corporation, 'Privileged Remote Access (PRA) — Access Console Interface &amp; Session Overview User Guide,' Official Technical Documentation, inspected Dec. 2026. Available: https://docs.beyondtrust.com/pra/docs/session-overview</span></li>
+<li id="ref-16"><span class="ref-num">[16]</span><span>Claroty Ltd., 'Claroty xDome Secure Access (formerly SRA) — Agentless Secure Remote Access for Cyber-Physical Systems,' Official Platform Page, inspected Dec. 2026. Available: https://www.claroty.com/platform/secure-access</span></li>
+<li id="ref-17"><span class="ref-num">[17]</span><span>Gravitational Inc. (Teleport), 'Teleport Web UI &amp; Instance Inventory Documentation,' Official Documentation, inspected Dec. 2026. Available: https://goteleport.com/docs/connect-your-client/teleport-clients/web-ui/</span></li>
+<li id="ref-18"><span class="ref-num">[18]</span><span>FIT2CLOUD / JumpServer Open-Source Project, 'JumpServer v4 Open-Source Privileged Access Management (PAM) Platform &amp; Official UI Screenshots,' GitHub Repository, inspected Dec. 2026. Available: https://github.com/jumpserver/jumpserver</span></li>
+<li id="ref-19"><span class="ref-num">[19]</span><span>T. J. Williams, 'The Purdue Enterprise Reference Architecture,' Computers in Industry, vol. 24, no. 2–3, pp. 141–158, Sep. 1994. doi: 10.1016/0166-3615(94)90017-5.</span></li>
+<li id="ref-20"><span class="ref-num">[20]</span><span>A. Adams and M. A. Sasse, 'Users Are Not the Enemy,' Communications of the ACM, vol. 42, no. 12, pp. 40–46, Dec. 1999. doi: 10.1145/322796.322806.</span></li>
+<li id="ref-21"><span class="ref-num">[21]</span><span>C. Herley, 'So Long, and No Thanks for the Externalities: The Rational Rejection of Security Advice by Users,' in Proc. New Security Paradigms Workshop (NSPW), Oxford, UK, 2009, pp. 133–144. doi: 10.1145/1719030.1719050.</span></li>
+<li id="ref-22"><span class="ref-num">[22]</span><span>Idaho National Laboratory (INL) &amp; CISA, 'Malcolm: Open-Source Network Traffic Analysis Tool Suite (Zeek, Suricata, Arkime, OpenSearch),' 2024–2026. Available: https://malcolm.fyi/</span></li>
+<li id="ref-23"><span class="ref-num">[23]</span><span>MITRE Corporation, 'ATT&amp;CK for Industrial Control Systems (ICS) — External Remote Services (T0822) &amp; Valid Accounts (T0859),' v16, 2025. Available: https://attack.mitre.org/matrices/ics/</span></li>
+<li id="ref-24"><span class="ref-num">[24]</span><span>Eigenia / Planet9V, 'Eigenia Airlock (One_PAM v2.8) Open-Source Control Plane, Deterministic ITIL Policy Compiler, and Platform Capabilities Specification,' GitHub Repository (MPL-2.0), Dec. 2026. Available: https://github.com/Planet9V/One_PAM</span></li>
+      </ol>
+    </section>
+
+    <footer class="doc-footer">
+      <span>EIG-WP-2026-04 · Edition 2.8 · December 2026</span>
+      <span>Eigenia Critical Infrastructure Lab · Planet9V / One_PAM Open-Source Project · License: MPL-2.0 / CC-BY-4.0</span>
+    </footer>
+  </article>
+</body>
+</html>

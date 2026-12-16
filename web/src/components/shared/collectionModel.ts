@@ -17,6 +17,7 @@ export interface CollectionFacetOption {
 export interface CollectionFacet<T> {
   id: string;
   label: string;
+  display?: "pills" | "dropdown";
   options: CollectionFacetOption[];
   matches: (item: T, selectedValue: string) => boolean;
 }
@@ -92,7 +93,21 @@ export function filterCollectionItems<T>(
       }
     }
     if (!q) return true;
-    return options.getSearchText(item).toLowerCase().includes(q);
+    const haystack = options.getSearchText(item).toLowerCase();
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return tokens.every((tok) => {
+      const colonIdx = tok.indexOf(":");
+      if (colonIdx > 0 && colonIdx < tok.length - 1) {
+        const key = tok.slice(0, colonIdx);
+        const val = tok.slice(colonIdx + 1);
+        const matchedFacet = facets.find((f) => f.id.toLowerCase() === key);
+        if (matchedFacet) {
+          return matchedFacet.matches(item, val) || haystack.includes(val);
+        }
+        return haystack.includes(val);
+      }
+      return haystack.includes(tok);
+    });
   });
 }
 

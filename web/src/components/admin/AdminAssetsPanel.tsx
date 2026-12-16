@@ -640,7 +640,7 @@ export function AdminAssetsPanel() {
             defaultViewMode="kanban"
             items={assets}
             itemNoun="assets"
-            searchPlaceholder="Search equipment name, ID, address, zone, or protocol..."
+            searchPlaceholder="Search equipment or predicate (e.g. zone:ot-energy-ems protocol:https)..."
             getKey={(a) => a.id}
             getSearchText={(a) =>
               `${a.name} ${a.id} ${a.address} ${a.zone} ${a.platform} ${a.protocols.join(" ")}`
@@ -649,15 +649,33 @@ export function AdminAssetsPanel() {
               {
                 id: "zone",
                 label: "Zone",
+                display: "dropdown",
                 options: [
                   { id: "all", label: "All Zones", count: assets.length },
-                  ...distinctZones.slice(0, 8).map((z) => ({
+                  ...distinctZones.map((z) => ({
                     id: z,
                     label: z,
                     count: assets.filter((a) => a.zone === z).length,
                   })),
                 ],
-                matches: (a, val) => a.zone === val,
+                matches: (a, val) => a.zone.toLowerCase() === val.toLowerCase(),
+              },
+              {
+                id: "protocol",
+                label: "Protocol",
+                display: "dropdown",
+                options: [
+                  { id: "all", label: "All Protocols", count: assets.length },
+                  ...Array.from(new Set(assets.flatMap((a) => a.protocols).filter(Boolean)))
+                    .sort()
+                    .map((p) => ({
+                      id: p,
+                      label: p,
+                      count: assets.filter((a) => a.protocols.includes(p)).length,
+                    })),
+                ],
+                matches: (a, val) =>
+                  a.protocols.some((p) => p.toLowerCase().includes(val.toLowerCase())),
               },
               {
                 id: "safety",

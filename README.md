@@ -2,7 +2,32 @@
 
 **AI-Guarded OT & Critical Infrastructure Privileged Access Management, Visual ITIL Process Builder & Bundled Vendor Airlock — 100% Open Source (`MPL-2.0`)**
 
-[Capabilities Matrix](CAPABILITIES.md) · [User, Admin & Developer Wiki](wiki/Home.md) · [Operator & Approver Tutorials](wiki/05-Tutorials-Using-Airlock.md) · [System Admin Guide](wiki/06-Implementation-Guide-Airlock-with-Lab.md) · [Developer Team Guide](wiki/08-Developer-Team-Guide.md) · [Contributing](CONTRIBUTING.md) · [Home Lab Install](INSTALL_JIMS_HOME_LAB.md)
+[![License: MPL 2.0](https://img.shields.io/badge/License-MPL_2.0-E05A10.svg)](LICENSE)
+[![UX Benchmark](https://img.shields.io/badge/7--Platform_UX_Score-40%2F40-16A34A.svg)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.pdf)
+[![OT Protocols](https://img.shields.io/badge/Layer--7_OT-Modbus_%7C_DNP3_%7C_OPC--UA_%7C_IEC_61850-0EA5E9.svg)](CAPABILITIES.md)
+[![Live Labs](https://img.shields.io/badge/Turnkey_OT_Labs-5_Sectors_%2B_Malcolm_SOC-6366F1.svg)](wiki/06-Implementation-Guide-Airlock-with-Lab.md)
+
+[Academic UX Whitepaper (PDF)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.pdf) · [Whitepaper (HTML)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.html) · [Whitepaper (Word DOCX)](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.docx) · [Capabilities Matrix](CAPABILITIES.md) · [User, Admin & Developer Wiki](wiki/Home.md) · [Contributing](CONTRIBUTING.md)
+
+---
+
+### Why Eigenia Airlock? — Competitive Summary Verdict
+
+> **Summary Verdict:** Across all 6 major competitors, **legacy IT PAMs** (CyberArk, Delinea, BeyondTrust) bury facility operators in vault safes, CPM statuses, 3-level folder trees, and unlabelled toolbars; **DevOps PAMs** (Teleport) deliver clean design but speak pure Kubernetes/SRE jargon; **open-source PAMs** (JumpServer) emphasize password-rotation charts; and **OT incumbents** (Claroty) simplify the surface but stop at flat request lists without visual ITIL process design, Watch Live observability, multi-asset single-PIN bundling, or OT-Safe Soft-Freeze. **Eigenia Airlock uniquely combines Teleport-grade modern UI clarity, Claroty-grade OT plain-English simplicity, and first-of-its-kind visual Draw.io ITIL process orchestration + live Soft-Freeze supervision.**
+
+| Platform | Category | 8-Dimension Ops UX Score | Core Limitation Observed in Direct Visual Audit |
+| :--- | :--- | :---: | :--- |
+| **Eigenia Airlock (`v2.8`)** | **Operations Glass + Visual ITIL OT PAM (`MPL-2.0`)** | **40 / 40** | **Vault plumbing hidden; Draw.io ITIL Studio + Watch Live + Single-PIN Bundles + OT Soft-Freeze** |
+| Claroty xDome (SRA) | OT Remote Access (Closed SaaS) | `27 / 40` | Flat requests; cryptic asset IDs & raw IPs; no visual ITIL builder or OT Soft-Freeze |
+| Teleport | Cloud-Native / DevOps Access | `24 / 40` | Crisp UI, but pure SRE/Kubernetes jargon; no OT Layer-7 protocols or ITIL canvas |
+| JumpServer v4 | Open-Source IT PAM | `21 / 40` | IT password-rotation analytics focus; chart/label clipping; no visual ITIL or Soft-Freeze |
+| BeyondTrust PRA | Remote Support & Jump Console | `20 / 40` | Legacy desktop thick-client feel with dense unlabelled icon toolbars |
+| Delinea Secret Server | Enterprise Password Vault | `17 / 40` | 3-tier nested folders + 9 detail tabs + micro-icons; password-checkout mental model |
+| CyberArk PVWA | Legacy Enterprise Vault PAM | `15 / 40` | Dual classic/modern UI split + massive CPM reconciliation jargon drawer |
+
+*Full 23-page peer-reviewed methodology with 12 real UI screenshots & 24 citations:* **[PDF](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.pdf)** · **[HTML](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.html)** · **[Microsoft Word DOCX](docs/whitepaper-pam-ux-benchmark/PAM-UX-and-Operations-Clarity-Whitepaper.docx)**
+
+---
 
 Eigenia Airlock replaces standing vendor VPNs, shared engineering spreadsheets, and unmanaged jump boxes with **one auditable, on-demand privileged access control plane** purpose-built for Operational Technology (OT) and Critical Infrastructure — spanning electric utilities, water & wastewater plants, manufacturing lines, and transit corridors.
 
@@ -41,27 +66,31 @@ Paired with **`Eigenia OneWay`** (outbound-only hardware/software data diode) an
 
 ---
 
-## Platform Overview
+## Live Operations Glass Showcase (`v2.8`)
 
-### 1. Command Overview & Access-Path Mapping
-Visualizes live system health alongside interactive access-path topology across users, roles, credentials, and critical infrastructure assets to eliminate standing privileges and isolate intervention choke points.
+### 1. Operations Monitor — Instant Situational Awareness & Recent ITIL Runs
+See live open contractor windows, plain-English vendor activity, unlinked work-ticket alerts, verified audit chain status, and one-click Watch Live shortcuts — zero database or vault jargon.
 
-![Eigenia Airlock Command Overview](docs/screenshots/01-command-overview.png)
+![Eigenia Airlock Operations Monitor](docs/whitepaper-pam-ux-benchmark/images/airlock-01-home.png)
 
-### 2. Modular Single-Tenant Sector Packs & Live OT Labs
-Activate the exact operational pack and virtual lab profile your facility runs — Electric Cooperatives, Critical Manufacturing, Water Utilities, or Transit — persisted across restarts so unused adapters never deploy inside your perimeter.
+### 2. Fullscreen Draw.io-Style ITIL OT Access Process Builder (`Design` & `Watch Live`)
+Drag categorized blocks across all 8 ITIL lifecycle phases, assign multi-stage Approval Groups (`ot-lead`, `facility-manager`, `ot-security`), bundle multiple PLCs/HMIs, and watch real runs animate live through 6-gate prechecks, the Delivery Outbox, and Merkle Close-Out.
 
-![Modular Single-Tenant Sector Packs](docs/screenshots/02-sector-packs.png)
+![Draw.io ITIL Process Studio — Design Mode](docs/whitepaper-pam-ux-benchmark/images/airlock-02-itil-design.png)
 
-### 3. Native Protocol Brokers, Layer-7 OT Gateways & 2-Node HA
-Broker SSH/SFTP, clientless browser RDP/VNC, legacy Serial/Telnet consoles, Modbus/DNP3/OPC-UA/IEC 61850 substations, sandboxed HTTPS web portals, and read-only masked Historian queries while maintaining Active-Passive HA failover.
+![Draw.io ITIL Process Studio — Watch Live & Merkle Seal](docs/whitepaper-pam-ux-benchmark/images/airlock-03-itil-watch-live.png)
 
-![Native OT Gateways & 2-Node HA](docs/screenshots/03-ot-gateways-ha.png)
+### 3. Live Session Supervision & OT-Safe Soft-Freeze
+Monitor active contractor sessions with prominent tabular countdowns, plain-English live activity, and primary **`Pause Safely`** (OT Soft-Freeze) controls that hold equipment outputs steady instead of blindly killing live PLC/HMI links.
 
-### 4. Active AI Sentinel, Digital Twin Provenance & Regulatory Proof
-Inspect live commands before execution, stream to SIEM / Malcolm SOC / Eigenia Cyber Digital Twin (CDT) via signed Merkle audit batches, and export signed compliance evidence across NERC CIP, IEC 62443, AWIA/EPA, NIS2, ISO 27001, and SOC 2.
+![Live Session Monitor & OT-Safe Soft-Freeze](docs/whitepaper-pam-ux-benchmark/images/airlock-05-approvals-live.png)
 
-![Sentinel, AI Agent Governance & Compliance](docs/screenshots/04-sentinel-compliance.png)
+### 4. Shared 5-View Collection Explorer & Embedded `/compare` UX Benchmark
+Switch operational queues across **Kanban**, **Cards**, **List**, **Small Icons**, and **Large Icons** with `Zone ▾` / `Protocol ▾` dropdown filter chips and predicate search — and inspect our 7-platform comparison live at `/compare`.
+
+![Work Orders 5-View Kanban Collection Explorer](docs/whitepaper-pam-ux-benchmark/images/airlock-04-kanban-explorer.png)
+
+![Embedded 7-Platform UX & Operator Clarity Benchmark](docs/whitepaper-pam-ux-benchmark/images/airlock-06-compare-ux.png)
 
 ---
 

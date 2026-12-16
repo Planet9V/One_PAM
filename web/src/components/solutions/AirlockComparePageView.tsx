@@ -16,6 +16,7 @@ import { ProtocolMatrix } from "@/components/airlock/ProtocolMatrix";
 import { ResilienceRadar } from "@/components/airlock/ResilienceRadar";
 import { ScenarioChooser } from "@/components/airlock/ScenarioChooser";
 import { TcoRace } from "@/components/airlock/TcoRace";
+import { UxClarityMatrix } from "@/components/airlock/UxClarityMatrix";
 import { EYEBROW, H2, HERO_SERIF, HERO_TYPE, LEAD } from "@/components/airlock/sectionType";
 import { useLanguage } from "@/context/LanguageContext";
 import { fill, usd, type Lang } from "@/lib/airlock/format";
@@ -57,6 +58,7 @@ export function AirlockComparePageView() {
                 label={t("al_l_tabs_aria")}
                 testId="compare-page-tabs"
                 tabs={[
+                  { key: "ux", label: "UX & Operator Clarity", panel: <UxClarityMatrix /> },
                   { key: "proto", label: t("al_pp_tab_proto"), panel: <ProtocolMatrix /> },
                   { key: "radar", label: t("al_pp_tab_radar"), panel: <ResilienceRadar /> },
                   { key: "fit", label: t("al_pp_tab_fit"), panel: <ScenarioChooser open="D" /> },

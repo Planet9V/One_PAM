@@ -171,6 +171,10 @@ export function LabConnectionMatrix() {
   const facets = useMemo<CollectionFacet<LabEquipmentEntry>[]>(() => {
     const onlineCount = entries.filter((e) => e.status === "online").length;
     const offlineCount = entries.filter((e) => e.status === "offline").length;
+    const distinctZones = Array.from(new Set(entries.map((e) => e.asset.zone).filter(Boolean))).sort();
+    const distinctProtocols = Array.from(
+      new Set(entries.map((e) => e.protoLabel).filter(Boolean))
+    ).sort();
     return [
       {
         id: "status",
@@ -181,6 +185,36 @@ export function LabConnectionMatrix() {
           { id: "offline", label: "Offline", count: offlineCount },
         ],
         matches: (item, val) => item.status === val,
+      },
+      {
+        id: "zone",
+        label: "Zone",
+        display: "dropdown",
+        options: [
+          { id: "all", label: "All Zones", count: entries.length },
+          ...distinctZones.map((z) => ({
+            id: z,
+            label: z,
+            count: entries.filter((e) => e.asset.zone === z).length,
+          })),
+        ],
+        matches: (item, val) => item.asset.zone.toLowerCase() === val.toLowerCase(),
+      },
+      {
+        id: "protocol",
+        label: "Protocol",
+        display: "dropdown",
+        options: [
+          { id: "all", label: "All Protocols", count: entries.length },
+          ...distinctProtocols.map((p) => ({
+            id: p,
+            label: p,
+            count: entries.filter((e) => e.protoLabel === p).length,
+          })),
+        ],
+        matches: (item, val) =>
+          item.protoLabel.toLowerCase().includes(val.toLowerCase()) ||
+          item.asset.protocols.some((pr) => pr.toLowerCase().includes(val.toLowerCase())),
       },
       {
         id: "lab",

@@ -10,9 +10,11 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileCheck2,
   KeyRound,
   Network,
+  Play,
   Server,
   ShieldCheck,
   SlidersHorizontal,
@@ -437,6 +439,115 @@ export function RoleHomeDashboard() {
               : "water_clearwell"
         }
       />
+
+      {/* 2b. Recent ITIL Process Runs & One-Click Watch Live Strip */}
+      <Card data-testid="recent-itil-runs-strip">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <SlidersHorizontal className="size-4 text-dutchOrange" />
+                Recent ITIL Process Runs &amp; Quick Launch
+                <Badge variant="info">{requests.length} tracked</Badge>
+              </CardTitle>
+              <CardDescription>
+                Jump directly into Watch Live on any vendor access run or launch a prebuilt ITIL flow in one click.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                <Link href="/workflows?template=wf-itil-plc-2stage&mode=watch">
+                  <Play className="mr-1 size-3 text-dutchOrange" />
+                  PLC 2-Stage ITIL
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                <Link href="/workflows?template=wf-itil-breakglass&mode=watch">
+                  <Play className="mr-1 size-3 text-amber-500" />
+                  Break-Glass OT
+                </Link>
+              </Button>
+              <Button asChild size="sm" className="h-8 text-xs font-semibold">
+                <Link href="/workflows?mode=watch">
+                  <Eye className="mr-1 size-3.5" />
+                  Watch Live Studio →
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {requests.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-hairline bg-subtle/50 px-4 py-3 text-xs text-secondary">
+              <span>No ITIL process runs recorded yet — launch a starter flow to watch every stage execute live.</span>
+              <Button asChild size="sm" variant="outline" className="h-7 text-xs">
+                <Link href="/workflows?mode=watch">Launch First Run →</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+              {requests.slice(0, 4).map((req) => {
+                const statusVariant =
+                  req.status === "approved"
+                    ? "success"
+                    : req.status === "pending"
+                      ? "warning"
+                      : req.status === "denied"
+                        ? "danger"
+                        : "default";
+                const targetName = assetNameMap.get(req.asset_id) || req.asset_id;
+                const watchHref = `/workflows?mode=watch&run=${encodeURIComponent(req.id)}${
+                  req.workflow_id ? `&workflow=${encodeURIComponent(req.workflow_id)}` : ""
+                }`;
+                return (
+                  <div
+                    key={req.id}
+                    className="flex flex-col justify-between gap-2 rounded-xl border border-hairline bg-subtle/60 p-3 text-xs transition-colors hover:border-dutchOrange/40"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-semibold text-primary" title={targetName}>
+                          {targetName}
+                        </span>
+                        <Badge variant={statusVariant} className="shrink-0 text-[10px] uppercase">
+                          {req.status}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-secondary">
+                        <span>{req.requester}</span>
+                        <span>·</span>
+                        <span>{friendlySiteName(req.zone)}</span>
+                        {req.ticket_ref && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono text-[10px] text-dutchOrange">{req.ticket_ref}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-hairline/60 pt-2">
+                      <span className="font-mono text-[10px] text-muted">
+                        {req.closeout_report
+                          ? "Sealed · Merkle"
+                          : req.issued_share_id
+                            ? `Pass ready · ${req.ttl_minutes ?? 45}m`
+                            : `${req.approvers.length}/${req.approvals_required} approvals`}
+                      </span>
+                      <Link
+                        href={watchHref}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-dutchOrange hover:underline"
+                      >
+                        <Eye className="size-3" />
+                        Watch Live →
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* 3. Pending 4-Eyes Approvals Matched to Work Tickets */}
       <Card>
