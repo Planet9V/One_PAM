@@ -42,15 +42,19 @@ export function AirlockComparePageView() {
         <CommercialTopNav activePath="/compare" />
 
         {/* Header Band */}
-        <section className="border-b border-hairline bg-canvas pb-16 pt-12">
-          <div className="mx-auto max-w-7xl px-6">
-            <p className={EYEBROW}>APPLIED COMPLEXITY SCIENCE · PLATFORM BENCHMARK</p>
-            <h1 className={`mt-3 max-w-4xl ${HERO_TYPE.title}`} style={HERO_SERIF}>
-              {t("al_pp_cmp_h")}
-            </h1>
-            <p className={`mt-4 ${LEAD}`}>
-              <WithCites text={t("al_pp_cmp_lead")} />
-            </p>
+        <section className="relative overflow-hidden border-b border-hairline bg-canvas pb-16 pt-12">
+          <div className="al-ambient-vignette absolute inset-0" aria-hidden="true" />
+          <div className="al-cinema-grain absolute inset-0" aria-hidden="true" />
+          <div className="relative z-10 mx-auto max-w-7xl px-6">
+            <div className="al-hero-stagger">
+              <p className={EYEBROW}>APPLIED COMPLEXITY SCIENCE · PLATFORM BENCHMARK</p>
+              <h1 className={`mt-3 max-w-4xl ${HERO_TYPE.title}`} style={HERO_SERIF}>
+                {t("al_pp_cmp_h")}
+              </h1>
+              <p className={`mt-4 ${LEAD}`}>
+                <WithCites text={t("al_pp_cmp_lead")} />
+              </p>
+            </div>
 
             {/* Primary 4-Tab Benchmark Suite */}
             <div className="mt-10">

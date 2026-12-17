@@ -11,7 +11,7 @@ export const HERO_SERIF = {
 export const HERO_TYPE = {
   eyebrow: "font-mono text-xs uppercase tracking-[0.2em] text-dutchOrange",
   title:
-    "font-serif text-balance text-[clamp(32px,3.8vw,46px)] font-normal not-italic leading-[1.08] tracking-[-0.01em] text-primary",
+    "font-serif text-balance text-[clamp(32px,3.8vw,48px)] font-normal not-italic leading-[1.06] tracking-[-0.024em] text-primary",
   subtitle:
     "max-w-[760px] font-sans text-pretty font-light text-[clamp(17px,1.9vw,21px)] leading-[1.55] text-secondary",
 } as const;

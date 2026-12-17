@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { AirlockConsole } from "@/components/airlock/AirlockConsole";
 import { HERO_SERIF, HERO_TYPE } from "@/components/airlock/sectionType";
+import { ScrollProgressHairline } from "@/components/shared/ScrollProgressHairline";
 import { AmbientHeroMedia } from "@/components/solutions/AmbientHeroMedia";
 import type { CommercialStoryProfile } from "@/components/solutions/commercialStoryConfig";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ export function CommercialCinemaHero({
 }: CommercialCinemaHeroProps) {
   return (
     <section className="relative flex min-h-[740px] flex-col justify-between overflow-hidden border-b border-hairline bg-canvas text-primary">
+      <ScrollProgressHairline placement="fixed" />
       <AmbientHeroMedia
         imageSrc={profile.heroImageSrc}
         imageAlt={profile.heroImageAlt}
@@ -40,7 +42,7 @@ export function CommercialCinemaHero({
 
       {/* Minimal Floating Pill Navigation */}
       <header className="relative z-20 mx-auto mt-5 w-full max-w-7xl px-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-canvas/85 px-5 py-3 backdrop-blur-xl shadow-plate md:rounded-full">
+        <div className="al-anamorphic-streak flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-canvas/85 px-5 py-3 backdrop-blur-xl shadow-[0_18px_48px_-16px_rgba(0,0,0,0.65),inset_0_1px_0_var(--bezel-highlight)] md:rounded-full">
           <div className="flex items-center gap-3">
             {backHref ? (
               <Link
@@ -51,7 +53,7 @@ export function CommercialCinemaHero({
               </Link>
             ) : null}
             <div className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full bg-dutchOrange shadow-[0_0_12px_rgba(240,100,24,0.85)]" />
+              <span className="al-beacon-orange size-2.5 rounded-full bg-dutchOrange" />
               <span className="font-sans text-sm font-semibold tracking-tight text-primary">
                 {profile.brandTitle}
               </span>
@@ -95,7 +97,7 @@ export function CommercialCinemaHero({
 
       {/* Editorial Narrative + Pure 4-Scene AirlockConsole Stage */}
       <div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-4 pb-16 pt-14 sm:px-6 lg:grid-cols-12">
-        <div className="min-w-0 space-y-6 lg:col-span-6">
+        <div className="al-hero-stagger min-w-0 space-y-6 lg:col-span-6">
           <p className={HERO_TYPE.eyebrow}>{profile.eyebrow}</p>
           <h1 className={HERO_TYPE.title} style={HERO_SERIF}>
             {profile.headlineLead}{" "}
@@ -108,13 +110,13 @@ export function CommercialCinemaHero({
               type="button"
               size="lg"
               onClick={onPrimaryCta}
-              className="rounded-full bg-dutchOrange px-6 text-sm font-semibold text-white transition-all duration-300 ease-spring hover:bg-dutchOrange-600 cursor-pointer"
+              className="al-cta-sheen rounded-full bg-dutchOrange px-6 text-sm font-semibold text-white transition-all duration-300 ease-spring hover:bg-dutchOrange-600 cursor-pointer"
             >
               {profile.primaryCtaLabel}
             </Button>
             <Link
               href="/airlock/whitepaper"
-              className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 bg-white/[0.05] px-5 text-sm font-semibold text-primary backdrop-blur-md transition-all duration-300 ease-out-soft hover:border-dutchOrange hover:bg-white/[0.09] cursor-pointer"
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 bg-white/[0.05] px-5 text-sm font-semibold text-primary backdrop-blur-md transition-all duration-300 ease-out-soft hover:border-dutchOrange hover:bg-white/[0.09] active:scale-[0.985] cursor-pointer"
             >
               <BookOpen className="size-4 text-dutchOrange" />
               Read the whitepaper
@@ -124,7 +126,7 @@ export function CommercialCinemaHero({
           <p className="font-mono text-[11.5px] text-muted">{profile.quietTrustNote}</p>
         </div>
 
-        <div className="min-w-0 lg:col-span-6">
+        <div className="al-stage-reveal min-w-0 lg:col-span-6">
           <AirlockConsole />
         </div>
       </div>

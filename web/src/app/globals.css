@@ -21,6 +21,11 @@
   --shadow-plate: 0 1px 2px rgba(20, 23, 31, 0.05), 0 8px 20px -8px rgba(20, 23, 31, 0.08);
   --bezel-highlight: rgba(255, 255, 255, 0.95);
   --bezel-shell: #E9E4DA;
+  --al-anamorphic-peak: rgba(224, 90, 16, 0.42);
+  --al-anamorphic-tail: rgba(224, 90, 16, 0.06);
+  --al-grain-opacity: 0.012;
+  --al-vignette-warm: rgba(224, 90, 16, 0.035);
+  --al-vignette-cool: rgba(42, 120, 214, 0.03);
 
   --color-accent: #E05A10;
   --action-bg: #C64405;
@@ -86,8 +91,13 @@ html.dark {
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px -8px rgba(0, 0, 0, 0.45);
   --shadow-plate: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
-  --bezel-highlight: rgba(255, 255, 255, 0.05);
+  --bezel-highlight: rgba(255, 255, 255, 0.075);
   --bezel-shell: #1D222C;
+  --al-anamorphic-peak: rgba(240, 100, 24, 0.62);
+  --al-anamorphic-tail: rgba(224, 90, 16, 0.08);
+  --al-grain-opacity: 0.022;
+  --al-vignette-warm: rgba(224, 90, 16, 0.065);
+  --al-vignette-cool: rgba(57, 135, 229, 0.05);
 
   --color-accent: #E05A10;
   --action-bg: #C64405;
@@ -239,6 +249,161 @@ html.dark .how-spot {
   }
 }
 
+/* ============================================================================
+ * Global Optical Craft, Anamorphic Glass & Precision Motion Primitives (v2.8)
+ * ============================================================================ */
+
+/* Pillar 2: Machined top-edge specular highlight applied globally to surface cards */
+.al-surface-bezel {
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--bezel-highlight);
+  transition: border-color 180ms var(--ease-out), box-shadow 240ms var(--ease-out);
+}
+
+/* Pillar 2: Razor-thin 1px anamorphic Dutch-Orange optical streak on focal landmarks */
+.al-anamorphic-streak {
+  position: relative;
+}
+.al-anamorphic-streak::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 6%;
+  right: 6%;
+  height: 1px;
+  pointer-events: none;
+  z-index: 5;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--al-anamorphic-tail) 22%,
+    var(--al-anamorphic-peak) 50%,
+    var(--al-anamorphic-tail) 78%,
+    transparent 100%
+  );
+}
+
+/* Pillar 4: Tactile specular sheen sweep for primary Dutch-Orange CTAs */
+.al-cta-sheen {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.al-cta-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 72%
+  );
+  transform: translateX(-125%);
+  transition: transform 620ms var(--ease-spring);
+}
+.al-cta-sheen:hover::after {
+  transform: translateX(125%);
+}
+
+/* Pillar 3: Subtle anamorphic 3D perspective reveal for centerpiece stages */
+.al-stage-reveal {
+  animation: al-stage-reveal 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+@keyframes al-stage-reveal {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(2.4deg) translateY(14px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+/* Pillar 3: Choreographed 55ms hero text/CTA entrance */
+.al-hero-stagger > * {
+  animation: al-hero-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.al-hero-stagger > *:nth-child(1) { animation-delay: 20ms; }
+.al-hero-stagger > *:nth-child(2) { animation-delay: 75ms; }
+.al-hero-stagger > *:nth-child(3) { animation-delay: 130ms; }
+.al-hero-stagger > *:nth-child(4) { animation-delay: 185ms; }
+.al-hero-stagger > *:nth-child(5) { animation-delay: 230ms; }
+@keyframes al-hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Pillar 4: Smooth crossfade + subtle scale for interactive step/competitor media swaps */
+.al-media-swap {
+  animation: al-media-swap 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes al-media-swap {
+  from {
+    opacity: 0.35;
+    transform: scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Pillar 4: Living telemetry breathing beacons (calm 2.4s optical halo) */
+.al-beacon-live {
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  animation: al-beacon-emerald 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes al-beacon-emerald {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.al-beacon-amber {
+  box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.58);
+  animation: al-beacon-amber 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes al-beacon-amber {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.58); }
+  70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+
+.al-beacon-orange {
+  box-shadow: 0 0 0 0 rgba(240, 100, 24, 0.65);
+  animation: al-beacon-orange 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+@keyframes al-beacon-orange {
+  0% { box-shadow: 0 0 0 0 rgba(240, 100, 24, 0.65); }
+  70% { box-shadow: 0 0 0 6px rgba(240, 100, 24, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 100, 24, 0); }
+}
+
+/* Pillar 5: Zero-network inline SVG fractal-noise micro-grain eliminating dark gradient banding */
+.al-cinema-grain {
+  pointer-events: none;
+  opacity: var(--al-grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+/* Pillar 5: Balanced warm Dutch-Orange + cool substation-steel ambient optical vignette */
+.al-ambient-vignette {
+  pointer-events: none;
+  background:
+    radial-gradient(640px 420px at 88% 8%, var(--al-vignette-warm), transparent 72%),
+    radial-gradient(620px 440px at 10% 92%, var(--al-vignette-cool), transparent 74%);
+}
+
 /* Airlock ArchitectureMap & PamDiagram React Flow wrapper: transparent ground, page scrolls smoothly over it */
 .alf .react-flow {
   --xy-background-color: transparent;
@@ -259,8 +424,18 @@ html.dark .how-spot {
   .sz-bar,
   .tr-flow,
   .tr-pulse,
-  .tr-in {
+  .tr-in,
+  .al-stage-reveal,
+  .al-hero-stagger > *,
+  .al-media-swap,
+  .al-beacon-live,
+  .al-beacon-amber,
+  .al-beacon-orange {
     animation: none !important;
+  }
+  .al-cta-sheen::after {
+    transition: none !important;
+    display: none;
   }
 }
 
@@ -270,8 +445,19 @@ html.dark .how-spot {
   .sz-bar,
   .tr-flow,
   .tr-pulse,
-  .tr-in {
+  .tr-in,
+  .al-stage-reveal,
+  .al-hero-stagger > *,
+  .al-media-swap,
+  .al-beacon-live,
+  .al-beacon-amber,
+  .al-beacon-orange {
     animation: none !important;
+  }
+  .al-cinema-grain,
+  .al-ambient-vignette,
+  .al-anamorphic-streak::before {
+    display: none !important;
   }
   html:has(#al-wp-article) {
     background: #ffffff !important;
@@ -287,10 +473,20 @@ html.dark .how-spot {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
     letter-spacing: -0.025em;
+    text-rendering: optimizeLegibility;
+  }
+  code, pre, kbd, samp, .font-mono {
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+  time, .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
   em, i, cite, blockquote, q {
     font-style: normal !important;

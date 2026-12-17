@@ -929,7 +929,7 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
       {/* Right Workspace Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Clean Single-Row Top Utility Bar */}
-        <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur-sm">
+        <header className="sticky top-0 z-30 border-b border-hairline bg-surface/92 backdrop-blur-md shadow-[inset_0_-1px_0_var(--bezel-highlight)]">
           <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex min-w-0 shrink-0 items-center gap-2.5">
               <Button
@@ -1097,7 +1097,8 @@ function AirlockDashboardShell({ activeSection }: { activeSection: AirlockSectio
         </header>
 
         {/* Main Workspace Content */}
-        <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
+        <main className="relative mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
+          <div className="al-ambient-vignette fixed inset-0 -z-10" aria-hidden="true" />
           {sectionTabs.length > 1 && (
             <SectionTabs tabs={sectionTabs} activeSection={activeSection} />
           )}

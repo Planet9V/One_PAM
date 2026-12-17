@@ -1,12 +1,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Clean solid operational surface card. */
+/** Clean machined operational surface card with subtle top-edge specular bezel. */
 export function Card({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-hairline bg-surface text-primary shadow-card",
+        "al-surface-bezel rounded-xl border border-hairline bg-surface text-primary",
         className
       )}
       {...props}

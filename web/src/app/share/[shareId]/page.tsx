@@ -184,9 +184,10 @@ export default function GuestSharePage() {
     const hmiUrl = `${rawHmiUrl}${rawHmiUrl.includes("?") ? "&" : "?"}vendor_scope=1`;
 
     return (
-      <div className="flex min-h-screen flex-col bg-canvas text-primary">
+      <div className="relative flex min-h-screen flex-col bg-canvas text-primary">
+        <div className="al-ambient-vignette fixed inset-0 -z-10" aria-hidden="true" />
         {/* Clean Solid Vendor Airlock Header Strip */}
-        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface px-4 py-3 shadow-sm md:px-6">
+        <header className="al-anamorphic-streak sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface/95 px-4 py-3 backdrop-blur-md shadow-sm md:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-dutchOrange text-white">
               <Lock className="size-4" />

@@ -61,6 +61,8 @@ export function AmbientHeroMedia({
       ) : null}
       <div className="absolute inset-0 bg-gradient-to-r from-[#07080A] via-[#07080A]/75 to-[#07080A]/30" />
       <div className="absolute inset-0 bg-gradient-to-b from-[#07080A]/60 via-transparent to-[#07080A]" />
+      <div className="al-ambient-vignette absolute inset-0" />
+      <div className="al-cinema-grain absolute inset-0" />
     </div>
   );
 }

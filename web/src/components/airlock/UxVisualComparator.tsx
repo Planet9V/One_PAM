@@ -203,12 +203,13 @@ export function UxVisualComparator() {
       </div>
 
       {/* Interactive Split-Screen Viewport */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-hairline bg-black select-none">
+      <div className="al-anamorphic-streak al-stage-reveal relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-hairline bg-black shadow-plate select-none">
         {/* Right / Base Layer: Eigenia Airlock */}
         <img
+          key={`airlock-${airlock.id}`}
           src={airlock.image}
           alt={`Eigenia Airlock — ${airlock.label}`}
-          className="absolute inset-0 h-full w-full object-cover object-top"
+          className="al-media-swap absolute inset-0 h-full w-full object-cover object-top"
           draggable={false}
         />
 
@@ -218,9 +219,10 @@ export function UxVisualComparator() {
           style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
         >
           <img
+            key={`comp-${comp.id}`}
             src={comp.image}
             alt={`${comp.name} official interface`}
-            className="h-full w-full object-cover object-top"
+            className="al-media-swap h-full w-full object-cover object-top"
             draggable={false}
           />
         </div>

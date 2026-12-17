@@ -366,9 +366,11 @@ export function AirlockLoginPage({ onAuthenticated }: { onAuthenticated?: () => 
   const isDemoThreshold = Boolean(meta?.demo_sandbox) && authMode === "local" && !showManualLogin;
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-canvas text-primary">
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-canvas text-primary">
+      <div className="al-ambient-vignette fixed inset-0 pointer-events-none" aria-hidden="true" />
+      <div className="al-cinema-grain fixed inset-0 pointer-events-none" aria-hidden="true" />
       {/* Clean Minimal Top Bar */}
-      <header className="w-full border-b border-hairline bg-surface">
+      <header className="relative z-10 w-full border-b border-hairline bg-surface/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 items-center justify-center rounded-lg bg-dutchOrange text-white shadow-sm">

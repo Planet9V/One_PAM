@@ -244,7 +244,7 @@ export function RoleHomeDashboard() {
   return (
     <div className="space-y-5">
       {/* Calm Action Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-5 py-3.5 shadow-card">
+      <div className="al-surface-bezel flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface px-5 py-3.5">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-primary">
@@ -300,7 +300,7 @@ export function RoleHomeDashboard() {
       {/* 0. Plant Security Pulse Strip — Unified Top-of-Glass Alert & Readiness Bar */}
       <div
         data-testid="plant-security-pulse"
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
+        className={`al-anamorphic-streak al-surface-bezel flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
           securityPulse.status === "alert"
             ? "border-red-500/40 bg-red-500/8 text-primary"
             : securityPulse.status === "attention"
@@ -312,10 +312,10 @@ export function RoleHomeDashboard() {
           <span
             className={`inline-block size-2 shrink-0 rounded-full ${
               securityPulse.status === "alert"
-                ? "animate-pulse bg-red-500"
+                ? "al-beacon-amber bg-red-500"
                 : securityPulse.status === "attention"
-                  ? "animate-pulse bg-amber-500"
-                  : "bg-emerald-500"
+                  ? "al-beacon-amber bg-amber-500"
+                  : "al-beacon-live bg-emerald-500"
             }`}
           />
           <span>{securityPulse.headline}</span>

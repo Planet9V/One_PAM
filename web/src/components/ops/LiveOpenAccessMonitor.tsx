@@ -373,11 +373,13 @@ export function LiveOpenAccessMonitor({
                                 <span
                                   className={`inline-block size-2 rounded-full ${
                                     step.status === "done"
-                                      ? "bg-emerald-500"
+                                      ? idx === governance.steps.length - 1
+                                        ? "al-beacon-live bg-emerald-500"
+                                        : "bg-emerald-500"
                                       : step.status === "warn"
-                                        ? "bg-amber-500"
+                                        ? "al-beacon-amber bg-amber-500"
                                         : step.status === "active"
-                                          ? "animate-pulse bg-sky-500"
+                                          ? "al-beacon-live bg-sky-500"
                                           : "bg-hairline"
                                   }`}
                                 />

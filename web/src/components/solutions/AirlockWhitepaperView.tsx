@@ -161,17 +161,21 @@ function Banner() {
     ["al_w_m_evidence", PAPER.evidence],
   ];
   return (
-    <section className="border-b border-hairline bg-canvas pb-14 pt-12">
-      <div className="mx-auto max-w-7xl px-6">
-        <p className={HERO_TYPE.eyebrow}>{t("al_w_eyebrow")}</p>
-        <h1 className={`mt-3 max-w-5xl ${HERO_TYPE.title}`} style={HERO_SERIF}>
-          {pre}: <span className="not-italic text-dutchOrange">{post}</span>
-        </h1>
-        <p className={`mt-4 ${HERO_TYPE.subtitle}`}>
-          {t("al_w_ed1")}{" "}
-          {fill(t("al_w_ed2"), { tag: AIRLOCK_CODE.v22.tag, commit: AIRLOCK_CODE.v22.commit })}{" "}
-          {t("al_w_ed3")}
-        </p>
+    <section className="relative overflow-hidden border-b border-hairline bg-canvas pb-14 pt-12">
+      <div className="al-ambient-vignette absolute inset-0" aria-hidden="true" />
+      <div className="al-cinema-grain absolute inset-0" aria-hidden="true" />
+      <div className="relative z-10 mx-auto max-w-7xl px-6">
+        <div className="al-hero-stagger">
+          <p className={HERO_TYPE.eyebrow}>{t("al_w_eyebrow")}</p>
+          <h1 className={`mt-3 max-w-5xl ${HERO_TYPE.title}`} style={HERO_SERIF}>
+            {pre}: <span className="not-italic text-dutchOrange">{post}</span>
+          </h1>
+          <p className={`mt-4 ${HERO_TYPE.subtitle}`}>
+            {t("al_w_ed1")}{" "}
+            {fill(t("al_w_ed2"), { tag: AIRLOCK_CODE.v22.tag, commit: AIRLOCK_CODE.v22.commit })}{" "}
+            {t("al_w_ed3")}
+          </p>
+        </div>
 
         <dl className="mt-8 grid gap-x-8 gap-y-4 border-t border-hairline pt-6 sm:grid-cols-2 lg:grid-cols-4">
           {meta.map(([k, v]) => (

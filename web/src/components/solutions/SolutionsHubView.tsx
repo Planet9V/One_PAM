@@ -80,9 +80,11 @@ export function SolutionsHubView() {
         <section
           id="operations-glass-tour"
           data-testid="solutions-60s-walkthrough"
-          className="border-b border-hairline bg-subtle py-16 text-primary"
+          className="relative overflow-hidden border-b border-hairline bg-subtle py-16 text-primary"
         >
-          <div className="mx-auto max-w-7xl space-y-8 px-6">
+          <div className="al-ambient-vignette absolute inset-0" aria-hidden="true" />
+          <div className="al-cinema-grain absolute inset-0" aria-hidden="true" />
+          <div className="relative z-10 mx-auto max-w-7xl space-y-8 px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="max-w-2xl space-y-2">
                 <p className={EYEBROW}>60-SECOND WALKTHROUGH · v2.8 OPERATIONS GLASS (40/40 UX SCORE)</p>
@@ -187,8 +189,9 @@ export function SolutionsHubView() {
                 })}
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-hairline bg-surface p-2.5 shadow-card lg:col-span-7">
+              <div className="al-anamorphic-streak al-stage-reveal al-surface-bezel overflow-hidden rounded-2xl border border-hairline bg-surface p-2.5 lg:col-span-7">
                 <img
+                  key={heroStep}
                   src={
                     heroStep === 0
                       ? "/compare-ux/airlock-itil.png"
@@ -197,7 +200,7 @@ export function SolutionsHubView() {
                         : "/compare-ux/airlock-softfreeze.png"
                   }
                   alt="Eigenia Airlock v2.8 Operations Glass preview"
-                  className="aspect-[16/10] w-full rounded-xl border border-hairline object-cover object-top"
+                  className="al-media-swap aspect-[16/10] w-full rounded-xl border border-hairline object-cover object-top"
                 />
               </div>
             </div>
