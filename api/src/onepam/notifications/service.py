@@ -51,6 +51,11 @@ class NotificationService:
         smtp_password: str = "",
         smtp_use_tls: bool = True,
         email_api_key: str = "",
+        ntfy_enabled: bool = False,
+        ntfy_url: str = "http://ntfy:80",
+        ntfy_topic: str = "airlock-ops",
+        ntfy_token: str = "",
+        ntfy_priority: str = "high",
         verify_ssl: bool = True,
         extra_ca_pems: list[str] | None = None,
     ) -> None:
@@ -62,12 +67,17 @@ class NotificationService:
         self.smtp_password = smtp_password
         self.smtp_use_tls = bool(smtp_use_tls)
         self.email_api_key = email_api_key.strip()
+        self.ntfy_enabled = bool(ntfy_enabled)
+        self.ntfy_url = (ntfy_url or "http://ntfy:80").strip().rstrip("/")
+        self.ntfy_topic = (ntfy_topic or "airlock-ops").strip().strip("/")
+        self.ntfy_token = (ntfy_token or "").strip()
+        self.ntfy_priority = (ntfy_priority or "high").strip().lower()
         self.verify_ssl = bool(verify_ssl)
         self.extra_ca_pems = list(extra_ca_pems or [])
         self._deliveries: list[DeliveryResult] = []
 
     def configure_from_settings(self, cfg: Any, *, extra_ca_pems: list[str] | None = None) -> None:
-        """Hot-reload mail transport parameters from live ``AirlockSettings``."""
+        """Hot-reload mail and self-hosted ntfy push parameters from live ``AirlockSettings``."""
         self.provider = (getattr(cfg, "email_provider", "disabled") or "disabled").strip().lower()
         raw_from = getattr(cfg, "email_from", "airlock@eigenia.nl") or "airlock@eigenia.nl"
         self.email_from = raw_from.strip()
@@ -77,6 +87,11 @@ class NotificationService:
         self.smtp_password = str(getattr(cfg, "smtp_password", "") or "")
         self.smtp_use_tls = bool(getattr(cfg, "smtp_use_tls", True))
         self.email_api_key = (getattr(cfg, "email_api_key", "") or "").strip()
+        self.ntfy_enabled = bool(getattr(cfg, "ntfy_enabled", False))
+        self.ntfy_url = (getattr(cfg, "ntfy_url", "http://ntfy:80") or "http://ntfy:80").strip().rstrip("/")
+        self.ntfy_topic = (getattr(cfg, "ntfy_topic", "airlock-ops") or "airlock-ops").strip().strip("/")
+        self.ntfy_token = (getattr(cfg, "ntfy_token", "") or "").strip()
+        self.ntfy_priority = (getattr(cfg, "ntfy_priority", "high") or "high").strip().lower()
         self.verify_ssl = bool(getattr(cfg, "verify_ssl", True))
         if extra_ca_pems is not None:
             self.extra_ca_pems = list(extra_ca_pems)
@@ -297,6 +312,123 @@ class NotificationService:
             )
         )
 
+    async def send_ntfy_push(
+        self,
+        *,
+        title: str,
+        message: str,
+        priority: str | None = None,
+        tags: list[str] | None = None,
+        click_url: str = "",
+        actions: list[str] | None = None,
+        topic: str | None = None,
+        force: bool = False,
+    ) -> DeliveryResult:
+        """Publish a mobile push notification to the self-hosted ``ntfy`` Docker server."""
+        target_topic = (topic or self.ntfy_topic or "airlock-ops").strip().strip("/")
+        preview = message[:280]
+        if not self.ntfy_enabled and not force:
+            return self._record(
+                DeliveryResult(
+                    channel="ntfy",
+                    provider="ntfy",
+                    recipient=target_topic,
+                    subject=title,
+                    status="not_configured",
+                    detail="Self-hosted ntfy push is disabled in Settings -> Email & Mobile Push.",
+                    preview_text=preview,
+                )
+            )
+        if not self.ntfy_url:
+            return self._record(
+                DeliveryResult(
+                    channel="ntfy",
+                    provider="ntfy",
+                    recipient=target_topic,
+                    subject=title,
+                    status="not_configured",
+                    detail="Self-hosted ntfy server URL is not configured.",
+                    preview_text=preview,
+                )
+            )
+
+        resolved_prio = (priority or self.ntfy_priority or "high").strip().lower()
+        if resolved_prio not in {"min", "low", "default", "high", "urgent", "1", "2", "3", "4", "5"}:
+            resolved_prio = "high"
+        headers: dict[str, str] = {
+            "Title": title[:160],
+            "Priority": resolved_prio,
+        }
+        if tags:
+            headers["Tags"] = ",".join(t.strip() for t in tags if t.strip())
+        if click_url.strip():
+            headers["Click"] = click_url.strip()
+        if actions:
+            headers["Actions"] = "; ".join(a.strip() for a in actions if a.strip())
+        if self.ntfy_token:
+            headers["Authorization"] = f"Bearer {self.ntfy_token}"
+
+        endpoint = f"{self.ntfy_url}/{target_topic}"
+        try:
+            async with httpx.AsyncClient(timeout=5.0, verify=self.verify_ssl) as client:
+                resp = await client.post(
+                    endpoint,
+                    content=message.encode("utf-8"),
+                    headers=headers,
+                )
+                resp.raise_for_status()
+            return self._record(
+                DeliveryResult(
+                    channel="ntfy",
+                    provider="ntfy",
+                    recipient=target_topic,
+                    subject=title,
+                    status="sent",
+                    detail=f"Pushed to {endpoint} (priority={resolved_prio})",
+                    preview_text=preview,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            _logger.warning(f"[onepam-ntfy] Push delivery failed to {endpoint}: {exc}")
+            return self._record(
+                DeliveryResult(
+                    channel="ntfy",
+                    provider="ntfy",
+                    recipient=target_topic,
+                    subject=title,
+                    status="failed",
+                    detail=str(exc),
+                    preview_text=preview,
+                )
+            )
+
+    async def notify_soft_freeze_alert(
+        self,
+        *,
+        session_id: str,
+        asset_name: str,
+        operator: str,
+        reason: str,
+        review_url: str = "",
+    ) -> DeliveryResult | None:
+        """Send an urgent mobile alarm via self-hosted ntfy when OT-Safe Soft-Freeze fires."""
+        if not self.ntfy_enabled:
+            return None
+        actions = [f"view, Open Live Glass, {review_url}"] if review_url else None
+        return await self.send_ntfy_push(
+            title=f"OT Soft-Freeze Engaged: {asset_name}",
+            message=(
+                f"Operator/Vendor: {operator}\n"
+                f"Session: {session_id}\n"
+                f"Reason: {reason}\n"
+                f"PLC/HMI telemetry held online while unsafe input is locked."
+            ),
+            priority="urgent",
+            tags=["rotating_light", "shield"],
+            click_url=review_url,
+            actions=actions,
+        )
+
     async def notify_vendor_pass_issued(
         self,
         *,
@@ -327,11 +459,26 @@ class NotificationService:
             f"{pin_line}\n"
             f"Do not forward this link. Access expires automatically once used or timed out.\n"
         )
-        return await self.send_email(
+        email_res = await self.send_email(
             to_email=vendor_email,
             subject=f"Eigenia Airlock: Supervised Access Invitation ({target_system})",
             body_text=body,
         )
+        if self.ntfy_enabled:
+            pin_note = f"PIN: {verification_code}" if include_pin else "PIN held out-of-band"
+            actions = [f"view, Open Vendor Portal, {share_url}"] if share_url.startswith("http") else None
+            await self.send_ntfy_push(
+                title=f"Vendor Access Issued: {target_system}",
+                message=(
+                    f"Host {host_username} issued {mins}m supervised pass for {vendor_email}.\n"
+                    f"Portal: {share_url}\n{pin_note}"
+                ),
+                priority=self.ntfy_priority or "high",
+                tags=["key", "white_check_mark"],
+                click_url=share_url if share_url.startswith("http") else "",
+                actions=actions,
+            )
+        return email_res
 
     async def notify_approval_requested(
         self,
@@ -361,6 +508,21 @@ class NotificationService:
                 results.append(
                     await self.send_email(to_email=email_addr, subject=subject, body_text=body)
                 )
+        if self.ntfy_enabled:
+            actions = [f"view, Review & Approve, {review_url}"] if review_url.startswith("http") else None
+            results.append(
+                await self.send_ntfy_push(
+                    title=subject,
+                    message=(
+                        f"{requester} requested access to {asset_id} ({zone}).\n"
+                        f"Ticket: {ticket_label}\nReason: {reason}"
+                    ),
+                    priority=self.ntfy_priority or "high",
+                    tags=["bell", "lock"],
+                    click_url=review_url if review_url.startswith("http") else "",
+                    actions=actions,
+                )
+            )
         return results
 
 
@@ -375,5 +537,10 @@ def build_notification_service(cfg: Any) -> NotificationService:
         smtp_password=getattr(cfg, "smtp_password", ""),
         smtp_use_tls=bool(getattr(cfg, "smtp_use_tls", True)),
         email_api_key=getattr(cfg, "email_api_key", ""),
+        ntfy_enabled=bool(getattr(cfg, "ntfy_enabled", False)),
+        ntfy_url=getattr(cfg, "ntfy_url", "http://ntfy:80"),
+        ntfy_topic=getattr(cfg, "ntfy_topic", "airlock-ops"),
+        ntfy_token=getattr(cfg, "ntfy_token", ""),
+        ntfy_priority=getattr(cfg, "ntfy_priority", "high"),
         verify_ssl=bool(getattr(cfg, "verify_ssl", True)),
     )

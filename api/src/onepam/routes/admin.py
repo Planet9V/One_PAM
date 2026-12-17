@@ -493,6 +493,48 @@ async def send_test_notification_email(
     return res.model_dump()
 
 
+class TestNtfyIn(BaseModel):
+    """Admin payload requesting a test push via the self-hosted ntfy container."""
+
+    topic: str = Field(default="", max_length=120)
+    message: str = Field(default="", max_length=400)
+
+
+@router.post("/notifications/ntfy/test")
+async def send_test_ntfy_push(
+    payload: TestNtfyIn,
+    state: StateDep,
+    principal: AdminDep,
+) -> dict[str, Any]:
+    """Publish a live test push alert to the self-hosted ntfy Android/iOS server."""
+    svc = state.notification_service
+    if svc is None:
+        raise HTTPException(status_code=503, detail="NotificationService unavailable")
+    public_url = (state.settings.public_url or "http://localhost:4600").rstrip("/")
+    res = await svc.send_ntfy_push(
+        title="Eigenia Airlock: Self-Hosted Push Connected",
+        message=(
+            payload.message.strip()
+            or f"Live test push triggered by {principal.username}. Your Android device is receiving instant Airlock alerts with zero cloud relay."
+        ),
+        priority=svc.ntfy_priority or "high",
+        tags=["white_check_mark", "shield"],
+        click_url=f"{public_url}/",
+        actions=[f"view, Open Operations Monitor, {public_url}/"],
+        topic=payload.topic.strip() or None,
+        force=True,
+    )
+    await state.audit_service.record_event(
+        event_category="system",
+        actor=principal.username,
+        zone="corp",
+        action="NTFY_TEST_SENT",
+        target=res.recipient,
+        payload={"provider": res.provider, "status": res.status},
+    )
+    return res.model_dump()
+
+
 @router.get("/notifications/log")
 async def get_notification_deliveries(
     state: StateDep,

@@ -1038,3 +1038,55 @@ async def test_runtime_settings_seeds_email_and_ai_defaults_in_pg_without_overwr
     assert cfg2.smtp_host == "smtp.plant.local"
     assert cfg2.llm_provider == "gemini"
     assert cfg2.llm_api_key == "AIza-test-db-secret-key"
+
+
+async def test_self_hosted_ntfy_push_driver_and_soft_freeze_alert() -> None:
+    """Verify self-hosted ntfy push sends Title/Priority/Tags/Actions and records delivery."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from onepam.notifications.service import NotificationService
+
+    svc = NotificationService(
+        ntfy_enabled=True,
+        ntfy_url="http://ntfy:80",
+        ntfy_topic="airlock-ops",
+        ntfy_token="tk_local_secret",
+        ntfy_priority="high",
+    )
+
+    captured: dict[str, object] = {}
+
+    class _MockResp:
+        def raise_for_status(self) -> None:
+            return None
+
+    async def _fake_post(url: str, *, content: bytes, headers: dict[str, str]):
+        captured["url"] = url
+        captured["body"] = content.decode("utf-8")
+        captured["headers"] = headers
+        return _MockResp()
+
+    mock_client = MagicMock()
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=None)
+    mock_client.post = AsyncMock(side_effect=_fake_post)
+
+    with patch("onepam.notifications.service.httpx.AsyncClient", return_value=mock_client):
+        res = await svc.notify_soft_freeze_alert(
+            session_id="vendor-shr_123",
+            asset_name="Substation North 13.8 kV HMI",
+            operator="vendor@siemens.example",
+            reason="Blocked unsafe Modbus FC06 write",
+            review_url="http://localhost:4600/approvals",
+        )
+
+    assert res is not None
+    assert res.status == "sent"
+    assert res.delivered is True
+    assert res.channel == "ntfy"
+    assert captured["url"] == "http://ntfy:80/airlock-ops"
+    hdrs = captured["headers"]
+    assert isinstance(hdrs, dict)
+    assert hdrs["Priority"] == "urgent"
+    assert hdrs["Authorization"] == "Bearer tk_local_secret"
+    assert "rotating_light" in hdrs["Tags"]
+    assert "Open Live Glass" in hdrs["Actions"]

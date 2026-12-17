@@ -151,6 +151,7 @@ import {
   SearchScope,
   sendConciergeMessage,
   sendTestNotificationEmailApi,
+  sendTestNtfyPushApi,
   setupStatus,
   SetupInitializePayload,
   SftpAvConfigItem,
@@ -1575,6 +1576,16 @@ export function useSendTestEmailMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (toEmail: string) => sendTestNotificationEmailApi(toEmail),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.notificationDeliveries });
+    },
+  });
+}
+
+export function useSendTestNtfyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload?: { topic?: string; message?: string }) => sendTestNtfyPushApi(payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: AIRLOCK_QUERY_KEYS.notificationDeliveries });
     },

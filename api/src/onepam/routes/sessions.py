@@ -350,6 +350,15 @@ async def soft_freeze_live_session(
         target=session_id,
         payload={"reason": transition.reason, "asset_id": guard.asset_id},
     )
+    if state.notification_service is not None and state.notification_service.ntfy_enabled:
+        public_url = (state.settings.public_url or "http://localhost:4600").rstrip("/")
+        await state.notification_service.notify_soft_freeze_alert(
+            session_id=session_id,
+            asset_name=guard.asset_name or guard.asset_id,
+            operator=guard.operator,
+            reason=transition.reason,
+            review_url=f"{public_url}/approvals",
+        )
     koko = state.koko_active_sessions.get(session_id, {})
     return {
         "transition": transition.model_dump(),

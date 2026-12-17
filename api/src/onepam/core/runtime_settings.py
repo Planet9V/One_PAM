@@ -109,7 +109,7 @@ CONFIGURABLE_SETTINGS: dict[str, tuple[str, type[Any]]] = {
     "ticket_servicenow_token": ("itsm", str),
     "chatops_webhook_url": ("itsm", str),
     "lead_webhook_url": ("itsm", str),
-    # Email & Notifications
+    # Email, Self-Hosted ntfy Mobile Push & Notifications
     "email_provider": ("notifications", str),
     "email_from": ("notifications", str),
     "smtp_host": ("notifications", str),
@@ -118,6 +118,11 @@ CONFIGURABLE_SETTINGS: dict[str, tuple[str, type[Any]]] = {
     "smtp_password": ("notifications", str),
     "smtp_use_tls": ("notifications", bool),
     "email_api_key": ("notifications", str),
+    "ntfy_enabled": ("notifications", bool),
+    "ntfy_url": ("notifications", str),
+    "ntfy_topic": ("notifications", str),
+    "ntfy_token": ("notifications", str),
+    "ntfy_priority": ("notifications", str),
     # AI (LLM & Embedder + Concierge)
     "ai_concierge_enabled": ("ai", bool),
     "llm_provider": ("ai", str),
@@ -672,7 +677,8 @@ class RuntimeSettingsStore:
             reloaded.append("chatops")
 
         if (
-            any(k.startswith(("email_", "smtp_")) for k in key_set) or "verify_ssl" in key_set
+            any(k.startswith(("email_", "smtp_", "ntfy_")) for k in key_set)
+            or "verify_ssl" in key_set
         ) and getattr(state, "notification_service", None) is not None:
             ca_pems = [c.pem_bundle for c in self._ca_certs.values() if c.enabled]
             state.notification_service.configure_from_settings(cfg, extra_ca_pems=ca_pems)

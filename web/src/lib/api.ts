@@ -2863,6 +2863,16 @@ export function sendTestNotificationEmailApi(to_email: string): Promise<Delivery
   });
 }
 
+export function sendTestNtfyPushApi(payload?: {
+  topic?: string;
+  message?: string;
+}): Promise<DeliveryResultItem> {
+  return fetchWithRetry<DeliveryResultItem>("/api/backend/api/v1/admin/notifications/ntfy/test", {
+    method: "POST",
+    body: JSON.stringify(payload ?? {}),
+  });
+}
+
 export function fetchNotificationDeliveriesApi(): Promise<DeliveryResultItem[]> {
   return fetchWithRetry<DeliveryResultItem[]>("/api/backend/api/v1/admin/notifications/log");
 }

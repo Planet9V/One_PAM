@@ -296,6 +296,31 @@ services:
     networks:
       - airlock_net
 
+  ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    container_name: onepam-ntfy
+    hostname: ntfy
+    command: [ "serve" ]
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_CACHE_DURATION: 24h
+      NTFY_UPSTREAM_BASE_URL: ""
+      NTFY_ENABLE_LOGIN: "false"
+      NTFY_BEHIND_PROXY: "false"
+    ports:
+      - "${NTFY_PORT:-8095}:80"
+    volumes:
+      - airlock_ntfy_cache:/var/cache/ntfy
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q --tries=1 http://127.0.0.1:80/v1/health -O - | grep -q healthy" ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - airlock_net
+
   caddy:
     image: caddy:2-alpine
     container_name: onepam-caddy
@@ -332,6 +357,7 @@ volumes:
   airlock_storage:
   airlock_minio_data:
   airlock_caddy_data:
+  airlock_ntfy_cache:
 
 networks:
   airlock_net:

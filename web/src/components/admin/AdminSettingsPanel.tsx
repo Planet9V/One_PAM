@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Activity,
+  Bell,
   Key,
   LockKeyhole,
   Mail,
@@ -10,6 +11,7 @@ import {
   Send,
   Settings2,
   ShieldAlert,
+  Smartphone,
   Ticket,
   Trash2,
   Upload,
@@ -42,6 +44,7 @@ import {
   useRotateSshCaMutation,
   useRotateSshHostKeyMutation,
   useSendTestEmailMutation,
+  useSendTestNtfyMutation,
   useTestItsmMutation,
   useUpdateAdminSettingsMutation,
   useUploadCaCertMutation,
@@ -78,10 +81,13 @@ export function AdminSettingsPanel() {
 
   const deliveriesQuery = useNotificationDeliveriesQuery();
   const sendTestEmail = useSendTestEmailMutation();
+  const sendTestNtfy = useSendTestNtfyMutation();
   const testItsm = useTestItsmMutation();
   const [testRecipient, setTestRecipient] = useState("");
   const [mailNotice, setMailNotice] = useState<string | null>(null);
   const [mailError, setMailError] = useState<string | null>(null);
+  const [ntfyNotice, setNtfyNotice] = useState<string | null>(null);
+  const [ntfyError, setNtfyError] = useState<string | null>(null);
   const [itsmResult, setItsmResult] = useState<{ ok: boolean; detail: string; provider: string } | null>(null);
 
   const categories = settingsQuery.data?.categories ?? {};
@@ -615,6 +621,193 @@ export function AdminSettingsPanel() {
                 <p className="text-xs text-muted">No email or notification attempts recorded yet.</p>
               )}
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Self-Hosted Mobile Push (ntfy Docker Container — Android & iOS, Zero Cloud) */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="flex items-center gap-2">
+                <Smartphone className="size-4 text-dutchOrange" />
+                Self-Hosted Mobile Push (`ntfy` Android / iOS — Zero Cloud)
+              </span>
+              <Badge variant={drafts.ntfy_enabled === "true" ? "success" : "default"}>
+                {drafts.ntfy_enabled === "true" ? "Active · PG18 Stored" : "Disabled"}
+              </Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="gap-4">
+            <p className="text-xs text-secondary">
+              Send instant high-priority approval alerts, vendor pass notifications, and urgent
+              OT-Safe Soft-Freeze alarms straight to the free <strong>ntfy</strong> Android/iOS app
+              via your local Docker container (<code>onepam-ntfy</code> on port{" "}
+              <code>8095</code>) — zero Twilio, zero cloud relay, encrypted in PostgreSQL.
+            </p>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <Field>
+                <FieldLabel htmlFor="ntfy-enabled">Push Delivery</FieldLabel>
+                <Select
+                  value={drafts.ntfy_enabled === "true" ? "true" : "false"}
+                  onValueChange={(val) => {
+                    setDrafts((prev) => ({ ...prev, ntfy_enabled: val }));
+                    setDirtyKeys((prev) => ({ ...prev, ntfy_enabled: true }));
+                  }}
+                >
+                  <SelectTrigger id="ntfy-enabled" aria-label="Self-Hosted ntfy Enabled">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">Enabled (Push to Local ntfy)</SelectItem>
+                    <SelectItem value="false">Disabled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="ntfy-url">Internal Server URL</FieldLabel>
+                <Input
+                  id="ntfy-url"
+                  value={drafts.ntfy_url ?? "http://ntfy:80"}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, ntfy_url: val }));
+                    setDirtyKeys((prev) => ({ ...prev, ntfy_url: true }));
+                  }}
+                  placeholder="http://ntfy:80"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="ntfy-topic">Topic Name</FieldLabel>
+                <Input
+                  id="ntfy-topic"
+                  value={drafts.ntfy_topic ?? "airlock-ops"}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, ntfy_topic: val }));
+                    setDirtyKeys((prev) => ({ ...prev, ntfy_topic: true }));
+                  }}
+                  placeholder="airlock-ops"
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="ntfy-priority">Default Alert Priority</FieldLabel>
+                <Select
+                  value={drafts.ntfy_priority || "high"}
+                  onValueChange={(val) => {
+                    setDrafts((prev) => ({ ...prev, ntfy_priority: val }));
+                    setDirtyKeys((prev) => ({ ...prev, ntfy_priority: true }));
+                  }}
+                >
+                  <SelectTrigger id="ntfy-priority" aria-label="ntfy Priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="urgent">Urgent (5 — Overrides DND / Alarm)</SelectItem>
+                    <SelectItem value="high">High (4 — Loud Chime)</SelectItem>
+                    <SelectItem value="default">Default (3 — Standard)</SelectItem>
+                    <SelectItem value="low">Low (2 — Silent)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="ntfy-token">Access Token (Optional · Encrypted in PG18)</FieldLabel>
+                <Input
+                  id="ntfy-token"
+                  type="password"
+                  value={drafts.ntfy_token ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDrafts((prev) => ({ ...prev, ntfy_token: val }));
+                    setDirtyKeys((prev) => ({ ...prev, ntfy_token: true }));
+                  }}
+                  placeholder={maskedSecrets.includes("ntfy_token") ? "***" : "Optional tk_... bearer token"}
+                />
+              </Field>
+            </div>
+
+            <div className="rounded-lg border border-hairline bg-subtle/70 p-3 text-xs text-secondary">
+              <div className="font-semibold text-primary">Android Phone Setup (30 Seconds):</div>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                <li>
+                  Install the free open-source <strong>ntfy</strong> app from Google Play or F-Droid.
+                </li>
+                <li>
+                  Tap <strong>+ Subscribe</strong> → enable <strong>Use another server</strong> →
+                  enter <code className="text-dutchOrange">http://&lt;YOUR-PC-LAN-IP&gt;:8095</code>{" "}
+                  and topic <code className="text-dutchOrange">{drafts.ntfy_topic || "airlock-ops"}</code>.
+                </li>
+                <li>
+                  Click <strong>Send Test Push to Phone</strong> below — your phone chimes immediately.
+                </li>
+              </ol>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                disabled={updateSettings.isPending}
+                onClick={async () => {
+                  setNtfyNotice(null);
+                  setNtfyError(null);
+                  try {
+                    const payload: Record<string, string | boolean> = {
+                      ntfy_enabled: drafts.ntfy_enabled === "true",
+                      ntfy_url: (drafts.ntfy_url ?? "http://ntfy:80").trim(),
+                      ntfy_topic: (drafts.ntfy_topic ?? "airlock-ops").trim() || "airlock-ops",
+                      ntfy_priority: drafts.ntfy_priority || "high",
+                    };
+                    if (dirtyKeys.ntfy_token && drafts.ntfy_token !== "***") {
+                      payload.ntfy_token = drafts.ntfy_token;
+                    }
+                    await updateSettings.mutateAsync(payload);
+                    setNtfyNotice("Saved self-hosted ntfy settings to PostgreSQL and hot-reloaded push bus.");
+                  } catch (err) {
+                    setNtfyError(err instanceof Error ? err.message : "Failed to save ntfy settings.");
+                  }
+                }}
+              >
+                Save Mobile Push Settings
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sendTestNtfy.isPending}
+                onClick={async () => {
+                  setNtfyNotice(null);
+                  setNtfyError(null);
+                  try {
+                    const res = await sendTestNtfy.mutateAsync({
+                      topic: (drafts.ntfy_topic ?? "airlock-ops").trim() || "airlock-ops",
+                    });
+                    setNtfyNotice(`Test push (${res.recipient}): ${res.status} — ${res.detail}`);
+                  } catch (err) {
+                    setNtfyError(err instanceof Error ? err.message : "Failed to send test push.");
+                  }
+                }}
+              >
+                <Bell className="mr-1.5 size-3.5 text-dutchOrange" />
+                Send Test Push to Phone
+              </Button>
+            </div>
+
+            {ntfyError && (
+              <Alert variant="destructive">
+                <AlertDescription>{ntfyError}</AlertDescription>
+              </Alert>
+            )}
+            {ntfyNotice && (
+              <Alert variant="info">
+                <AlertDescription>{ntfyNotice}</AlertDescription>
+              </Alert>
+            )}
           </CardContent>
         </Card>
 

@@ -191,7 +191,7 @@ class AirlockSettings(BaseSettings):
     kms_pkcs11_slot: str = ""
     lead_webhook_url: str = ""
 
-    # Email / SMTP / Notification Bus & Toggleable AI Concierge (v2.6.0)
+    # Email / SMTP / Self-Hosted ntfy Push Bus & Toggleable AI Concierge (v2.6–v2.8)
     email_provider: str = "disabled"  # disabled | smtp | resend | sendgrid
     email_from: str = "airlock@eigenia.nl"
     smtp_host: str = ""
@@ -200,6 +200,11 @@ class AirlockSettings(BaseSettings):
     smtp_password: str = ""
     smtp_use_tls: bool = True
     email_api_key: str = ""
+    ntfy_enabled: bool = False
+    ntfy_url: str = "http://ntfy:80"
+    ntfy_topic: str = "airlock-ops"
+    ntfy_token: str = ""
+    ntfy_priority: str = "high"  # min | low | default | high | urgent
     ai_concierge_enabled: bool = True
 
     # Workstation Glass Canvas & Background Generator (v2.6.2)
